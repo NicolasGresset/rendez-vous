@@ -28,6 +28,12 @@ A change to a participant or to the place type makes the result stale, also duri
 says so. The API's refusals become messages in French (`js/api.js`): too many computations (with the wait), a busy
 service, a computation too long, a time gone by, a participant outside the area, a service unavailable.
 
+Phones (screen 768 px wide at most, 2026-12-08, `js/steps.js`): one screen at a time, (1) the participants and a
+"Suivant" button (two placed at least), (2) place type and meeting time, (3) the map, then the proposals; each screen
+is a history entry, so the phone's back button goes back a screen. The transport modes are icons there (their names on
+computers). Nobody is placed with a click on the map on phones (the map is shown with the results only); computers show
+everything at once, the map beside the form.
+
 The diagrams are [Mermaid](https://mermaid.js.org/) code: GitHub renders them, and any
 Mermaid editor (e.g. https://mermaid.live) can display or export them.
 

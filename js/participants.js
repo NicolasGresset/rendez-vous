@@ -7,6 +7,7 @@ import { reverseGeocode, suggestPlaces } from './geocode.js';
 import { TOULOUSE } from './map.js';
 import { MODE_LABELS, PARTICIPANT_COLORS } from './labels.js';
 import { createPlaceSearch } from './search.js';
+import { PHONE } from './steps.js';
 
 // Phones: the modes as icons (own drawings, no third-party icon), their names read by screen readers
 const svg = body => `<svg class="chip-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -387,7 +388,9 @@ export function createParticipants({ map, finePointer, getData, defaultModes, ma
             const modes = [...row.querySelectorAll('[name="modes"]:checked')].map(c => c.value);
             if (!row.dataset.lat) {
                 row.querySelector('[name="address"]').focus();
-                throw new Error(`Choisissez une adresse dans la liste, un point sur la carte ou « ma position actuelle » pour le ${label}.`);
+                // Phones: no map on this screen
+                const onMap = window.matchMedia(PHONE).matches ? '' : ', un point sur la carte';
+                throw new Error(`Choisissez une adresse dans la liste${onMap} ou « ma position actuelle » pour le ${label}.`);
             }
             if (!modes.length) throw new Error(`Choisissez au moins un mode de transport pour le ${label}.`);
             // Label and color go with the participant: an ignored one before it must not shift the others'

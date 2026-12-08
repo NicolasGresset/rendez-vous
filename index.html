@@ -15,7 +15,7 @@
     <link rel="stylesheet" href="css/rendez-vous.css">
 </head>
 
-<body class="page-wide">
+<body class="page-wide" data-step="participants">
 
     <!-- ======= NAVIGATION ======= -->
     <nav class="nav" aria-label="Navigation principale">
@@ -42,19 +42,26 @@
             <!-- ======= INPUTS: one form over two cards (display: contents, see the CSS) ======= -->
             <!-- autocomplete="off": Firefox would otherwise restore the previous checkbox states on reload -->
             <form class="location-form" id="location-form" novalidate autocomplete="off">
-                <section class="chart-card location-card" aria-labelledby="participants-title">
+                <!-- Phones: one screen at a time, participants, then place and time, then the proposals (js/steps.js) -->
+                <section class="chart-card location-card location-participants" aria-labelledby="participants-title">
                     <div class="chart-header">
                         <h2 class="chart-title" id="participants-title">Participants</h2>
                     </div>
-                    <p class="location-muted location-card-hint">Choisissez une adresse dans la liste proposée, ou cliquez sur la carte.</p>
+                    <p class="location-muted location-card-hint">Choisissez une adresse dans la liste proposée<span class="location-wide-only">, ou cliquez sur la carte</span>.</p>
                     <div id="participants"></div>
                     <!-- After the last participant: where the eyes and the pointer are when it is needed -->
                     <button type="button" class="location-button participant-add" id="add-participant">+ ajouter un participant</button>
+                    <div class="location-step-actions location-phone-only">
+                        <button type="button" class="location-button location-button--primary location-next" id="to-meeting">Suivant : lieu et horaire</button>
+                        <p class="status-message" id="participants-status" role="status" hidden></p>
+                    </div>
                 </section>
 
                 <section class="chart-card location-card location-meeting" aria-labelledby="meeting-title">
                     <div class="chart-header">
                         <h2 class="chart-title" id="meeting-title">Lieu et horaire</h2>
+                        <button type="button" class="location-button location-button--ghost location-back location-phone-only"
+                            id="back-to-participants">← Participants</button>
                     </div>
                     <div class="location-meeting-fields">
                         <fieldset class="location-categories" id="place-type">
@@ -79,6 +86,11 @@
                     <p class="status-message" id="location-status" role="status" hidden></p>
                 </section>
             </form>
+
+            <!-- ======= PHONES, THIRD SCREEN: back to the question ======= -->
+            <div class="location-step-bar location-phone-only">
+                <button type="button" class="location-button location-back" id="back-to-meeting">← Modifier la recherche</button>
+            </div>
 
             <!-- ======= MAP ======= -->
             <section class="chart-card location-map-card" aria-labelledby="location-map-title">

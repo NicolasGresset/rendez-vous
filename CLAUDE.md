@@ -79,7 +79,7 @@ Proposes 3 meeting places for a meeting time with a fixed late tolerance (10 min
 
 - `main.js` the form's submission, the answer, the results; `api.js` the API's calls and its error messages; `answer.js` from the form to the
   question and from the answer to what is shown (polylines decoded there); `participants.js` the cards and their points on the map; `autocomplete.js` an
-  address field's list, `geocode.js` Géoplateforme, `search.js` local address search (no DOM), `slots.js` meeting time picker, `map.js` Leaflet
+  address field's list, `geocode.js` Géoplateforme, `search.js` local address search (no DOM), `slots.js` meeting time picker, `steps.js` the three screens of phones, `map.js` Leaflet
   drawing, `results.js` results HTML, `labels.js` shared labels, duration format and `escapeHtml`; `cancel.js` the signal cancelling the work of a stale result.
 - Address search: local instant lookup in `data/pois-toulouse.json` (≥ 2 chars), then IGN Géoplateforme
   completion (≥ 3 chars, Haute-Garonne, addresses and IGN points of interest, no companies).
@@ -177,8 +177,10 @@ Quotas: monitored per key, possibly paid beyond thresholds one day (doc § 2.3).
 
 ## Open topics (update when they move)
 
-- To do, font (stated by the user 2026-11-05; nothing decided or coded): change it, the current one looks like a "vibe-coded" tool, not a tool for the general public.
-- To do, mobile view (a friend's suggestion, reported by the user 2026-11-05; nothing decided or coded): show the map after the form, and make the form smaller.
+- Interface (decided by the user 2026-12-08, done): Atkinson Hyperlegible Next, one font (no monospace: Space Mono, `// prototype`
+  and the repeated title made it look "vibe-coded"); a one-line header, no beta badge; phones (≤ 768 px): modes as icons (names on
+  computers), the people chip kept, three screens (participants, place and time, map then proposals) with history entries, no
+  placing by a click on the map (fingers are not precise enough, stated by the user).
 - Inviting people widely: only once the home server is received and set up (stated by the user 2026-11-05); the tool is online, but the shared
   openrouteservice quota (50 matrix calls/day) would not hold.
 - Later, a big piece the user will take up after that (stated 2026-11-05, nothing decided or coded): a report mode. After the results, a button sends the user the

@@ -2,6 +2,7 @@ import { expect, test } from './support.mjs';
 
 const address = (app, i) => app.row(i).locator('[name="address"]');
 const options = (app, i) => app.row(i).locator('.address-options li[data-index]');
+const phone = page => page.evaluate(() => matchMedia('(max-width: 768px)').matches);
 
 test('suggestions: local places, chosen with the keyboard', async ({ app }) => {
     await address(app, 0).fill('capitole');
@@ -40,6 +41,7 @@ test('editing an address erases the position', async ({ app }) => {
 });
 
 test('a click on the map places the active participant, the address follows', async ({ app }) => {
+    test.skip(await phone(app.page), 'phones: the map is shown with the results only');
     await app.row(1).locator('.participant-legend').click();
     await app.page.locator('#location-map').click({ position: { x: 120, y: 120 } });
     await expect(app.row(1)).toHaveClass(/participant--located/);
@@ -79,14 +81,16 @@ test('people: the chip opens a stepper counting from 1', async ({ app }) => {
 });
 
 test('at least two participants; a typed address must be chosen', async ({ app }) => {
-    const status = app.page.locator('#location-status');
+    // Phones: checked before the second screen
+    const button = app.page.locator(await phone(app.page) ? '#to-meeting' : '#location-form [type="submit"]');
+    const status = app.page.locator('.status-message:visible');
     await address(app, 0).fill('capitole');
     await address(app, 0).press('Enter');
-    await app.page.locator('#location-form [type="submit"]').click();
+    await button.click();
     await expect(status).toContainText('au moins deux');
     await address(app, 1).fill('pas choisie');
     await address(app, 1).press('Escape');
-    await app.page.locator('#location-form [type="submit"]').click();
+    await button.click();
     await expect(status).toContainText('Choisissez une adresse');
 });
 

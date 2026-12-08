@@ -9,6 +9,7 @@ import { resultsHtml, choiceText, placeLinks, shareText, inSameZone } from './re
 import { escapeHtml } from './labels.js';
 import { beginBatch, cancelBatch } from './cancel.js';
 import { createParticipants } from './participants.js';
+import { createSteps, PHONE } from './steps.js';
 
 (function () {
     const form = document.getElementById('location-form');
@@ -20,6 +21,8 @@ import { createParticipants } from './participants.js';
 
     const status  = document.getElementById('location-status');
     const results = document.getElementById('location-results');
+    // Phones: the first screen's own status line, under its button (the other is on the second screen)
+    const statuses = [status, document.getElementById('participants-status')];
 
     // Bring a section into view (below the fixed navigation, see scroll-margin-top in the CSS)
     function scrollToSection(el) {
@@ -28,8 +31,10 @@ import { createParticipants } from './participants.js';
     }
 
     function setStatus(text) {
-        status.textContent = text || '';
-        status.hidden = !text;
+        statuses.forEach(line => {
+            line.textContent = text || '';
+            line.hidden = !text;
+        });
     }
 
     const slotValue = slotPicker(document.getElementById('slot'), document.getElementById('slot-options'));
@@ -43,9 +48,11 @@ import { createParticipants } from './participants.js';
     // Displayed result: { data (answer.js resultOf), question, rows, selected (candidate index), wanted }
     let current = null;
 
-    // Any change to the participants or the place type makes the displayed result stale
+    // Any change to the participants or the place type makes the displayed result stale, and the message
+    // about the former question too (not the one saying the service does not answer)
     function clearResults() {
         cancelBatch(); // what still runs for this result is no longer wanted
+        if (status.textContent !== UNAVAILABLE) setStatus('');
         resultLayer.clearLayers();
         routeLayers = [];
         current = null;
@@ -70,6 +77,23 @@ import { createParticipants } from './participants.js';
     const participantForm = createParticipants({ map, finePointer, getData, defaultModes, maxParticipants: () => MAX_PARTICIPANTS,
         scrollToSection, setStatus, onStale: clearResults });
     participantForm.start(3);
+
+    // ---- Phones: one screen at a time (steps.js); the map, hidden until the results, takes its size when shown ----
+    const steps = createSteps({
+        available: step => step !== 'results' || !!current,
+        onShow: step => { if (step === 'results') map.invalidateSize(); },
+    });
+    document.getElementById('to-meeting').addEventListener('click', () => {
+        try {
+            participantForm.read();
+        } catch (err) {
+            return setStatus(err.message);
+        }
+        setStatus('');
+        steps.go('meeting');
+    });
+    document.getElementById('back-to-participants').addEventListener('click', () => steps.back('participants'));
+    document.getElementById('back-to-meeting').addEventListener('click', () => steps.back('meeting'));
 
     // ---- The connection, opened at the first use of the form; a service that does not answer is told at once ----
     let warmedUp = false;
@@ -204,9 +228,10 @@ import { createParticipants } from './participants.js';
             const data = resultOf(answer, participants.map(({ row, ...p }) => p), slot);
             current = { data, question, rows, selected: data.best };
             setStatus('');
+            steps.go('results'); // before drawing: on phones, the map gets its size there
             drawSelection(true);
             renderResults();
-            scrollToSection(results);
+            if (!window.matchMedia(PHONE).matches) scrollToSection(results);
         } catch (err) {
             if (err.name === 'AbortError') return setStatus('');
             if (!(err instanceof ApiError)) console.error(err);

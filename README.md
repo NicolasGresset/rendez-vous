@@ -82,7 +82,8 @@ Development scripts (not deployed):
 index.html, legal.html   the tool, and its legal notice and privacy page
 middleware/              the server side (Go): validation, limits, method by zones, calls to MOTIS; not deployed by Vercel
 js/                      api.js, answer.js (the API: calls, question and answer), search.js, geocode.js, autocomplete.js
-                         (address search), main.js, participants.js, map.js, results.js, slots.js, cancel.js, labels.js
+                         (address search), main.js, participants.js, map.js, results.js, slots.js, steps.js (phones:
+                         one screen at a time), cancel.js, labels.js
 css/                     base.css (shared), rendez-vous.css, legal.css, fonts.css
 data/                    pois-toulouse.json (places), tisseo-area.json (build input), README.md (sources)
 docs/                    pipeline.md (a computation, end to end), evaluation.md (measures),
