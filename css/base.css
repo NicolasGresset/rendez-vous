@@ -26,12 +26,11 @@
     --radius-md: 6px;
     --radius-lg: 8px;
 
-    --font-mono: 'Space Mono', monospace;
-    --font-sans: 'DM Sans', sans-serif;
+    --font-sans: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
 
     /* Font sizes of the text (headings use their own clamp() sizes) */
-    --text-2xs: 0.7rem;
-    --text-xs:  0.75rem;
+    --text-2xs: 0.78rem;
+    --text-xs:  0.8rem;
     --text-sm:  0.8rem;
     --text-md:  0.85rem;
     --text-lg:  0.9rem;
@@ -72,6 +71,9 @@ a:hover { color: var(--color-accent-light); }
 
 img { max-width: 100%; display: block; }
 
+/* Controls take the page's font (browsers give them the system's) */
+button, input, select, textarea { font: inherit; }
+
 /* =============================================
    NAVIGATION (the tool's name, then links to the code and to the author's site)
    ============================================= */
@@ -98,11 +100,9 @@ img { max-width: 100%; display: block; }
 }
 
 .nav-logo {
-    font-family: var(--font-mono);
     font-size: var(--text-xl);
     font-weight: 700;
     color: var(--color-text-primary);
-    letter-spacing: 0.05em;
     white-space: nowrap;
 }
 .nav-logo:hover { color: var(--color-accent-light); }
@@ -118,11 +118,8 @@ img { max-width: 100%; display: block; }
 }
 
 .nav-links a {
-    font-family: var(--font-mono);
     font-size: var(--text-sm);
     color: var(--color-text-secondary);
-    text-transform: lowercase;
-    letter-spacing: 0.05em;
     white-space: nowrap;
 }
 .nav-links a:hover { color: var(--color-accent-light); }
@@ -178,10 +175,9 @@ img { max-width: 100%; display: block; }
     margin-bottom: 1rem;
 }
 
-/* Bold mono titles of cards */
+/* Bold titles of cards */
 .chart-title {
-    font-family: var(--font-mono);
-    font-size: var(--text-xl);
+    font-size: 1.1rem;
     font-weight: 700;
     color: var(--color-text-primary);
 }
@@ -191,14 +187,12 @@ img { max-width: 100%; display: block; }
     flex-wrap: wrap;
     gap: 0.4rem 1rem;
     list-style: none;
-    font-family: var(--font-mono);
     font-size: var(--text-xs);
     color: var(--color-text-secondary);
 }
 .chart-legend li { display: flex; align-items: center; gap: 0.4rem; white-space: nowrap; }
 
 .status-message {
-    font-family: var(--font-mono);
     font-size: var(--text-md);
     color: var(--color-text-muted);
 }
@@ -210,18 +204,7 @@ img { max-width: 100%; display: block; }
     padding: calc(var(--nav-height) + 4rem) 0 3rem;
 }
 
-/* Spaced mono label in the accent color: "// prototype" */
-.page-header-label {
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
-    color: var(--color-accent);
-    letter-spacing: 0.15em;
-    text-transform: uppercase;
-    margin-bottom: 0.5rem;
-}
-
 .page-header-title {
-    font-family: var(--font-mono);
     font-size: clamp(1.8rem, 4vw, 2.5rem);
     font-weight: 700;
     color: var(--color-text-primary);
@@ -230,9 +213,8 @@ img { max-width: 100%; display: block; }
 .page-header-intro {
     margin-top: 0.75rem;
     font-family: var(--font-sans);
-    font-size: var(--text-lg);
-    font-weight: 300;
-    color: var(--color-text-muted);
+    font-size: var(--text-xl);
+    color: var(--color-text-secondary);
 }
 
 /* Main content of a page */
@@ -265,8 +247,7 @@ img { max-width: 100%; display: block; }
 }
 
 .footer-text {
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     color: var(--color-text-muted);
 }
 .footer-text a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }

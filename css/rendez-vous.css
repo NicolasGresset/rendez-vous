@@ -37,22 +37,19 @@
    LOCATION (meeting point prototype)
    ============================================= */
 
+/* One line under the navigation: the name is in it */
 .page-header--compact {
-    padding: calc(var(--nav-height) + 2rem) 0 1.5rem;
+    padding: calc(var(--nav-height) + 1rem) 0 1rem;
 
     @media (max-width: 768px) {
         /* Phones (designed on a Galaxy A33, 412 x 915 CSS px) */
-        padding: calc(var(--nav-height) + 1.25rem) 0 1rem;
+        padding: calc(var(--nav-height) + 0.75rem) 0 0.75rem;
     }
 }
-.page-header--compact .page-header-intro { margin-top: 0.5rem; }
-/* Large screens: a smaller title with the intro on its line */
-@media (min-width: 1200px) {
-    .page-header--compact { padding: calc(var(--nav-height) + 1.25rem) 0 1rem; }
-    .page-header--compact .container { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 1.5rem; }
-    .page-header--compact .page-header-label { flex-basis: 100%; }
-    .page-header--compact .page-header-title { font-size: 1.8rem; }
-    .page-header--compact .page-header-intro { margin-top: 0; }
+.page-header--compact .page-header-intro {
+    margin-top: 0;
+
+    @media (max-width: 768px) { font-size: var(--text-lg); }
 }
 
 /* Sections are flex items so that the results can come before the map on phones */
@@ -154,7 +151,6 @@
     border-radius: 50%;
     background: var(--participant);
     color: #FFFFFF;
-    font-family: var(--font-mono);
     font-size: var(--text-xs);
     font-weight: 700;
 }
@@ -278,7 +274,6 @@
     padding: 0 0.35rem;
     border-radius: var(--radius-sm);
     background: var(--color-surface-hover);
-    font-family: var(--font-mono);
     font-size: var(--text-2xs);
     color: var(--color-text-secondary);
 }
@@ -317,8 +312,7 @@
     display: flex;
     flex-direction: column;
     gap: 0.3rem;
-    font-family: var(--font-mono);
-    font-size: var(--text-2xs);
+    font-size: var(--text-sm);
     color: var(--color-text-muted);
 }
 .location-field input,
@@ -390,8 +384,7 @@
 .slot-options li[aria-selected="true"] { font-weight: 500; color: var(--color-accent-light); }
 
 .location-button {
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
+    font-size: var(--text-md);
     padding: 0.55rem 0.9rem;
     color: var(--color-accent);
     background: var(--color-surface);
@@ -450,8 +443,7 @@
     float: left;
     width: 100%;
     margin-bottom: 0.5rem;
-    font-family: var(--font-mono);
-    font-size: var(--text-2xs);
+    font-size: var(--text-sm);
     color: var(--color-text-muted);
 }
 /* Below the floated legend, full width (a flex box beside a float only gets what is left) */
@@ -461,7 +453,6 @@
 
 .location-calls dt {
     min-width: 12rem;
-    font-family: var(--font-mono);
     font-size: var(--text-2xs);
     color: var(--color-text-secondary);
 
@@ -495,7 +486,6 @@
     border-radius: 50%;
     box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
     color: #FFFFFF;
-    font-family: var(--font-mono);
     font-size: 12px;
     font-weight: 700;
 }
@@ -543,7 +533,6 @@
     margin-right: 0.15rem;
     background: #2563EB;
     color: #FFFFFF;
-    font-family: var(--font-mono);
     font-size: 10px;
     font-weight: 700;
     vertical-align: middle;
@@ -560,7 +549,6 @@
     transform: rotate(-45deg);
     background: var(--color-text-primary);
     color: var(--color-on-accent);
-    font-family: var(--font-mono);
     font-weight: 700;
 
     > span { transform: rotate(45deg); }
@@ -618,10 +606,10 @@
 .proposal-name { font-weight: 500; overflow-wrap: anywhere; }
 .proposal:has(.proposal-zone) .proposal-rank { grid-row: span 3; }
 .proposal-zone { font-size: var(--text-xs); color: var(--color-text-secondary); overflow-wrap: anywhere; }
-.proposal-times { font-family: var(--font-mono); font-size: var(--text-2xs); color: var(--color-text-secondary); }
+.proposal-times { font-variant-numeric: tabular-nums; font-size: var(--text-2xs); color: var(--color-text-secondary); }
 
 /* What the two times of every proposal are, said once */
-.proposals-legend { margin-bottom: 0.5rem; font-family: var(--font-mono); font-size: var(--text-2xs); color: var(--color-text-secondary); }
+.proposals-legend { margin-bottom: 0.5rem; font-size: var(--text-2xs); color: var(--color-text-secondary); }
 
 /* The other places of the chosen one's zone, folded */
 .zone-others { margin-bottom: 1rem; font-size: var(--text-sm); }
@@ -644,7 +632,7 @@
 .zone-other:hover:not(:disabled) { border-color: var(--color-accent); background: var(--color-surface-hover); }
 .zone-other:disabled { color: var(--color-text-secondary); cursor: default; }
 .zone-other:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
-.zone-other-time { flex-shrink: 0; font-family: var(--font-mono); font-size: var(--text-2xs); color: var(--color-text-secondary); }
+.zone-other-time { flex-shrink: 0; font-size: var(--text-2xs); color: var(--color-text-secondary); }
 
 /* Links to the chosen place and the share button */
 .location-share {
@@ -681,7 +669,7 @@ a.location-button { display: inline-flex; align-items: center; text-decoration: 
 .trip-card-people { font-size: var(--text-md); font-weight: 600; color: var(--color-text-secondary); }
 /* Mode and time: what the practical view is read for. On their own line, so that folded cards side
    by side have the same height, whatever the lines taken */
-.trip-card-mode { flex-basis: 100%; font-family: var(--font-mono); font-size: var(--text-sm); color: var(--color-text-primary); }
+.trip-card-mode { flex-basis: 100%; font-size: var(--text-sm); color: var(--color-text-primary); }
 .trip-card-lines { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; font-size: var(--text-xs); color: var(--color-text-muted); }
 
 /* The details folded under the title; a click anywhere on the card toggles them */
@@ -689,7 +677,6 @@ a.location-button { display: inline-flex; align-items: center; text-decoration: 
 .trip-details[open] > :not(summary) { cursor: auto; }
 .trip-details summary {
     cursor: pointer;
-    font-family: var(--font-mono);
     font-size: var(--text-2xs);
     color: var(--color-text-muted);
 }
@@ -713,7 +700,7 @@ a.location-button { display: inline-flex; align-items: center; text-decoration: 
     background: var(--color-surface);
     border: 2px solid var(--participant);
 }
-.trip-step--time { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--color-text-secondary); }
+.trip-step--time { font-variant-numeric: tabular-nums; font-size: var(--text-xs); color: var(--color-text-secondary); }
 .trip-step--walk { color: var(--color-text-secondary); }
 
 .line-badge {
@@ -723,7 +710,6 @@ a.location-button { display: inline-flex; align-items: center; text-decoration: 
     border-radius: var(--radius-sm);
     background: var(--color-text-secondary);
     color: var(--color-on-accent);
-    font-family: var(--font-mono);
     font-size: var(--text-xs);
     font-weight: 700;
     text-align: center;
@@ -736,7 +722,6 @@ a.location-button { display: inline-flex; align-items: center; text-decoration: 
    of their own; the others are nested in their rule)
    ============================================= */
 @media (max-width: 768px) {
-    .page-header--compact .page-header-title { font-size: 1.6rem; }
     #location-results { order: 1; margin-bottom: 1.5rem; }
     .location-meeting-fields > .slot-field { width: 100%; }
 }

@@ -103,5 +103,5 @@ details in [legal.html](legal.html).
 - `data/pois-toulouse.json`: [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), derived from
   © OpenStreetMap contributors and © Tisséo data, with addresses from the Base Adresse Nationale
   (see [data/README.md](data/README.md)).
-- Fonts DM Sans and Space Mono: SIL Open Font License (`assets/fonts/`); Leaflet: BSD 2-Clause
+- Font Atkinson Hyperlegible Next: SIL Open Font License (`assets/fonts/`); Leaflet: BSD 2-Clause
   (`assets/vendor/leaflet/LICENSE`).
