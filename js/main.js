@@ -76,7 +76,8 @@ import { createSteps, PHONE, FORM_STEPS } from './steps.js';
 
     const participantForm = createParticipants({ map, finePointer, getData, defaultModes, maxParticipants: () => MAX_PARTICIPANTS,
         scrollToSection, setStatus, onStale: () => { clearResults(); updateReady(); } });
-    participantForm.start(3);
+    // Phones: two cards, so that the first screen fits without scrolling; more with "+ ajouter un participant"
+    participantForm.start(window.matchMedia(PHONE).matches ? 2 : 3);
 
     // ---- The buttons look ready only when they can be used: two participants placed at least (and the service
     // answering, for the computation). Otherwise they look disabled but stay clickable, to say why ----

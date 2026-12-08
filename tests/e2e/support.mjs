@@ -65,7 +65,9 @@ export const test = base.extend({
         await page.addInitScript(fixtureTools.preload, { baseUrl: fixtureTools.BASE_URL, now: fixture.now, answers: fixture.answers });
         await page.addInitScript(instrument);
         await page.goto('/');
-        await expect(page.locator('#participants .participant')).toHaveCount(3);
+        // Three cards on computers, two on phones
+        await expect(page.locator('#participants .participant')).toHaveCount(
+            await page.evaluate(() => matchMedia('(max-width: 768px)').matches) ? 2 : 3);
         // Phones: past the welcome, on the form's first screen (the welcome's own tests go back to it)
         if (await page.locator('#start').isVisible()) await page.locator('#start').click();
         const driver = { evaluate: expression => page.evaluate(expression) };

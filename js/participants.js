@@ -380,7 +380,7 @@ export function createParticipants({ map, finePointer, getData, defaultModes, ma
         setActive(row);
         if (finePointer) row.querySelector('[name="address"]').focus();
     });
-    // Participants left untouched (no address) are ignored: three are shown by default. What prevents a computation:
+    // Participants left untouched (no address) are ignored: three cards by default (two on phones). What prevents a computation:
     // { message, row (the field to fix, if any) }, or null; nothing changes in the page (read whenever the form changes)
     const untouched = row => !row.dataset.lat && !row.querySelector('[name="address"]').value.trim();
     function problem() {

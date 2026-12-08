@@ -97,7 +97,8 @@ test('at least two participants; a typed address must be chosen', async ({ app }
 
 test('at most 10 participants', async ({ app }) => {
     const add = app.page.locator('#add-participant');
-    for (let k = 0; k < 7; k++) await add.click();
+    const shown = await app.page.locator('#participants .participant').count();
+    for (let k = shown; k < 10; k++) await add.click();
     await expect(app.page.locator('#participants .participant')).toHaveCount(10);
     await expect(add).toBeHidden();
 });

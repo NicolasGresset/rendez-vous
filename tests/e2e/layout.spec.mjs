@@ -159,3 +159,12 @@ test('narrow phones with a large font: modes and people on one line, the disc an
     // The disc is not the fieldset's legend (Safari puts a legend on its border): the name is kept for screen readers
     await expect(page.getByRole('group', { name: 'participant 1' })).toHaveCount(1);
 });
+
+test('two participants on phones, three on computers; on phones, the first screen fits without scrolling', async ({ app }) => {
+    const { page } = app;
+    const isPhone = await phone(page);
+    await expect(page.locator('#participants .participant')).toHaveCount(isPhone ? 2 : 3);
+    if (!isPhone) return;
+    const bottom = await page.locator('#to-meeting').evaluate(button => button.getBoundingClientRect().bottom);
+    expect(bottom).toBeLessThanOrEqual(page.viewportSize().height);
+});

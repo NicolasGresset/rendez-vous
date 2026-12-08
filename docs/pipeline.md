@@ -29,8 +29,8 @@ says so. The API's refusals become messages in French (`js/api.js`): too many co
 service, a computation too long, a time gone by, a participant outside the area, a service unavailable.
 
 Phones (screen 768 px wide at most, 2026-12-08, `js/steps.js`): one screen at a time, (0) a welcome saying what the
-tool does and an "Essayez !" button (which opens the connection to the service), (1) the participants and a "Suivant"
-button (two placed at least), (2) place type and meeting time, (3) the proposals, then the map (the result is a place to
+tool does and an "Essayez !" button (which opens the connection to the service), (1) the participants (two cards by default, three
+on computers, so that the screen fits without scrolling) and a "Suivant" button (two placed at least), (2) place type and meeting time, (3) the proposals, then the map (the result is a place to
 share). Each screen is a history entry, so the phone's back button goes back a screen; on screens 2 and 3 one back
 button at the same place, above the screen ("← Participants", "← Lieu et horaire"), and "Étape n sur 3" on its right.
 No card frames there (one block per screen, the width for its content); the transport modes are icons (their names on
