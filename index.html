@@ -15,7 +15,7 @@
     <link rel="stylesheet" href="css/rendez-vous.css">
 </head>
 
-<body class="page-wide" data-step="participants">
+<body class="page-wide" data-step="welcome">
 
     <!-- ======= NAVIGATION ======= -->
     <nav class="nav" aria-label="Navigation principale">
@@ -39,6 +39,19 @@
 
     <main>
         <div class="container page-main location-layout">
+            <!-- ======= PHONES, FIRST SCREEN: what the tool does, then the form (js/steps.js) ======= -->
+            <section class="location-welcome location-phone-only" aria-labelledby="welcome-title">
+                <h2 class="location-welcome-title" id="welcome-title">Où se retrouver ?</h2>
+                <p class="location-welcome-lead">Le lieu de rendez-vous le plus rapide à rejoindre pour tout le groupe, sans pénaliser personne.</p>
+                <ol class="location-welcome-steps">
+                    <li>Chacun indique d'où il part et comment il se déplace : à pied, à vélo, en voiture, en bus ou en métro.</li>
+                    <li>Vous choisissez un bar, un café, un restaurant ou une station, et l'heure du rendez-vous.</li>
+                    <li>Trois lieux vous sont proposés, avec le trajet de chacun, à partager au groupe.</li>
+                </ol>
+                <button type="button" class="location-button location-button--primary location-start" id="start">Essayez !</button>
+                <p class="location-muted">Agglomération toulousaine, avec les horaires Tisséo. Sans compte.</p>
+            </section>
+
             <!-- ======= PHONES: where one is among the three screens, and back to the one before (same place on each) ======= -->
             <div class="location-step-bar location-phone-only">
                 <button type="button" class="location-button location-back" id="step-back" hidden></button>

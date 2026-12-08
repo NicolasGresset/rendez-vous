@@ -66,6 +66,8 @@ export const test = base.extend({
         await page.addInitScript(instrument);
         await page.goto('/');
         await expect(page.locator('#participants .participant')).toHaveCount(3);
+        // Phones: past the welcome, on the form's first screen (the welcome's own tests go back to it)
+        if (await page.locator('#start').isVisible()) await page.locator('#start').click();
         const driver = { evaluate: expression => page.evaluate(expression) };
         const scenario = fixture.scenario;
         await use({

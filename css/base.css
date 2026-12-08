@@ -53,7 +53,7 @@
     --pad-x:      2rem;
 
     @media (max-width: 768px) {
-        --pad-x: 1.5rem;
+        --pad-x: 1rem;
     }
 }
 

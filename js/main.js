@@ -9,7 +9,7 @@ import { resultsHtml, choiceText, placeLinks, shareText, inSameZone } from './re
 import { escapeHtml } from './labels.js';
 import { beginBatch, cancelBatch } from './cancel.js';
 import { createParticipants } from './participants.js';
-import { createSteps, PHONE, STEPS } from './steps.js';
+import { createSteps, PHONE, FORM_STEPS } from './steps.js';
 
 (function () {
     const form = document.getElementById('location-form');
@@ -87,8 +87,13 @@ import { createSteps, PHONE, STEPS } from './steps.js';
             if (step === 'results') map.invalidateSize();
             stepBack.textContent = step === 'results' ? '← Lieu et horaire' : '← Participants';
             stepBack.hidden = step === 'participants';
-            stepCount.textContent = `Étape ${STEPS.indexOf(step) + 1} sur ${STEPS.length}`;
+            if (FORM_STEPS.includes(step)) stepCount.textContent = `Étape ${FORM_STEPS.indexOf(step) + 1} sur ${FORM_STEPS.length}`;
         },
+    });
+    // The welcome's button: the form, and the connection opened meanwhile
+    document.getElementById('start').addEventListener('click', () => {
+        warmUpOnce();
+        steps.go('participants');
     });
     document.getElementById('to-meeting').addEventListener('click', () => {
         try {

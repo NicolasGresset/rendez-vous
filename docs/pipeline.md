@@ -28,13 +28,16 @@ A change to a participant or to the place type makes the result stale, also duri
 says so. The API's refusals become messages in French (`js/api.js`): too many computations (with the wait), a busy
 service, a computation too long, a time gone by, a participant outside the area, a service unavailable.
 
-Phones (screen 768 px wide at most, 2026-12-08, `js/steps.js`): one screen at a time, (1) the participants and a
-"Suivant" button (two placed at least), (2) place type and meeting time, (3) the map, then the proposals; each screen
-is a history entry, so the phone's back button goes back a screen; on screens 2 and 3 one back button at the same place,
-above the screen ("← Participants", "← Lieu et horaire"), and "Étape n sur 3" on its right. Text 16 px on phones;
-every text color at 4.5:1 at least on its background (WCAG AA, `tests/unit/contrast.test.mjs`). The transport modes are icons there (their names on
-computers). Nobody is placed with a click on the map on phones (the map is shown with the results only); computers show
-everything at once, the map beside the form.
+Phones (screen 768 px wide at most, 2026-12-08, `js/steps.js`): one screen at a time, (0) a welcome saying what the
+tool does and an "Essayez !" button (which opens the connection to the service), (1) the participants and a "Suivant"
+button (two placed at least), (2) place type and meeting time, (3) the proposals, then the map (the result is a place to
+share). Each screen is a history entry, so the phone's back button goes back a screen; on screens 2 and 3 one back
+button at the same place, above the screen ("← Participants", "← Lieu et horaire"), and "Étape n sur 3" on its right.
+No card frames there (one block per screen, the width for its content); the transport modes are icons (their names on
+computers), on one line with the people chip down to 360 px with the system's font at 125 %. Text 16 px on phones;
+every text color at 4.5:1 at least on its background (WCAG AA, `tests/unit/contrast.test.mjs`), trip cards tinted
+with 10 % of the participant's color. Nobody is placed with a click on the map on phones (the map is shown with the
+results only); computers show everything at once, the map beside the form.
 
 The diagrams are [Mermaid](https://mermaid.js.org/) code: GitHub renders them, and any
 Mermaid editor (e.g. https://mermaid.live) can display or export them.

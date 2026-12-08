@@ -37,10 +37,10 @@ test('muted and secondary text are readable on every background of the page', ()
 
 test('muted text is readable on every participant\'s tinted trip card', () => {
     const rule = fs.readFileSync(new URL('../../css/rendez-vous.css', import.meta.url), 'utf8')
-        .match(/color-mix\(in srgb, var\(--participant\) (\d+)%, var\(--color-surface\)\)/);
-    const share = Number(rule[1]) / 100;
+        .match(/\.trip-card \{[^}]*?--color-text-muted: var\(--([a-z-]+)\);[^}]*?color-mix\(in srgb, var\(--participant\) (\d+)%, var\(--([a-z-]+)\)\)/);
+    const [, muted, share, base] = rule;
     PARTICIPANT_COLORS.forEach(color => {
-        const ratio = contrast(variable('color-text-muted'), mix(color, share, variable('color-surface')));
+        const ratio = contrast(variable(muted), mix(color, Number(share) / 100, variable(base)));
         assert.ok(ratio >= 4.5, `${color}: ${ratio.toFixed(2)}`);
     });
 });

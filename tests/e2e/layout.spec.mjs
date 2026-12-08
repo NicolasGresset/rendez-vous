@@ -37,8 +37,16 @@ const meetingCard = app => app.page.locator('.location-meeting');
 const mapCard = app => app.page.locator('.location-map-card');
 const results = app => app.page.locator('#location-results');
 
-test('phones: the participants first, alone', async ({ app }) => {
-    test.skip(!await phone(app.page), 'phones only');
+test('phones: a welcome first, saying what the tool does, then the form by its button', async ({ app }) => {
+    const { page } = app;
+    test.skip(!await phone(page), 'phones only');
+    await page.goBack(); // the fixture went past the welcome
+    await expect(page.locator('.location-welcome')).toBeVisible();
+    await expect(participantsCard(app)).toBeHidden();
+    await expect(page.locator('.location-step-bar')).toBeHidden();
+    await page.locator('#start').click();
+    await expect(page.locator('.location-welcome')).toBeHidden();
+    await expect(page.locator('.page-header-intro')).toBeHidden(); // said by the welcome
     await expect(participantsCard(app)).toBeVisible();
     await expect(meetingCard(app)).toBeHidden();
     await expect(mapCard(app)).toBeHidden();
@@ -69,7 +77,7 @@ test('phones: place and time once two participants are placed; back by the butto
     await expect(meetingCard(app)).toBeVisible();
 });
 
-test('phones: the map, then the proposals; back to the question as it was', async ({ app }) => {
+test('phones: the proposals, then the map; back to the question as it was', async ({ app }) => {
     const { page } = app;
     test.skip(!await phone(page), 'phones only');
     const backTop = () => page.locator('#step-back').evaluate(button => Math.round(button.getBoundingClientRect().top));
@@ -81,9 +89,10 @@ test('phones: the map, then the proposals; back to the question as it was', asyn
     await expect(meetingCard(app)).toBeHidden();
     // The back button at the same place as on place and time, above the screen
     expect(await backTop()).toBe(onMeeting);
+    // The result is a place to share: the proposals first, the map after them
     const map = await page.locator('#location-map').boundingBox();
     expect(map.width).toBeGreaterThan(200);
-    expect(map.y).toBeLessThan((await results(app).boundingBox()).y);
+    expect(map.y).toBeGreaterThan((await results(app).boundingBox()).y);
     await expect(page.locator('#step-back')).toHaveText('← Lieu et horaire');
     await expect(page.locator('#step-count')).toHaveText('Étape 3 sur 3');
     await page.locator('#step-back').click();
@@ -128,4 +137,23 @@ test('phones: the text of the results is 16 px, their titles a clear step above'
     const size = selector => page.locator(selector).first().evaluate(el => parseFloat(window.getComputedStyle(el).fontSize));
     expect(await size('.trip-card')).toBeGreaterThanOrEqual(16);
     expect(await size('#location-results .chart-title') / await size('.trip-card-title')).toBeGreaterThanOrEqual(1.25);
+});
+
+// A Galaxy A33 with the system's larger font (Firefox follows it): 360 px wide, text at 125 %
+test('narrow phones with a large font: modes and people on one line, the disc and the remove button level with the field', async ({ app }) => {
+    const { page } = app;
+    test.skip(!await phone(page), 'phones only');
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.evaluate(() => { document.documentElement.style.fontSize = '125%'; });
+    const middle = locator => locator.evaluate(el => {
+        const box = el.getBoundingClientRect();
+        return box.top + box.height / 2;
+    });
+    const row = app.row(0);
+    const chips = await row.locator('.participant-options .chip:visible').all();
+    const lines = await Promise.all(chips.map(middle));
+    expect(Math.max(...lines) - Math.min(...lines)).toBeLessThan(4);
+    const field = await middle(row.locator('.address-group'));
+    expect(Math.abs(await middle(row.locator('[data-action="remove"]')) - field)).toBeLessThan(3);
+    expect(Math.abs(await middle(row.locator('.participant-number')) - field)).toBeLessThan(3);
 });

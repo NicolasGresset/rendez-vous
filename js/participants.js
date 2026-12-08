@@ -42,8 +42,9 @@ function rowHtml(uid, checkedModes) {
             </button>
                     <ul class="address-options" id="address-options-${uid}" role="listbox" hidden></ul>
                 </div>
-                <span class="participant-hint"></span>
             </div>
+            <!-- Under the address, on its own grid row: the disc and the remove button stay level with the field -->
+            <span class="participant-hint"></span>
             <div class="participant-options">
                 <div class="participant-modes chips" role="group" aria-label="Modes de transport">
                     ${Object.entries(MODE_LABELS).map(([mode, label]) => `

@@ -120,8 +120,12 @@ for (const [name, [how, message]] of Object.entries(REFUSALS)) {
     });
 }
 
+const phone = page => page.evaluate(() => matchMedia('(max-width: 768px)').matches);
+
 test('the connection is opened at the first use of the form, once', async ({ app }) => {
-    expect((await app.calls()).health).toBe(0);
+    // Phones: by the welcome's button (the fixture pressed it); computers: by the first field used
+    const opened = await phone(app.page) ? 1 : 0;
+    expect((await app.calls()).health).toBe(opened);
     await app.row(0).locator('[name="address"]').click();
     await expect.poll(async () => (await app.calls()).health).toBe(1);
     await app.row(1).locator('[name="address"]').click();
@@ -130,10 +134,20 @@ test('the connection is opened at the first use of the form, once', async ({ app
 });
 
 test('a service that does not answer is told before the click, and forgotten when it answers', async ({ app }) => {
-    await app.fail('health', 'network');
-    await app.row(0).locator('[name="address"]').click();
-    await expect(status(app)).toContainText('momentanément indisponible');
+    const { page } = app;
+    const shown = page.locator('.status-message:visible');
+    if (await phone(page)) {
+        // Phones: from a fresh page (the fixture's press of the welcome's button opened the connection)
+        await page.reload();
+        await expect(page.locator('#start')).toBeVisible();
+        await app.fail('health', 'network');
+        await page.locator('#start').click();
+    } else {
+        await app.fail('health', 'network');
+        await app.row(0).locator('[name="address"]').click();
+    }
+    await expect(shown).toContainText('momentanément indisponible');
     await app.fail('health', null);
     await app.row(1).locator('[name="address"]').click();
-    await expect(status(app)).toBeHidden();
+    await expect(shown).toHaveCount(0);
 });

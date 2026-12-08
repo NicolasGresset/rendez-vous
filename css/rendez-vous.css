@@ -87,7 +87,7 @@
 }
 /* =============================================
    PHONES: ONE SCREEN AT A TIME (js/steps.js, body[data-step])
-   1. participants, 2. place and time, 3. the map, then the proposals. Nobody is placed with a
+   0. a welcome, 1. participants, 2. place and time, 3. the proposals, then the map. Nobody is placed with a
    click on the map there (fingers are not precise enough): the map is shown with the results only
    ============================================= */
 @media (min-width: 769px) {
@@ -96,6 +96,8 @@
 @media (max-width: 768px) {
     .location-wide-only,
     .location-map-hint,
+    [data-step="welcome"] :is(.location-participants, .location-meeting, .location-map-card, #location-results, .location-step-bar),
+    body:not([data-step="welcome"]) .location-welcome,
     [data-step="participants"] :is(.location-meeting, .location-map-card, #location-results),
     [data-step="meeting"] :is(.location-participants, .location-map-card, #location-results),
     [data-step="results"] :is(.location-participants, .location-meeting) { display: none !important; }
@@ -109,10 +111,19 @@
     }
     /* First screen: no back button, the count alone, in a thinner line */
     [data-step="participants"] .location-step-bar { min-height: 0; margin-top: -0.25rem; margin-bottom: 0.5rem; }
-    .location-step-count { margin-inline-start: auto; font-size: var(--text-sm); line-height: 1.3; color: var(--color-text-secondary); }
-    /* The active participant (the one a click on the map would place) is not shown */
-    .participant--active { margin-inline: 0; padding-inline: 0; box-shadow: none; background: none; }
+    .location-step-count { margin-inline-start: auto; font-size: var(--text-sm); line-height: 1.3; white-space: nowrap; color: var(--color-text-secondary); }
+    /* One block per screen: no card around it, its width for the content */
+    .chart-card { padding: 0; border: none; border-radius: 0; background: none; }
+    /* The welcome says what the tool does: not repeated above the form */
+    .page-header--compact .page-header-intro { display: none; }
 }
+
+/* Phones, first screen */
+.location-welcome-title { margin: 0.75rem 0 0.75rem; font-size: 1.75rem; font-weight: 700; line-height: 1.2; }
+.location-welcome-lead { margin-bottom: 1.25rem; font-size: var(--text-xl); }
+.location-welcome-steps { display: grid; gap: 0.6rem; margin-bottom: 1.75rem; padding-inline-start: 1.25rem; color: var(--color-text-secondary); }
+.location-start { width: 100%; min-height: 3.25rem; font-size: 1.125rem; font-weight: 700; }
+.location-start + .location-muted { margin-top: 0.75rem; }
 .location-step-actions { margin-top: 1.25rem; }
 .location-step-actions .status-message { margin-top: 0.75rem; }
 .location-next { width: 100%; min-height: 2.75rem; }
@@ -147,9 +158,11 @@
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
         "legend address remove"
+        ". hint hint"
         ". modes modes";
-    align-items: start;
-    gap: 0.6rem 0.75rem;
+    align-items: center;
+    /* No row gap: the hint's row is empty most of the time; the modes keep their own space */
+    gap: 0 0.75rem;
     /* A fieldset never gets narrower than its content by default: with a larger system font
        (Firefox Android follows it), the inputs pushed it out of its card */
     min-inline-size: 0;
@@ -161,21 +174,20 @@
         column-gap: 0.5rem;
         grid-template-areas:
             "legend address remove"
+            ". hint hint"
             "modes modes modes";
     }
 }
 .participant > .participant-address { grid-area: address; }
-.participant > .participant-options { grid-area: modes; }
-.participant > [data-action="remove"] { grid-area: remove; justify-self: end; align-self: center; }
+.participant > .participant-options { grid-area: modes; margin-top: 0.6rem; }
+.participant > .participant-hint { grid-area: hint; margin-top: 0.25rem; }
+.participant > [data-action="remove"] { grid-area: remove; justify-self: end; }
 
 .participant-legend {
     float: left;
     grid-area: legend;
-    align-self: start;
-    /* Level with the address input (centered on its height) */
     display: flex;
     align-items: center;
-    height: 2.6rem;
 }
 .participant-number {
     display: grid;
@@ -215,6 +227,9 @@
     padding-inline: 0.75rem;
     box-shadow: inset 3px 0 0 var(--participant);
     background: color-mix(in srgb, var(--participant) 6%, transparent);
+
+    /* Phones: not shown, nobody is placed with a click on the map there */
+    @media (max-width: 768px) { margin-inline: 0; padding-inline: 0; box-shadow: none; background: none; }
 }
 
 /* Modes, then the people stepper on the same line when there is room (after bus/métro on a phone):
@@ -467,6 +482,7 @@
 .participant-remove { padding: 0 0.5rem; font-size: var(--text-2xl); line-height: 1.6; }
 .location-button--ghost {
     border-color: transparent;
+    background: transparent;
     color: var(--color-text-muted);
     justify-self: end;
 
@@ -518,7 +534,7 @@
     margin-bottom: 1.5rem;
 
     @media (max-width: 768px) {
-        order: 2;
+        order: 3;
     }
 }
 /* Data and routing credits: at the bottom of the page, after the results on phones too */
@@ -707,8 +723,10 @@ a.location-button { display: inline-flex; align-items: center; text-decoration: 
 .trip-card {
     padding: 1rem;
     /* A block tinted with the participant's color, no border: not a card inside the results' card.
-       6 %: the muted text stays at 4.5:1 on every tint (tests/unit/contrast.test.mjs) */
-    background: color-mix(in srgb, var(--participant) 6%, var(--color-surface));
+       Tinted from the page's background, visible on it (phones: no card around the results); muted
+       text darker inside, at 4.5:1 at least on every tint (tests/unit/contrast.test.mjs) */
+    --color-text-muted: var(--color-text-secondary);
+    background: color-mix(in srgb, var(--participant) 10%, var(--color-bg));
     border-radius: var(--radius-md);
     font-size: var(--text-md);
 }
@@ -777,7 +795,8 @@ a.location-button { display: inline-flex; align-items: center; text-decoration: 
    of their own; the others are nested in their rule)
    ============================================= */
 @media (max-width: 768px) {
-    #location-results { order: 3; margin-bottom: 1.5rem; }
+    /* The result is a place to share: the proposals first, the map after them */
+    #location-results { order: 2; margin-bottom: 2rem; }
     .location-meeting-fields > .slot-field { width: 100%; }
 }
 
