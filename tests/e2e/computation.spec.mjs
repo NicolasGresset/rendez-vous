@@ -90,7 +90,7 @@ for (const [name, change] of Object.entries(CHANGES)) {
         await app.start();
         await expect.poll(async () => (await app.calls()).started).toBeGreaterThan(0);
         await change(app);
-        await expect(submit(app)).toBeEnabled();
+        await expect(submit(app)).toHaveJSProperty('disabled', false); // no computation running
         expect((await app.calls()).aborted).toBe(1);
         await expect(results(app)).toBeHidden();
         await expect(status(app)).toBeHidden();
@@ -116,7 +116,7 @@ for (const [name, [how, message]] of Object.entries(REFUSALS)) {
         await app.start();
         await expect(status(app)).toContainText(message);
         await expect(results(app)).toBeHidden();
-        await expect(submit(app)).toBeEnabled();
+        await expect(submit(app)).toHaveJSProperty('disabled', false); // no computation running
     });
 }
 
@@ -150,4 +150,36 @@ test('a service that does not answer is told before the click, and forgotten whe
     await app.fail('health', null);
     await app.row(1).locator('[name="address"]').click();
     await expect(shown).toHaveCount(0);
+});
+
+test('the buttons look ready only once two participants are placed; blocked, they still say why', async ({ app }) => {
+    const { page } = app;
+    // Phones: the first screen's button; computers: the computation's
+    const button = page.locator(await phone(page) ? '#to-meeting' : '#location-form [type="submit"]');
+    await expect(button).toHaveAttribute('aria-disabled', 'true');
+    await button.click({ force: true }); // Playwright waits for aria-disabled buttons to be enabled
+    await expect(page.locator('.status-message:visible')).toContainText('au moins deux');
+    await app.fill();
+    await expect(button).toHaveAttribute('aria-disabled', 'false');
+    await app.row(2).locator('[name="address"]').fill('pas choisie');
+    await expect(button).toHaveAttribute('aria-disabled', 'true');
+});
+
+test('the computation\'s button looks blocked while the service does not answer', async ({ app }) => {
+    const { page } = app;
+    const submit = page.locator('#location-form [type="submit"]');
+    if (await phone(page)) {
+        await page.reload();
+        await app.fail('health', 'network');
+        await page.locator('#start').click();
+    } else {
+        await app.fail('health', 'network');
+        await app.row(0).locator('[name="address"]').click();
+    }
+    await expect(page.locator('.status-message:visible')).toContainText('momentanément indisponible');
+    await app.fill();
+    await expect(submit).toHaveAttribute('aria-disabled', 'true');
+    await app.fail('health', null);
+    await app.row(1).locator('[name="address"]').click(); // the next use asks again
+    await expect(submit).toHaveAttribute('aria-disabled', 'false');
 });

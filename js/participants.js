@@ -378,25 +378,37 @@ export function createParticipants({ map, finePointer, getData, defaultModes, ma
         setActive(row);
         if (finePointer) row.querySelector('[name="address"]').focus();
     });
-    // Participants left untouched (no address) are ignored: three are shown by default
-    function readParticipants() {
-        const untouched = row => !row.dataset.lat && !row.querySelector('[name="address"]').value.trim();
+    // Participants left untouched (no address) are ignored: three are shown by default. What prevents a computation:
+    // { message, row (the field to fix, if any) }, or null; nothing changes in the page (read whenever the form changes)
+    const untouched = row => !row.dataset.lat && !row.querySelector('[name="address"]').value.trim();
+    function problem() {
         const rows = [...list.children].filter(row => !untouched(row));
-        if (rows.length < 2) throw new Error('Choisissez une adresse pour au moins deux participants.');
-        if (rows.length > maxParticipants()) throw new Error(`${maxParticipants()} participants au plus : retirez-en ${rows.length - maxParticipants()}.`);
-        return rows.map(row => {
+        if (rows.length < 2) return { message: 'Choisissez une adresse pour au moins deux participants.' };
+        if (rows.length > maxParticipants()) return { message: `${maxParticipants()} participants au plus : retirez-en ${rows.length - maxParticipants()}.` };
+        for (const row of rows) {
             const label = participantLabel(row);
-            const modes = [...row.querySelectorAll('[name="modes"]:checked')].map(c => c.value);
             if (!row.dataset.lat) {
-                row.querySelector('[name="address"]').focus();
                 // Phones: no map on this screen
                 const onMap = window.matchMedia(PHONE).matches ? '' : ', un point sur la carte';
-                throw new Error(`Choisissez une adresse dans la liste${onMap} ou « ma position actuelle » pour le ${label}.`);
+                return { message: `Choisissez une adresse dans la liste${onMap} ou « ma position actuelle » pour le ${label}.`, row };
             }
-            if (!modes.length) throw new Error(`Choisissez au moins un mode de transport pour le ${label}.`);
+            if (!row.querySelector('[name="modes"]:checked')) return { message: `Choisissez au moins un mode de transport pour le ${label}.` };
+        }
+        return null;
+    }
+
+    // The participants of the computation; throws the problem's message, its field focused
+    function readParticipants() {
+        const found = problem();
+        if (found) {
+            found.row?.querySelector('[name="address"]').focus();
+            throw new Error(found.message);
+        }
+        return [...list.children].filter(row => !untouched(row)).map(row => {
+            const modes = [...row.querySelectorAll('[name="modes"]:checked')].map(c => c.value);
             // Label and color go with the participant: an ignored one before it must not shift the others'
-            return { label, modes, people: peopleOf(row), lat: Number(row.dataset.lat), lon: Number(row.dataset.lon),
-                color: colorOf(row), row };
+            return { label: participantLabel(row), modes, people: peopleOf(row), lat: Number(row.dataset.lat),
+                lon: Number(row.dataset.lon), color: colorOf(row), row };
         });
     }
 
@@ -404,6 +416,7 @@ export function createParticipants({ map, finePointer, getData, defaultModes, ma
         add: addParticipant,
         refresh: refreshRows,
         read: readParticipants,
+        problem,
         setActive,
         fit: fitParticipants,
         markerOf: row => participantMarkers.get(row),

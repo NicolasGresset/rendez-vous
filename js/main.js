@@ -75,8 +75,20 @@ import { createSteps, PHONE, FORM_STEPS } from './steps.js';
     };
 
     const participantForm = createParticipants({ map, finePointer, getData, defaultModes, maxParticipants: () => MAX_PARTICIPANTS,
-        scrollToSection, setStatus, onStale: clearResults });
+        scrollToSection, setStatus, onStale: () => { clearResults(); updateReady(); } });
     participantForm.start(3);
+
+    // ---- The buttons look ready only when they can be used: two participants placed at least (and the service
+    // answering, for the computation). Otherwise they look disabled but stay clickable, to say why ----
+    const submit = form.querySelector('[type="submit"]');
+    const toMeeting = document.getElementById('to-meeting');
+    function updateReady() {
+        const blocked = !!participantForm.problem();
+        toMeeting.setAttribute('aria-disabled', String(blocked));
+        submit.setAttribute('aria-disabled', String(blocked || serverDown));
+    }
+    form.addEventListener('input', updateReady); // a typed address, not chosen yet, is a problem
+    updateReady();
 
     const stepBack = document.getElementById('step-back');
     const stepCount = document.getElementById('step-count');
@@ -95,7 +107,7 @@ import { createSteps, PHONE, FORM_STEPS } from './steps.js';
         warmUpOnce();
         steps.go('participants');
     });
-    document.getElementById('to-meeting').addEventListener('click', () => {
+    toMeeting.addEventListener('click', () => {
         try {
             participantForm.read();
         } catch (err) {
@@ -108,16 +120,22 @@ import { createSteps, PHONE, FORM_STEPS } from './steps.js';
     stepBack.addEventListener('click', () => steps.back(steps.current() === 'results' ? 'meeting' : 'participants'));
 
     // ---- The connection, opened at the first use of the form; a service that does not answer is told at once ----
-    let warmedUp = false;
-    async function warmUpOnce() {
-        if (warmedUp) return;
-        warmedUp = true;
-        if (await warmUp()) {
-            if (status.textContent === UNAVAILABLE) setStatus('');
-        } else {
-            warmedUp = false; // tried again at the next use
-            setStatus(UNAVAILABLE);
-        }
+    // Resolves to whether the service answers; a failure is tried again at the next use
+    let warmingUp = null;
+    let serverDown = false;
+    function warmUpOnce() {
+        warmingUp = warmingUp || warmUp().then(ok => {
+            serverDown = !ok;
+            if (ok) {
+                if (status.textContent === UNAVAILABLE) setStatus('');
+            } else {
+                warmingUp = null;
+                setStatus(UNAVAILABLE);
+            }
+            updateReady();
+            return ok;
+        });
+        return warmingUp;
     }
     form.addEventListener('focusin', warmUpOnce);
     form.addEventListener('pointerdown', warmUpOnce);
@@ -216,7 +234,7 @@ import { createSteps, PHONE, FORM_STEPS } from './steps.js';
 
     form.addEventListener('submit', async e => {
         e.preventDefault();
-        const submit = form.querySelector('[type="submit"]');
+        if (serverDown && !await warmUpOnce()) return; // told by warmUpOnce; asked again, it may answer now
         let participants;
         try {
             participants = participantForm.read();

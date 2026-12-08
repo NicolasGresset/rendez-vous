@@ -86,11 +86,12 @@ test('at least two participants; a typed address must be chosen', async ({ app }
     const status = app.page.locator('.status-message:visible');
     await address(app, 0).fill('capitole');
     await address(app, 0).press('Enter');
-    await button.click();
+    // Blocked buttons still say why (force: Playwright waits for aria-disabled buttons to be enabled)
+    await button.click({ force: true });
     await expect(status).toContainText('au moins deux');
     await address(app, 1).fill('pas choisie');
     await address(app, 1).press('Escape');
-    await button.click();
+    await button.click({ force: true });
     await expect(status).toContainText('Choisissez une adresse');
 });
 

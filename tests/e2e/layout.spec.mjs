@@ -57,7 +57,7 @@ test('phones: a welcome first, saying what the tool does, then the form by its b
 test('phones: place and time once two participants are placed; back by the button or the phone\'s', async ({ app }) => {
     const { page } = app;
     test.skip(!await phone(page), 'phones only');
-    await page.locator('#to-meeting').click();
+    await page.locator('#to-meeting').click({ force: true }); // blocked, it says why
     await expect(page.locator('#participants-status')).toContainText('au moins deux');
     await expect(meetingCard(app)).toBeHidden();
     await app.fill();

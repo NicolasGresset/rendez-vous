@@ -37,7 +37,10 @@ No card frames there (one block per screen, the width for its content); the tran
 computers), on one line with the people chip down to 360 px with the system's font at 125 %. Text 16 px on phones;
 every text color at 4.5:1 at least on its background (WCAG AA, `tests/unit/contrast.test.mjs`), trip cards tinted
 with 10 % of the participant's color. Nobody is placed with a click on the map on phones (the map is shown with the
-results only); computers show everything at once, the map beside the form.
+results only); computers show everything at once, the map beside the form. The "Suivant" and "Trouver le lieu" buttons look ready (blue)
+only when they can be used: two participants placed at least, and for the computation the service answering (its
+health checked at the first use of the form, again at the next use after a failure); otherwise they look disabled
+(`aria-disabled`) but stay clickable and say why.
 
 The diagrams are [Mermaid](https://mermaid.js.org/) code: GitHub renders them, and any
 Mermaid editor (e.g. https://mermaid.live) can display or export them.
