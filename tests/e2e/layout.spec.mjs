@@ -11,12 +11,13 @@ test('the page\'s own font is loaded and used', async ({ app }) => {
     await expect(page.locator('#add-participant')).toHaveCSS('font-family', /Atkinson Hyperlegible Next/);
 });
 
-// 16 %: the navigation, the one-line header and the step count (2026-12-08: 135 px of a Galaxy A33's 915)
-test('phones: the form starts in the first 16 % of the screen', async ({ app }) => {
+// The navigation, the one-line header and the step count have a fixed height, whatever the screen's: 135 px on a Galaxy
+// A33 (15 % of its 915, 2026-12-08; 245 px before). In pixels: emulated phones have different heights (iPhone 15: 659)
+test('phones: the form starts within 140 px of the top', async ({ app }) => {
     const { page } = app;
     test.skip(!await phone(page), 'phones only');
     const top = await page.locator('.location-card').first().evaluate(card => card.getBoundingClientRect().top);
-    expect(top).toBeLessThan(0.16 * page.viewportSize().height);
+    expect(top).toBeLessThan(140);
 });
 
 test('phones: the modes are icons, on one line with the people chip, their names kept for screen readers', async ({ app }) => {
