@@ -1,8 +1,9 @@
 // labels.js - French labels, colors, the duration format and HTML escaping shared by the page's modules
 
 export const MODE_LABELS = { walk: 'marche', bike: 'vélo', car: 'voiture', transit: 'bus/métro' };
-// One color per participant (marker and path), none reused for candidates or the chosen place
-export const PARTICIPANT_COLORS = ['#2563EB', '#9333EA', '#0D9488', '#DB2777', '#65A30D', '#B91C1C', '#CA8A04', '#0369A1', '#6D28D9', '#475569'];
+// One color per participant (marker and path), none reused for candidates or the chosen place; white text on each
+// at 4.5:1 at least (WCAG AA): the number in its disc
+export const PARTICIPANT_COLORS = ['#2563EB', '#9333EA', '#0F766E', '#DB2777', '#4D7C0F', '#B91C1C', '#A16207', '#0369A1', '#6D28D9', '#475569'];
 
 // 7 min, 1 h 05
 export function formatDuration(seconds) {

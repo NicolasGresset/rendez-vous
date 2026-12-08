@@ -43,13 +43,14 @@
 
     @media (max-width: 768px) {
         /* Phones (designed on a Galaxy A33, 412 x 915 CSS px) */
-        padding: calc(var(--nav-height) + 0.75rem) 0 0.75rem;
+        padding: calc(var(--nav-height) + 0.75rem) 0 0.5rem;
     }
 }
 .page-header--compact .page-header-intro {
     margin-top: 0;
 
-    @media (max-width: 768px) { font-size: var(--text-lg); }
+    /* One line on a 412 px wide phone */
+    @media (max-width: 768px) { font-size: 0.9rem; }
 }
 
 /* Sections are flex items so that the results can come before the map on phones */
@@ -95,10 +96,20 @@
 @media (max-width: 768px) {
     .location-wide-only,
     .location-map-hint,
-    [data-step="participants"] :is(.location-meeting, .location-map-card, #location-results, .location-step-bar),
+    [data-step="participants"] :is(.location-meeting, .location-map-card, #location-results),
     [data-step="meeting"] :is(.location-participants, .location-map-card, #location-results),
     [data-step="results"] :is(.location-participants, .location-meeting) { display: none !important; }
-    .location-step-bar { margin-bottom: 1rem; }
+    .location-step-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        min-height: 44px;
+        margin-bottom: 0.75rem;
+    }
+    /* First screen: no back button, the count alone, in a thinner line */
+    [data-step="participants"] .location-step-bar { min-height: 0; margin-top: -0.25rem; margin-bottom: 0.5rem; }
+    .location-step-count { margin-inline-start: auto; font-size: var(--text-sm); line-height: 1.3; color: var(--color-text-secondary); }
     /* The active participant (the one a click on the map would place) is not shown */
     .participant--active { margin-inline: 0; padding-inline: 0; box-shadow: none; background: none; }
 }
@@ -512,7 +523,9 @@
 }
 /* Data and routing credits: at the bottom of the page, after the results on phones too */
 .location-sources {
+    max-width: 75ch; /* lines easy to follow */
     margin-top: 1rem;
+    text-wrap: pretty; /* no word alone on the last line */
 
     @media (max-width: 768px) {
         order: 4;
@@ -693,8 +706,9 @@ a.location-button { display: inline-flex; align-items: center; text-decoration: 
 }
 .trip-card {
     padding: 1rem;
-    border: 1px solid var(--color-border);
-    border-left: 4px solid var(--participant);
+    /* A block tinted with the participant's color, no border: not a card inside the results' card.
+       6 %: the muted text stays at 4.5:1 on every tint (tests/unit/contrast.test.mjs) */
+    background: color-mix(in srgb, var(--participant) 6%, var(--color-surface));
     border-radius: var(--radius-md);
     font-size: var(--text-md);
 }

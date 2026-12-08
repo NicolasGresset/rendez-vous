@@ -39,9 +39,10 @@
 
     <main>
         <div class="container page-main location-layout">
-            <!-- ======= PHONES, SECOND AND THIRD SCREENS: back to the screen before, same place on both ======= -->
+            <!-- ======= PHONES: where one is among the three screens, and back to the one before (same place on each) ======= -->
             <div class="location-step-bar location-phone-only">
-                <button type="button" class="location-button location-back" id="step-back"></button>
+                <button type="button" class="location-button location-back" id="step-back" hidden></button>
+                <p class="location-step-count" id="step-count">Étape 1 sur 3</p>
             </div>
 
             <!-- ======= INPUTS: one form over two cards (display: contents, see the CSS) ======= -->

@@ -180,7 +180,10 @@ Quotas: monitored per key, possibly paid beyond thresholds one day (doc § 2.3).
 - Interface (decided by the user 2026-12-08, done): Atkinson Hyperlegible Next, one font (no monospace: Space Mono, `// prototype`
   and the repeated title made it look "vibe-coded"); a one-line header, no beta badge; phones (≤ 768 px): modes as icons (names on
   computers), the people chip kept, three screens (participants, place and time, map then proposals) with history entries, no
-  placing by a click on the map (fingers are not precise enough, stated by the user).
+  placing by a click on the map (fingers are not precise enough, stated by the user). A critique with pbakaus's Impeccable detector (run once
+  by hand, telemetry off, not installed nor in CI: the user's wish) led to darker muted text and participant colors (WCAG AA), text
+  16 px on phones, a step count, and trip cards as blocks tinted with the participant's color (no border, no left stripe: the
+  user chose it among three variants, 2026-12-08).
 - Inviting people widely: only once the home server is received and set up (stated by the user 2026-11-05); the tool is online, but the shared
   openrouteservice quota (50 matrix calls/day) would not hold.
 - Later, a big piece the user will take up after that (stated 2026-11-05, nothing decided or coded): a report mode. After the results, a button sends the user the

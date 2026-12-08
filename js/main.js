@@ -9,7 +9,7 @@ import { resultsHtml, choiceText, placeLinks, shareText, inSameZone } from './re
 import { escapeHtml } from './labels.js';
 import { beginBatch, cancelBatch } from './cancel.js';
 import { createParticipants } from './participants.js';
-import { createSteps, PHONE } from './steps.js';
+import { createSteps, PHONE, STEPS } from './steps.js';
 
 (function () {
     const form = document.getElementById('location-form');
@@ -79,12 +79,15 @@ import { createSteps, PHONE } from './steps.js';
     participantForm.start(3);
 
     const stepBack = document.getElementById('step-back');
+    const stepCount = document.getElementById('step-count');
     // ---- Phones: one screen at a time (steps.js); the map, hidden until the results, takes its size when shown ----
     const steps = createSteps({
         available: step => step !== 'results' || !!current,
         onShow: step => {
             if (step === 'results') map.invalidateSize();
             stepBack.textContent = step === 'results' ? '← Lieu et horaire' : '← Participants';
+            stepBack.hidden = step === 'participants';
+            stepCount.textContent = `Étape ${STEPS.indexOf(step) + 1} sur ${STEPS.length}`;
         },
     });
     document.getElementById('to-meeting').addEventListener('click', () => {

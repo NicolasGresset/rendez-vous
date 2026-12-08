@@ -12,7 +12,7 @@
     --color-border:         #C0D0E8;
     --color-text-primary:   #0C1A2E;
     --color-text-secondary: #3A5070;
-    --color-text-muted:     #7A90AA;
+    --color-text-muted:     #5A708C; /* 4.5:1 at least on every background of the page (WCAG AA) */
 
     --color-orange:       #F59E0B;
     --color-red-dark:     #B91C1C;
@@ -28,14 +28,25 @@
 
     --font-sans: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
 
-    /* Font sizes of the text (headings use their own clamp() sizes) */
-    --text-2xs: 0.78rem;
-    --text-xs:  0.8rem;
-    --text-sm:  0.8rem;
-    --text-md:  0.85rem;
-    --text-lg:  0.9rem;
-    --text-xl:  0.95rem;
-    --text-2xl: 1rem;
+    /* Font sizes of the text (headings use their own sizes); larger on phones, where the body
+       text is 16 px: read at arm's length, often outdoors */
+    --text-2xs: 0.8rem;
+    --text-xs:  0.825rem;
+    --text-sm:  0.875rem;
+    --text-md:  0.9375rem;
+    --text-lg:  0.975rem;
+    --text-xl:  1.0625rem;
+    --text-2xl: 1.0625rem;
+
+    @media (max-width: 768px) {
+        --text-2xs: 0.85rem;
+        --text-xs:  0.875rem;
+        --text-sm:  0.9375rem;
+        --text-md:  1rem;
+        --text-lg:  1rem;
+        --text-xl:  1.125rem;
+        --text-2xl: 1.0625rem;
+    }
 
     --nav-height: 64px;
     --max-width:  1100px;
@@ -73,6 +84,8 @@ img { max-width: 100%; display: block; }
 
 /* Controls take the page's font (browsers give them the system's) */
 button, input, select, textarea { font: inherit; }
+/* Browsers' placeholder grey is too light on the page's background */
+::placeholder { color: var(--color-text-muted); opacity: 1; }
 
 /* =============================================
    NAVIGATION (the tool's name, then links to the code and to the author's site)
@@ -175,11 +188,14 @@ button, input, select, textarea { font: inherit; }
     margin-bottom: 1rem;
 }
 
-/* Bold titles of cards */
+/* Bold titles of cards: a step of 1.25 at least above the text, for a visible hierarchy */
 .chart-title {
-    font-size: 1.1rem;
+    font-size: 1.35rem;
     font-weight: 700;
+    line-height: 1.3;
     color: var(--color-text-primary);
+
+    @media (max-width: 768px) { font-size: 1.45rem; }
 }
 
 .chart-legend {

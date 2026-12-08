@@ -31,7 +31,8 @@ service, a computation too long, a time gone by, a participant outside the area,
 Phones (screen 768 px wide at most, 2026-12-08, `js/steps.js`): one screen at a time, (1) the participants and a
 "Suivant" button (two placed at least), (2) place type and meeting time, (3) the map, then the proposals; each screen
 is a history entry, so the phone's back button goes back a screen; on screens 2 and 3 one back button at the same place,
-above the screen ("← Participants", "← Lieu et horaire"). The transport modes are icons there (their names on
+above the screen ("← Participants", "← Lieu et horaire"), and "Étape n sur 3" on its right. Text 16 px on phones;
+every text color at 4.5:1 at least on its background (WCAG AA, `tests/unit/contrast.test.mjs`). The transport modes are icons there (their names on
 computers). Nobody is placed with a click on the map on phones (the map is shown with the results only); computers show
 everything at once, the map beside the form.
 

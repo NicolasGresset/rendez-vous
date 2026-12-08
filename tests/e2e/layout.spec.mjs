@@ -11,11 +11,12 @@ test('the page\'s own font is loaded and used', async ({ app }) => {
     await expect(page.locator('#add-participant')).toHaveCSS('font-family', /Atkinson Hyperlegible Next/);
 });
 
-test('phones: the form starts in the first 15 % of the screen', async ({ app }) => {
+// 16 %: the navigation, the one-line header and the step count (2026-12-08: 135 px of a Galaxy A33's 915)
+test('phones: the form starts in the first 16 % of the screen', async ({ app }) => {
     const { page } = app;
     test.skip(!await phone(page), 'phones only');
     const top = await page.locator('.location-card').first().evaluate(card => card.getBoundingClientRect().top);
-    expect(top).toBeLessThan(0.15 * page.viewportSize().height);
+    expect(top).toBeLessThan(0.16 * page.viewportSize().height);
 });
 
 test('phones: the modes are icons, on one line with the people chip, their names kept for screen readers', async ({ app }) => {
@@ -40,6 +41,8 @@ test('phones: the participants first, alone', async ({ app }) => {
     await expect(participantsCard(app)).toBeVisible();
     await expect(meetingCard(app)).toBeHidden();
     await expect(mapCard(app)).toBeHidden();
+    await expect(app.page.locator('#step-count')).toHaveText('Étape 1 sur 3');
+    await expect(app.page.locator('#step-back')).toBeHidden();
 });
 
 test('phones: place and time once two participants are placed; back by the button or the phone\'s', async ({ app }) => {
@@ -53,6 +56,7 @@ test('phones: place and time once two participants are placed; back by the butto
     await page.locator('#to-meeting').click();
     await expect(meetingCard(app)).toBeVisible();
     await expect(participantsCard(app)).toBeHidden();
+    await expect(page.locator('#step-count')).toHaveText('Étape 2 sur 3');
     await expect(page.locator('#step-back')).toHaveText('← Participants');
     await page.locator('#step-back').click();
     await expect(participantsCard(app)).toBeVisible();
@@ -80,6 +84,7 @@ test('phones: the map, then the proposals; back to the question as it was', asyn
     expect(map.width).toBeGreaterThan(200);
     expect(map.y).toBeLessThan((await results(app).boundingBox()).y);
     await expect(page.locator('#step-back')).toHaveText('← Lieu et horaire');
+    await expect(page.locator('#step-count')).toHaveText('Étape 3 sur 3');
     await page.locator('#step-back').click();
     await expect(meetingCard(app)).toBeVisible();
     await expect(results(app)).toBeHidden();
@@ -113,4 +118,13 @@ test('computers: everything at once, no screens and no history entry', async ({ 
     await app.run();
     await expect(participantsCard(app)).toBeVisible();
     expect(await page.evaluate(() => window.history.length)).toBe(before);
+});
+
+test('phones: the text of the results is 16 px, their titles a clear step above', async ({ app }) => {
+    const { page } = app;
+    test.skip(!await phone(page), 'phones only');
+    await app.run();
+    const size = selector => page.locator(selector).first().evaluate(el => parseFloat(window.getComputedStyle(el).fontSize));
+    expect(await size('.trip-card')).toBeGreaterThanOrEqual(16);
+    expect(await size('#location-results .chart-title') / await size('.trip-card-title')).toBeGreaterThanOrEqual(1.25);
 });
