@@ -8,6 +8,20 @@ import { TOULOUSE } from './map.js';
 import { MODE_LABELS, PARTICIPANT_COLORS } from './labels.js';
 import { createPlaceSearch } from './search.js';
 
+// Phones: the modes as icons (own drawings, no third-party icon), their names read by screen readers
+const svg = body => `<svg class="chip-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+const MODE_ICONS = {
+    walk: svg('<circle cx="13.5" cy="4" r="2" fill="currentColor" stroke="none"/><path d="M13.5 8l-1 6.5M12.5 14.5l-2.5 3L8.5 21'
+        + 'M12.5 14.5l2.5 2.5.5 4M13.5 8l-3 1.5-1.5 3.5M13.5 8l2 3.5 3 1"/>'),
+    bike: svg('<circle cx="5.5" cy="16.5" r="3.5"/><circle cx="18.5" cy="16.5" r="3.5"/>'
+        + '<path d="M5.5 16.5L9 9h7l-5 7.5H5.5M9 9l2 7.5M16 9l2.5 7.5M15 6h2.5L16 9M7.5 7h3"/>'),
+    car: svg('<path d="M4.5 17H3v-5l2.5-5.5h13L21 12v5h-1.5M9.5 17h5M3 12h18"/><circle cx="7" cy="17" r="2"/>'
+        + '<circle cx="17" cy="17" r="2"/>'),
+    transit: svg('<rect x="5" y="3" width="14" height="15" rx="2.5"/><path d="M5 11h14M9 6.5h6M7.5 18v2.5M16.5 18v2.5"/>'
+        + '<circle cx="8.5" cy="14.5" r="1" fill="currentColor" stroke="none"/><circle cx="15.5" cy="14.5" r="1" fill="currentColor" stroke="none"/>'),
+};
+
 function rowHtml(uid, checkedModes) {
     return `
             <legend class="participant-legend"></legend>
@@ -32,7 +46,7 @@ function rowHtml(uid, checkedModes) {
             <div class="participant-options">
                 <div class="participant-modes chips" role="group" aria-label="Modes de transport">
                     ${Object.entries(MODE_LABELS).map(([mode, label]) => `
-                        <label class="chip"><input type="checkbox" name="modes" value="${mode}" tabindex="-1"${checkedModes.includes(mode) ? ' checked' : ''}><span>${label}</span></label>
+                        <label class="chip chip--mode" title="${label}"><input type="checkbox" name="modes" value="${mode}" tabindex="-1"${checkedModes.includes(mode) ? ' checked' : ''}>${MODE_ICONS[mode]}<span class="chip-text">${label}</span></label>
                     `).join('')}
                 </div>
                 <!-- People leaving from this place (a team, a company): 1 by default, no upper bound;

@@ -308,6 +308,24 @@
 .chip:has(input:disabled) { opacity: 0.45; cursor: not-allowed; }
 .chip:has(input:disabled):hover { border-color: var(--color-border); }
 
+/* Modes: their names on computers, icons on phones (one line with the people chip). Checked: filled,
+   not only colored. The name stays for screen readers */
+.chip-icon { display: none; }
+@media (max-width: 768px) {
+    .chip--mode { justify-content: center; width: 44px; padding: 0; }
+    .chip--mode::before { display: none; }
+    .chip--mode:has(input:checked)::before { display: none; }
+    .chip--mode .chip-icon { display: block; }
+    .chip--mode .chip-text {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+}
+
 .location-field {
     display: flex;
     flex-direction: column;
