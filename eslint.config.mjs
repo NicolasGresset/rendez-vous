@@ -15,6 +15,6 @@ export default [
     { files: ['js/**/*.js'], languageOptions: { sourceType: 'module', globals: browser }, rules },
     // Node scripts; those drive a page too, whose code they only send as text or functions
     { files: ['scripts/**/*.js'], languageOptions: { sourceType: 'commonjs', globals: { ...node, ...browser } }, rules },
-    { files: ['scripts/eval/**/*.js', 'scripts/search-queries.js', 'scripts/build-*.js'], languageOptions: { sourceType: 'module' } },
+    { files: ['scripts/eval/**/*.js', 'scripts/load/**/*.js', 'scripts/search-queries.js', 'scripts/build-*.js'], languageOptions: { sourceType: 'module' } },
     { files: ['tests/**/*.mjs', '*.mjs', 'api/*.mjs'], languageOptions: { sourceType: 'module', globals: { ...node, ...browser } }, rules },
 ];
