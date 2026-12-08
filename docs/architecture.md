@@ -6,16 +6,16 @@ what runs today, and is updated as each part goes live. The machine itself (virt
 remote access, backups) is documented in a private repository: this file only states what the service
 needs from it.
 
-## Status (2026-11-07)
+## Status (2026-12-08)
 
 | Part | State |
 |---|---|
 | Server reachable in HTTPS at `api.rendez-vous.gresset-bourgeois.fr` | Done: Caddy forwards `/v1/*` to the middleware (HSTS, 413 beyond 16 KB, 404 elsewhere); from 5G: ~50 ms to connect, ~200 ms for a first request |
 | MOTIS (routing engine) on the server, not exposed | Done: tested from inside |
 | Middleware (Go), `middleware/` | Skeleton deployed and tested from outside (2026-11-07): `GET /v1/health`, CORS, request log, image (4 MB to download) built by CI; `POST /v1/proposals` validates the question; places file, MOTIS client, score and method by zones checked against the page, the answer with street paths, errors 503 / 504, the limits per client and for the service (2026-11-08), `POST /v1/place`; **deployed** (2026-11-08, image `a92fbe0`): first real question from outside (3 participants, bars, Sunday 19:00) answered in 1.64 s with the network, 5 KB transferred (zstd) |
-| The page calling the middleware | Not started: next (to discuss) |
-| Automatic timetable (GTFS) update | Designed, postponed: **needed before 2026-12-02** |
-| Load test of the whole chain | To do once the middleware exists |
+| The page calling the middleware | Done and live (2026-11-08): one call, the former engines removed from the page |
+| Automatic timetable (GTFS) update | Done 2026-12-08, nightly, monitored (below, MOTIS on the server); from 2026-12-02 to 12-08 the expired timetable gave no transit trip |
+| Load test of the whole chain | Done 2026-11-12 (below, Load test): ~60 computations a minute, limits kept as they are |
 
 ## Overview
 
@@ -229,6 +229,34 @@ reach further.
   time, median and worst; CPU, memory, I/O and storage of each container), raising the number of
   simultaneous computations step by step (1, 2, 4, 8…) with requests drawn from the evaluation groups.
 
+### Load test (2026-11-12; limits kept as they are, decided by the user 2026-12-08)
+
+`middleware/cmd/loadtest` sends the 120 questions of `scripts/load/questions.js` (the 10 evaluation groups x 3 mode
+configurations x 4 place types, Tuesday 19:00) straight to the middleware on the server, each request with its own
+client address from the benchmarking range 198.18.0.0/15 (so that the per-client limits do not stop it), by steps of
+1, 2, 4, 6 and 8 simultaneous clients of 2 min each, then a burst of 20 at once. Times without Caddy, TLS and the
+network (~150 ms more for a new connection).
+
+| Simultaneous | Computations a minute | Median | p95 | `busy` | MOTIS CPU (6 cores = 600 %) |
+|---|---|---|---|---|---|
+| 1 | 36 | 1.3 s | 4.8 s | 0 | 296 % |
+| 2 | 52 | 2.0 s | 5.3 s | 0 | 493 % |
+| 4 | 59 | 3.7 s | 7.6 s | 0 | 568 % |
+| 6 | 58 | 6.2 s | 10.1 s | 8 of 125 | 567 % |
+| 8 | 60 | 7.1 s | 11.4 s | 28 of 147 | 567 % |
+| 20 at once | | | | 11 of 20 | |
+
+- **MOTIS bounds everything**: one computation already uses ~3 cores (the middleware runs up to 6 MOTIS calls at
+  once); 4 computations fill the 6 cores. The middleware itself uses 10–20 % of a core and at most 50 MB; MOTIS at
+  most 346 MB.
+- **Capacity: ~60 computations a minute.** Beyond 4 at once, waiting only grows. Every `busy` came after exactly
+  5.0 s, no error, no timeout; the worst time (12.4 s) stays far from the 25 s per computation.
+- Alone, by place type (median): bars and cafés 1.2 s, restaurants 2.5 s, stations 4.5 s (3.3 s on the 16-core PC):
+  the stations' estimate is where speeding up would pay most.
+- One client at its limit (5 a minute) takes ~8 % of the capacity: about a dozen would be needed to saturate.
+- Decided: keep 4 simultaneous computations and the other limits; no CPU or memory cap on MOTIS until another service
+  shares the machine.
+
 ### Deployment of the middleware (2026-11-07)
 
 - **Code in this repository**, in `middleware/` (excluded from the Vercel deployment). What the service is: the
@@ -364,11 +392,16 @@ with `scripts/eval`.
   `first_day: TODAY` makes the 40 days start at the import, so the import must be redone regularly even
   without a new GTFS.
 - Measured at rest: ~77 MB of memory (its data is read from files on demand, through the system's cache).
-- Timetable update (designed, postponed, needed before 2026-12-02 when the current GTFS ends): a nightly
-  timer downloads the feed, checks it, imports into a `next` directory while the server runs on `current`,
-  and only on success swaps them (keeping `previous` for a rollback) and restarts MOTIS; a failure changes
-  nothing and is logged. To choose: nightly only when the feed changed or the last import is over 7 days
-  old (recommended), or weekly always. OpenStreetMap by hand for now.
+- Timetable update (done 2026-12-08, after the copied GTFS expired on 2026-12-02 and the service found no transit
+  trip for six days). Tisséo regenerates its feed every night and it covers only about 5 weeks, so it must be taken
+  at least weekly. A nightly timer (05:00, run at the next start when the server was off) downloads the feed, checks
+  it (zip, files, at least 14 days of timetable), and imports it when it changed or the last import is over 7 days
+  old, into a `next` copy of `current` (only the timetable part is redone, ~1 min) while the server keeps running.
+  A temporary MOTIS on `next` must find a metro trip Capitole → Ramonville tomorrow and 21 days ahead; only then
+  `current` becomes `previous` (the only older generation kept: past timetables are useless) and `next` becomes
+  `current`, MOTIS restarts (a few seconds without service), and the same test on the service rolls back if it
+  fails. Failures and silences (no successful run for 3 days) are e-mailed by an external monitoring service, which
+  receives only the failed step's name. OpenStreetMap by hand for now.
 
 ### Geocoding: IGN or MOTIS (2026-11-07, to measure)
 

@@ -127,12 +127,13 @@ Target architecture (stated by the user, 2026-11-03): Transitous and Tisséo go 
    for other cities, the places file may grow too big for the browser (load per city, or search on the server).
    MOTIS on `vm` (2026-11-07): `ghcr.io/motis-project/motis:2.11.4`, config of `docs/evaluation.md` plus geocoding and
    reverse geocoding, input files copied from `~/motis`; Docker network `backend`, no port published; tested from inside.
-   **To do before 2026-12-02** (the GTFS copied ends then; the imported 40 days end 2026-12-16): automatic GTFS update,
-   proposed and postponed by the user. Proposal: a systemd timer on `vm` downloads the feed (as in `docs/evaluation.md`),
-   checks it (zip, size), imports into `next` while the server keeps running, and only on success swaps `next` -> `current`
-   (`previous` kept for a manual rollback) and restarts MOTIS (server on `/data/current`); a failure leaves everything as is
-   and is logged. To choose: nightly at 03:30, importing only if the feed changed or the last import is > 7 days old (A,
-   recommended), or weekly always (B); OSM by hand for now (or monthly); no alert yet (monitoring later).
+   Timetable update (done 2026-12-08, after the GTFS expired on 2026-12-02 and transit gave nothing for six days):
+   systemd timer `motis-update` on `vm` (nightly 05:00, `Persistent`: the user sometimes powers the server off at night),
+   checks the feed, imports into `next`, tests a metro trip on a temporary MOTIS, swaps (only `previous` kept), retests,
+   rolls back; alerts by healthchecks.io e-mail on failure or 3 days of silence. Tisséo's feed covers only ~5 weeks.
+   Script and doc in `~/repos/home-server`; summary in `docs/architecture.md` § MOTIS on the server.
+   Load test done 2026-11-12 (`middleware/cmd/loadtest`, results in `docs/architecture.md` § Load test): ~60
+   computations a minute, MOTIS bounds everything; limits kept as they are, no cap on MOTIS for now (decided 2026-12-08).
    Middleware (decided by the user 2026-11-07): all the intelligence leaves the browser; one POST from the page, the
    middleware (validation, candidates, use of the precomputed zones, calls to MOTIS, score) answers the proposals. Written
    in **Go**, new to the user (who knows Python well, C and C++ fairly, Rust a little), so explain Go as it comes; not
@@ -154,7 +155,7 @@ Target architecture (stated by the user, 2026-11-03): Transitous and Tisséo go 
    answer the page turns into a clear message; at most 4 computations at once for the service; body ≤ 16 KB and timeouts;
    strict validation; two Docker networks (`edge` Caddy–middleware, `backend` middleware–MOTIS); minimal image, non-root,
    read-only, no capabilities, memory limit; HSTS; no IP nor position in the logs (may change); images updated by hand
-   monthly. The thresholds are to be set from a load test of the whole chain (CPU, memory, response time, I/O, storage).
+   monthly. Thresholds checked by the load test of 2026-11-12 and kept.
 2. **Better meeting point algorithm** (the original goal; the user finds the current result
    disappointing): the plain barycenter ignores modes and is not the Fermat-Weber point (a weighted
    geometric median, Weiszfeld, weights ~ 1 / speed of each participant's mode, is easy); candidates
@@ -191,7 +192,7 @@ Quotas: monitored per key, possibly paid beyond thresholds one day (doc § 2.3).
   reproduced here: smooth scrolling suspected, a much slower one in Firefox did not trigger it either, cause unknown. One retry on CI since then; a test
   reported flaky there is still worth a look. To do: make the cancellation tests independent of the machine's speed.
 - The trial with a friend (visitors entering no key, the site's keys in Vercel Functions) ended with the page's switch to the middleware (2026-11-08):
-  the relays are removed from the code; **the variables `OPENROUTESERVICE_API_KEY` and `TISSEO_API_KEY` are to be removed from Vercel's settings** once the new page is live.
+  the relays are removed from the code, and the variables `OPENROUTESERVICE_API_KEY` and `TISSEO_API_KEY` removed from Vercel's settings (stated by the user 2026-12-08).
 - Extracted from the portfolio on 2026-10-30 (`git filter-repo`, 52 commits kept; early commits
   lack their styles, which lived in the portfolio's shared `css/style.css`). Pushed; Vercel project
   and DNS done, live at `rendez-vous.gresset-bourgeois.fr` (stated 2026-11-02). The portfolio (`~/repos/personal_web_page`) has
