@@ -96,9 +96,9 @@
     .location-wide-only,
     .location-map-hint,
     [data-step="participants"] :is(.location-meeting, .location-map-card, #location-results, .location-step-bar),
-    [data-step="meeting"] :is(.location-participants, .location-map-card, #location-results, .location-step-bar),
+    [data-step="meeting"] :is(.location-participants, .location-map-card, #location-results),
     [data-step="results"] :is(.location-participants, .location-meeting) { display: none !important; }
-    .location-step-bar { order: 1; margin-bottom: 1rem; }
+    .location-step-bar { margin-bottom: 1rem; }
     /* The active participant (the one a click on the map would place) is not shown */
     .participant--active { margin-inline: 0; padding-inline: 0; box-shadow: none; background: none; }
 }

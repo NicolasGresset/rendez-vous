@@ -78,10 +78,14 @@ import { createSteps, PHONE } from './steps.js';
         scrollToSection, setStatus, onStale: clearResults });
     participantForm.start(3);
 
+    const stepBack = document.getElementById('step-back');
     // ---- Phones: one screen at a time (steps.js); the map, hidden until the results, takes its size when shown ----
     const steps = createSteps({
         available: step => step !== 'results' || !!current,
-        onShow: step => { if (step === 'results') map.invalidateSize(); },
+        onShow: step => {
+            if (step === 'results') map.invalidateSize();
+            stepBack.textContent = step === 'results' ? '← Lieu et horaire' : '← Participants';
+        },
     });
     document.getElementById('to-meeting').addEventListener('click', () => {
         try {
@@ -92,8 +96,8 @@ import { createSteps, PHONE } from './steps.js';
         setStatus('');
         steps.go('meeting');
     });
-    document.getElementById('back-to-participants').addEventListener('click', () => steps.back('participants'));
-    document.getElementById('back-to-meeting').addEventListener('click', () => steps.back('meeting'));
+    // One back button, above the screen: to the participants from place and time, to place and time from the results
+    stepBack.addEventListener('click', () => steps.back(steps.current() === 'results' ? 'meeting' : 'participants'));
 
     // ---- The connection, opened at the first use of the form; a service that does not answer is told at once ----
     let warmedUp = false;

@@ -53,7 +53,8 @@ test('phones: place and time once two participants are placed; back by the butto
     await page.locator('#to-meeting').click();
     await expect(meetingCard(app)).toBeVisible();
     await expect(participantsCard(app)).toBeHidden();
-    await page.locator('#back-to-participants').click();
+    await expect(page.locator('#step-back')).toHaveText('← Participants');
+    await page.locator('#step-back').click();
     await expect(participantsCard(app)).toBeVisible();
     await page.locator('#to-meeting').click();
     await page.goBack();
@@ -66,15 +67,20 @@ test('phones: place and time once two participants are placed; back by the butto
 test('phones: the map, then the proposals; back to the question as it was', async ({ app }) => {
     const { page } = app;
     test.skip(!await phone(page), 'phones only');
+    const backTop = () => page.locator('#step-back').evaluate(button => Math.round(button.getBoundingClientRect().top));
     await app.fill();
     await page.locator('#to-meeting').click();
+    const onMeeting = await backTop();
     await app.start();
     await expect(results(app)).toBeVisible();
     await expect(meetingCard(app)).toBeHidden();
+    // The back button at the same place as on place and time, above the screen
+    expect(await backTop()).toBe(onMeeting);
     const map = await page.locator('#location-map').boundingBox();
     expect(map.width).toBeGreaterThan(200);
     expect(map.y).toBeLessThan((await results(app).boundingBox()).y);
-    await page.locator('#back-to-meeting').click();
+    await expect(page.locator('#step-back')).toHaveText('← Lieu et horaire');
+    await page.locator('#step-back').click();
     await expect(meetingCard(app)).toBeVisible();
     await expect(results(app)).toBeHidden();
     await expect(page.locator('[name="place-type"]:checked')).toHaveValue(app.scenario.placeType);
