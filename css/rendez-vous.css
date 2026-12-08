@@ -184,7 +184,6 @@
 .participant > [data-action="remove"] { grid-area: remove; justify-self: end; }
 
 .participant-legend {
-    float: left;
     grid-area: legend;
     display: flex;
     align-items: center;

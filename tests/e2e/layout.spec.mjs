@@ -156,4 +156,6 @@ test('narrow phones with a large font: modes and people on one line, the disc an
     const field = await middle(row.locator('.address-group'));
     expect(Math.abs(await middle(row.locator('[data-action="remove"]')) - field)).toBeLessThan(3);
     expect(Math.abs(await middle(row.locator('.participant-number')) - field)).toBeLessThan(3);
+    // The disc is not the fieldset's legend (Safari puts a legend on its border): the name is kept for screen readers
+    await expect(page.getByRole('group', { name: 'participant 1' })).toHaveCount(1);
 });

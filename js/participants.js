@@ -25,7 +25,10 @@ const MODE_ICONS = {
 
 function rowHtml(uid, checkedModes) {
     return `
-            <legend class="participant-legend"></legend>
+            <!-- The fieldset's name for screen readers; the disc is a grid item of its own: Safari puts a legend
+                 on the fieldset's top border, even floated -->
+            <legend class="visually-hidden"></legend>
+            <span class="participant-legend" aria-hidden="true"></span>
             <div class="location-field participant-address">
                 <label class="visually-hidden" for="address-${uid}">Adresse ou lieu</label>
                 <!-- Address field and position button: one control for one thing, the place -->
@@ -310,9 +313,8 @@ export function createParticipants({ map, finePointer, getData, defaultModes, ma
     function refreshRows() {
         [...list.children].forEach((row, i) => {
             // A disc in the participant's color with its number; the label for screen readers only
-            const legend = row.querySelector('legend');
-            legend.innerHTML = `<span class="participant-number" aria-hidden="true">${i + 1}</span>
-                <span class="visually-hidden">participant ${i + 1}</span>`;
+            row.querySelector('legend').textContent = `participant ${i + 1}`;
+            row.querySelector('.participant-legend').innerHTML = `<span class="participant-number">${i + 1}</span>`;
             row.style.setProperty('--participant', PARTICIPANT_COLORS[i]);
             row.querySelector('[data-action="remove"]').hidden = list.children.length <= 1;
             updateMarker(row);
