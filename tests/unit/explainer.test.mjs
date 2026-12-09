@@ -20,7 +20,18 @@ test('every image of the article is served, as WebP, its size read from its head
         const [width, height] = webpSize(fs.readFileSync(new URL(`../../${served}`, import.meta.url)));
         assert.ok(width > 0 && height > 0, served);
     }
-    assert.equal(servedImage('./img/kesako/zones-centre.png'), 'assets/img/comment-ca-marche/kesako-zones-centre.webp');
+    assert.equal(servedImage('../assets/img/comment-ca-marche/kesako-zones-centre.webp'),
+        'assets/img/comment-ca-marche/kesako-zones-centre.webp');
+});
+
+test('the article points only to the served WebP files, and every one of them is used', () => {
+    for (const href of ['./img/kesako/zones-centre.png', '../assets/img/comment-ca-marche/x.png', '../assets/img/x.webp',
+        '../assets/img/comment-ca-marche/../x.webp']) {
+        assert.throws(() => servedImage(href), /must point to a WebP file/, href);
+    }
+    const used = new Set(renderArticle(markdown).images.map(({ served }) => served.split('/').pop()));
+    const files = fs.readdirSync(new URL('../../assets/img/comment-ca-marche/', import.meta.url));
+    assert.deepEqual(files.filter(file => !used.has(file)), [], 'images not used by docs/kesako.md');
 });
 
 test('the first heading is the title, the others go one level down', () => {
@@ -33,7 +44,7 @@ test('the first heading is the title, the others go one level down', () => {
 });
 
 test('links leaving the site open apart, images load lazily with their size', () => {
-    const { body } = renderArticle('# T\n\n[a](https://fr.wikipedia.org/wiki/A) [b](legal) ![c](./img/x/y.png)\n', fixedSize);
+    const { body } = renderArticle('# T\n\n[a](https://fr.wikipedia.org/wiki/A) [b](legal) ![c](../assets/img/comment-ca-marche/x-y.webp)\n', fixedSize);
     assert.match(body, /<a href="https:\/\/fr\.wikipedia\.org\/wiki\/A" target="_blank" rel="noopener noreferrer">a<\/a>/);
     assert.match(body, /<a href="legal">b<\/a>/);
     assert.match(body, /<img src="assets\/img\/comment-ca-marche\/x-y\.webp" alt="c" width="10" height="10" loading="lazy">/);

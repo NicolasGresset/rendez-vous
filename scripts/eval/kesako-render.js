@@ -1,14 +1,15 @@
 // kesako-render.js - Draws map figures for docs/kesako.md: each scene is a caption above a grey OpenStreetMap map
 // with lines, discs, circles, areas and labels, screenshotted by headless Firefox (scripts/firefox-bidi.js) on the
-// dev server (BASE_URL), reduced to 128 colours by ImageMagick's `convert`. A few dozen map tiles per scene.
+// dev server (BASE_URL), reduced to 128 colours and written as WebP by ImageMagick's `convert` (scripts/webp.js), where
+// the page serves them. A few dozen map tiles per scene.
 
 import fs from 'fs';
 import path from 'path';
-import { spawnSync } from 'child_process';
 import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
 const { withFirefox } = require('../firefox-bidi.js');
+const { FIGURE_DIR, toWebp } = require('../webp.js');
 
 const BASE_URL = process.env.BASE_URL || 'http://localhost:3001';
 export const INK = '#0b0b0b';
@@ -75,19 +76,17 @@ const setupPage = (width, height, captionHeight) => `(async () => {
     };
 })()`;
 
-// Renders the scenes into dir/<scene.file>.png
-export async function renderScenes(dir, scenes, { width = 700, height = 660, captionHeight = 84 } = {}) {
-    fs.mkdirSync(dir, { recursive: true });
+// Renders the scenes into FIGURE_DIR/kesako-<scene.file>.webp
+export async function renderScenes(scenes, { width = 700, height = 660, captionHeight = 84 } = {}) {
+    fs.mkdirSync(FIGURE_DIR, { recursive: true });
     await withFirefox(async ({ send, context, evaluate, screenshot, errors }) => {
         await send('browsingContext.navigate', { context, url: `${BASE_URL}/legal`, wait: 'complete' });
         await evaluate(setupPage(width, height, captionHeight));
         for (const scene of scenes) {
             await evaluate(`window.drawScene(${JSON.stringify(scene)})`);
             const shot = await screenshot(`kesako-${scene.file}.png`);
-            const out = path.join(dir, `${scene.file}.png`);
-            const convert = spawnSync('convert', [shot, '-dither', 'None', '-colors', '128', `PNG8:${out}`], { stdio: 'inherit' });
-            if (convert.status !== 0) throw new Error('convert failed');
-            console.log(`${scene.file}: ${Math.round(fs.statSync(out).size / 1024)} KB`);
+            const size = toWebp(shot, path.join(FIGURE_DIR, `kesako-${scene.file}.webp`), ['-dither', 'None', '-colors', '128']);
+            console.log(`${scene.file}: ${Math.round(size / 1024)} KB`);
         }
         if (errors.length) throw new Error(`page errors: ${errors.join('; ')}`);
     }, { width, height });

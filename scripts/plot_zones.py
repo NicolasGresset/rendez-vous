@@ -16,10 +16,11 @@ import matplotlib
 
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt  # noqa: E402
+from webp import FIGURE_DIR, save_webp  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_FILE = ROOT / 'data' / 'pois-toulouse.json'
-DEFAULT_OUTPUT = ROOT / 'docs' / 'img' / 'zones-distribution.png'
+DEFAULT_OUTPUT = FIGURE_DIR / 'zones-distribution.webp'
 
 BAR_COLOR = '#2a78d6'
 SURFACE = '#fcfcfb'
@@ -86,9 +87,7 @@ def plot(sizes, output):
     axes.set_xlabel('bars dans la zone', color=MUTED_INK, fontsize=9)
     axes.set_ylabel('zones', color=MUTED_INK, fontsize=9)
     figure.tight_layout()
-    output.parent.mkdir(parents=True, exist_ok=True)
-    figure.savefig(output, dpi=160, facecolor=SURFACE)
-    print(f'Written: {output}')
+    save_webp(figure, output, dpi=160, facecolor=SURFACE)
 
 
 def main():

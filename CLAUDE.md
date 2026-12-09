@@ -69,7 +69,9 @@ This file is excluded from the deployment (`.vercelignore`) but versioned on Git
   `runComputation(page, scenario)` inside `withFirefox`; `node scripts/location-fixture.js shot` screenshots the results, `record` re-records
   (when the answer's format changes). Use it for every graphical / UX change of the results. After a visible change of the interface, also
   retake the README's `docs/screenshot.jpg` (the fixture's results at 1200 × 908 in Firefox, the navigation cropped, JPEG; retaken 2026-12-09) and the
-  interface figures of `docs/kesako.md` if they show it (`docs/img/kesako/recherche-*.png`).
+  interface figures of `docs/kesako.md` if they show it (`scripts/eval/kesako-search-shots.js`, `kesako-recherche-*.webp`).
+  The article's figures are WebP files in `assets/img/comment-ca-marche/`, written there by their scripts (`scripts/webp.js`,
+  `webp.py`) and pointed to by the article; a test fails on an image the article does not use.
 - Evaluation of the proposals (since 2026-10-30, `docs/evaluation.md`): `scripts/eval/` compares proposals with the best candidate places of
   the whole file, on 10 fixed groups x 3 mode configurations, with exact times from a **local MOTIS** (`~/motis`, Tisséo GTFS + OSM extract, port
   8080, setup in the doc; no quota). Oracle files in `~/motis/eval`. Shared helpers: `common.js`. `baseline.js` asks a local middleware

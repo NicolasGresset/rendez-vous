@@ -19,9 +19,8 @@ import matplotlib
 
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt  # noqa: E402
+from webp import FIGURE_DIR, save_webp  # noqa: E402
 
-ROOT = Path(__file__).resolve().parent.parent
-OUTPUT_DIR = ROOT / 'docs' / 'img' / 'kesako'
 
 MARK = '#2a78d6'
 SURFACE = '#fcfcfb'
@@ -87,8 +86,7 @@ def plot_gaps(rows, output):
                     'qui y est donc toujours.', x=0.01, ha='left', fontsize=12,
                     color=INK)
     figure.tight_layout()
-    figure.savefig(output, dpi=160, facecolor=SURFACE)
-    print(f'Written: {output}')
+    save_webp(figure, output, dpi=160, facecolor=SURFACE)
 
 
 def plot_times(rows, output):
@@ -129,8 +127,7 @@ def plot_times(rows, output):
     figure.suptitle('Temps de calcul, médiane (MOTIS sur un PC, sauf mention)',
                     x=0.01, ha='left', fontsize=12, color=INK)
     figure.tight_layout()
-    figure.savefig(output, dpi=160, facecolor=SURFACE)
-    print(f'Written: {output}')
+    save_webp(figure, output, dpi=160, facecolor=SURFACE)
 
 
 def plot_estimate_cost(cost, output):
@@ -171,8 +168,7 @@ def plot_estimate_cost(cost, output):
                    'MOTIS sur un PC)',
                    loc='left', fontsize=11, color=INK, pad=8)
     figure.tight_layout()
-    figure.savefig(output, dpi=160, facecolor=SURFACE)
-    print(f'Written: {output}')
+    save_webp(figure, output, dpi=160, facecolor=SURFACE)
 
 
 def main():
@@ -182,12 +178,11 @@ def main():
     parser.add_argument('--estimate-cost', type=Path)
     args = parser.parse_args()
     rows = json.loads(args.compare.read_text(encoding='utf-8'))
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    plot_gaps(rows, OUTPUT_DIR / 'comparaison-ecarts.png')
-    plot_times(rows, OUTPUT_DIR / 'comparaison-temps.png')
+    plot_gaps(rows, FIGURE_DIR / 'kesako-comparaison-ecarts.webp')
+    plot_times(rows, FIGURE_DIR / 'kesako-comparaison-temps.webp')
     if args.estimate_cost:
         cost = json.loads(args.estimate_cost.read_text(encoding='utf-8'))
-        plot_estimate_cost(cost, OUTPUT_DIR / 'cout-estimation.png')
+        plot_estimate_cost(cost, FIGURE_DIR / 'kesako-cout-estimation.webp')
 
 
 if __name__ == '__main__':

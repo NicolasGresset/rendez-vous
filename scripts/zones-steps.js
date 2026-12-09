@@ -4,18 +4,22 @@
 // other's closest. scripts/build-zones.js makes one merge at a time, over all the bars; this
 // presentation by steps gives the same zones (docs/evaluation.md, § Clusters), which the script
 // checks: it stops if the file, the replay of build-zones.js or these steps disagree.
+// Writes the images docs/kesako.md shows (FIGURE_DIR/zones-etapes-*.webp): the start, the merges made at the first
+// three steps and the final zones.
 // Needs a local MOTIS (MOTIS_URL), the dev server (BASE_URL), Firefox and ImageMagick's `convert`.
 // About 20 map tiles from openstreetmap.org, once per run.
 // Usage: node scripts/zones-steps.js
 
 const fs = require('fs');
 const path = require('path');
-const { spawnSync } = require('child_process');
 const { ZONE_KINDS, ZONE_WALK_S, walkingTimes, clusterPlaces } = require('./build-zones.js');
 const { withFirefox } = require('./firefox-bidi.js');
+const { FIGURE_DIR, toWebp } = require('./webp.js');
 
 const ROOT = path.join(__dirname, '..');
-const OUTPUT_DIR = path.join(ROOT, 'docs', 'img', 'zones-etapes');
+const PREFIX = 'zones-etapes-';
+// The frames the article shows, among those of every step
+const SHOWN = ['00-depart', '01a-possibles', '01b-fusions', '02b-fusions', '03b-fusions', '06-zones'];
 const BASE_URL = process.env.BASE_URL || 'http://localhost:3001';
 const WIDTH = 700;
 const HEIGHT = 760;
@@ -201,20 +205,21 @@ function buildFrames(bars, { steps, link }, finalZones) {
     const lats = shown.map(i => members[i].lat);
     const lons = shown.map(i => members[i].lon);
     const bounds = [[Math.min(...lats), Math.min(...lons)], [Math.max(...lats), Math.max(...lons)]];
-    const frames = buildFrames(bars, result, finalZones);
+    const frames = buildFrames(bars, result, finalZones).filter(frame => SHOWN.includes(frame.file));
+    if (frames.length !== SHOWN.length) {
+        throw new Error(`the steps changed: frames ${SHOWN.filter(f => !frames.some(frame => frame.file === f)).join(', ')} missing`);
+    }
 
-    fs.rmSync(OUTPUT_DIR, { recursive: true, force: true });
-    fs.mkdirSync(OUTPUT_DIR, { recursive: true });
+    fs.mkdirSync(FIGURE_DIR, { recursive: true });
+    fs.readdirSync(FIGURE_DIR).filter(f => f.startsWith(PREFIX)).forEach(f => fs.unlinkSync(path.join(FIGURE_DIR, f)));
     await withFirefox(async ({ send, context, evaluate, screenshot, errors }) => {
         await send('browsingContext.navigate', { context, url: `${BASE_URL}/legal`, wait: 'complete' });
         await evaluate(setupPage(bounds));
         for (const frame of frames) {
             await evaluate(`window.drawFrame(${JSON.stringify(frame)})`);
             const shot = await screenshot(`zones-${frame.file}.png`);
-            const out = path.join(OUTPUT_DIR, `${frame.file}.png`);
-            const convert = spawnSync('convert', [shot, '-dither', 'None', '-colors', '128', `PNG8:${out}`], { stdio: 'inherit' });
-            if (convert.status !== 0) throw new Error('convert failed');
-            console.log(`${frame.file}: ${Math.round(fs.statSync(out).size / 1024)} KB`);
+            const size = toWebp(shot, path.join(FIGURE_DIR, `${PREFIX}${frame.file}.webp`), ['-dither', 'None', '-colors', '128']);
+            console.log(`${frame.file}: ${Math.round(size / 1024)} KB`);
         }
         if (errors.length) throw new Error(`page errors: ${errors.join('; ')}`);
     }, { width: WIDTH, height: HEIGHT });

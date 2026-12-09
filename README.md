@@ -84,9 +84,9 @@ Development scripts (not deployed):
   `scripts/build-places.js`, then `scripts/build-zones.js`, which needs MOTIS).
 - `scripts/eval/`: the measures of `docs/evaluation.md`, on fixed test groups (needs MOTIS; `baseline.js` asks a local
   middleware).
-- `scripts/build-explainer.mjs`: after editing `docs/kesako.md` or its figures, rebuilds `comment-ca-marche.html` and its
-  WebP images (marked, ImageMagick); a unit test fails while the page is not current. The figures' own scripts:
-  `docs/evaluation.md`.
+- `scripts/build-explainer.mjs`: after editing `docs/kesako.md` or its figures, rebuilds `comment-ca-marche.html` (marked);
+  a unit test fails while the page is not current. The figures' own scripts write WebP straight to
+  `assets/img/comment-ca-marche/` (ImageMagick, `scripts/webp.js`): `docs/evaluation.md`.
 
 ## Layout
 

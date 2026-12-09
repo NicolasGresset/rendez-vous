@@ -389,9 +389,16 @@ How the tool works, for visitors: `comment-ca-marche.html`, linked from the navi
 only) and the footer of every page. Options weighed: (1) Markdown as the source and a script with a Markdown library
 as a development dependency, the page committed; (2) the same with a converter written by hand; (3) HTML alone as the
 source. Chosen: (1). The author writes in Markdown (`docs/kesako.md`); `scripts/build-explainer.mjs` (marked, like
-ESLint a development tool) writes the page and its images as WebP (1.6 MB instead of 3.4 MB of PNG, each image the
-smaller of lossy and lossless), so the site keeps no dependency and no build step, and no Markdown converter is
-rewritten. A unit test fails while the page is not current. The page loads nothing from a third party.
+ESLint a development tool) writes the page, so the site keeps no dependency and no build step, and no Markdown
+converter is rewritten. A unit test fails while the page is not current. The page loads nothing from a third party.
+
+Images (decided by the user 2026-12-09): at first the figures' scripts wrote PNG to `docs/img/` and the build converted
+the ones the article used to WebP in `assets/img/comment-ca-marche/`, so every figure was kept twice (4.4 MB of PNG for
+1.7 MB of WebP), plus frames the article did not show. Options: (1) keep both, the PNG as a lossless original; (2) the
+scripts write WebP straight where the page serves them, and the article points there (GitHub shows WebP too). Chosen:
+(2), one copy and a build that only writes HTML; the originals are not kept, a figure is redrawn by its script. Each
+image is the smaller of lossy (quality 82) and lossless WebP (`scripts/webp.js`, `webp.py`): neither always wins. A
+test fails on an image of the folder the article does not use.
 
 ### Feedback (decided by the user 2026-12-09)
 

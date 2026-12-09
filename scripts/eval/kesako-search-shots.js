@@ -1,16 +1,15 @@
-// kesako-search-shots.js - Screenshots of the address field's suggestions for docs/kesako.md (docs/img/kesako/): a
+// kesako-search-shots.js - Screenshots of the address field's suggestions for docs/kesako.md, written where the page serves them: a
 // place found in the local file, and an address completed by the IGN Géoplateforme (one of its calls per shot).
 // Needs the dev server (BASE_URL), Firefox and ImageMagick. Usage: node scripts/eval/kesako-search-shots.js
 
 import path from 'path';
-import { spawnSync } from 'child_process';
 import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
 const { withFirefox } = require('../firefox-bidi.js');
+const { FIGURE_DIR, toWebp } = require('../webp.js');
 
 const BASE_URL = process.env.BASE_URL || 'http://localhost:3001';
-const OUT = new URL('../../docs/img/kesako/', import.meta.url).pathname;
 const SHOTS = [{ file: 'recherche-lieu', query: 'jean jau', wait: 250 }, { file: 'recherche-adresse', query: '3 place du capitole', wait: 2500 }];
 
 await withFirefox(async ({ send, context, evaluate, screenshot, errors }) => {
@@ -27,10 +26,8 @@ await withFirefox(async ({ send, context, evaluate, screenshot, errors }) => {
         })()`);
         await new Promise(resolve => setTimeout(resolve, shot.wait));
         const raw = await screenshot(`kesako-${shot.file}.png`);
-        const out = path.join(OUT, `${shot.file}.png`);
-        if (spawnSync('convert', [raw, '-crop', '640x520+0+0', '-dither', 'None', '-colors', '128', `PNG8:${out}`], { stdio: 'inherit' }).status !== 0) {
-            throw new Error('convert failed');
-        }
+        const out = path.join(FIGURE_DIR, `kesako-${shot.file}.webp`);
+        toWebp(raw, out, ['-crop', '640x520+0+0', '-dither', 'None', '-colors', '128']);
         console.log(out);
     }
     // Leaving the page for the next shot aborts the suggestions' pending call: not a fault of the page

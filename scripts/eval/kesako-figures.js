@@ -1,4 +1,4 @@
-// kesako-figures.js - The map figures of docs/kesako.md, written to docs/img/kesako/. One group of the measures
+// kesako-figures.js - The map figures of docs/kesako.md, written where the page serves them (kesako-render.js). One group of the measures
 // (kesako.js, GROUP) is followed through the methods; its oracle must exist. Needs the local MOTIS (MOTIS_URL), the
 // dev server (BASE_URL), Firefox, ImageMagick and the Tisséo GTFS (GTFS_ZIP) for the metro lines.
 // Usage: node scripts/eval/kesako-figures.js [figure…]   (default: all; names below)
@@ -13,7 +13,6 @@ import { METRICS } from './scoring.js';
 import { drawGroups, distanceM, formerCandidates, geometricMedian } from './kesako.js';
 import { renderScenes, boundsOf, decodePolyline, pinGlyph, INK, MUTED, PEOPLE, PINS } from './kesako-render.js';
 
-const OUT = new URL('../../docs/img/kesako/', import.meta.url).pathname;
 const GROUP = process.env.GROUP || 'K19';
 const NAMES = ['Francis', 'Sébastien', 'Paulette'];
 const DATE = process.env.EVAL_DATE || '2026-12-15';
@@ -345,4 +344,4 @@ function hull(points) {
 const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(FIGURES);
 const scenes = [];
 for (const name of wanted) scenes.push(...await FIGURES[name]());
-await renderScenes(OUT, scenes);
+await renderScenes(scenes);

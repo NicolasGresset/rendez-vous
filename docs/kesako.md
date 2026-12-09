@@ -16,7 +16,7 @@ d'[OpenStreetMap](https://fr.wikipedia.org/wiki/OpenStreetMap), sont chargés da
 page (~490 Ko). La recherche se fait donc sur votre machine, sans aller-retour avec un serveur (meilleur pour l'intéractivité) : les suggestions
 apparaissent dès la deuxième lettre.
 
-![lieux](./img/kesako/recherche-lieu.png)
+![lieux](../assets/img/comment-ca-marche/kesako-recherche-lieu.webp)
 
 **Des adresses**, proposées par l'[API](https://fr.wikipedia.org/wiki/Interface_de_programmation) de la
 [Géoplateforme de l'IGN](https://geoservices.ign.fr/), l'institut qui fait les cartes officielles françaises. Chaque
@@ -24,7 +24,7 @@ suggestion arrive avec ses coordonnées (latitude, longitude) : c'est ce
 [géocodage](https://fr.wikipedia.org/wiki/G%C3%A9ocodage) qui permet de passer d'une adresse à un point sur la carte, et
 c'est ce point qui est envoyé au calcul.
 
-![adresses](./img/kesako/recherche-adresse.png)
+![adresses](../assets/img/comment-ca-marche/kesako-recherche-adresse.webp)
 
 Quelques sophistications pour que la recherche soit agréable :
 
@@ -81,7 +81,7 @@ convexe, c'est l'intersection des diagonales. Au-delà, pas de formule : on appr
 [Weiszfeld](https://en.wikipedia.org/wiki/Geometric_median#Computation) (1937), qui se rapproche du minimum à chaque
 tour.
 
-![geometric_median](./img/Geometric_median_example.svg.webp)
+![geometric_median](../assets/img/comment-ca-marche/Geometric_median_example-svg.webp)
 *La médiane géométrique (en jaune) des points bleu clair. Le point bleu foncé est le
 [barycentre](https://fr.wikipedia.org/wiki/Barycentre), différent. (Crédit : Wikipédia en anglais)*
 
@@ -109,21 +109,21 @@ Un mardi soir, en métro, il faut 14 min de Borderouge à Jean Jaurès et 12 min
 26 min d'un terminus à l'autre, pourtant plus proches, avec un changement à Jean Jaurès. Un bus qui traverse d'une
 branche à l'autre fait un peu mieux (23 min), sans changer la leçon : la distance ne dit pas grand-chose du temps.
 
-![Le métro de Toulouse](./img/kesako/metro-etoile.png)
+![Le métro de Toulouse](../assets/img/comment-ca-marche/kesako-metro-etoile.webp)
 
 Cet effet n'est pas spécifique à la ville rose. À Lyon comme à Prague, toutes les correspondances entre lignes de métro sont au
 centre :
 
-![Le métro de Lyon](./img/kesako/etoile-lyon.png)
+![Le métro de Lyon](../assets/img/comment-ca-marche/kesako-etoile-lyon.webp)
 
-![Le métro de Prague](./img/kesako/etoile-prague.png)
+![Le métro de Prague](../assets/img/comment-ca-marche/kesako-etoile-prague.webp)
 
 Pour les marcheurs et les cyclistes, ce sont les obstacles qui déforment les temps : la Garonne et les canaux ne se
 traversent qu'aux ponts. Du quai de la Daurade à la rive d'en face, il y a 400 m à vol d'oiseau, mais 920 m et 13 min
 à pied par le pont Saint-Pierre. Exemple extrême : la péniche du Cri de la Mouette, sur le canal de Brienne, est à 73 m
 de Friend's Café, sur l'autre rive… et à 9 min à pied.
 
-![D'une rive à l'autre](./img/kesako/garonne.png)
+![D'une rive à l'autre](../assets/img/comment-ca-marche/kesako-garonne.webp)
 
 Et le multimodal complique encore : chacun vit dans sa propre géographie. Pour Francis à vélo, le centre est à un quart
 d'heure ; pour Sébastien, tout ce qui est près d'une station de métro est « près », le reste beaucoup moins. Il n'y a pas une
@@ -143,7 +143,7 @@ avenue Jean Chaubet) fait 30 min ; 39 min en transports en commun, contre 28 min
 Jean Jaurès). Et le bar proposé est le même quel que soit le mode : la géométrie ne sait pas que Sébastien a un
 métro à côté de chez lui.
 
-![La médiane géométrique](./img/kesako/weber.png)
+![La médiane géométrique](../assets/img/comment-ca-marche/kesako-weber.webp)
 
 Sur 30 groupes tirés au hasard (la comparaison à la fin), ce bar est en médiane 2 min moins bon que le meilleur à
 vélo, et 5,5 min en transports en commun, jusqu'à 30 min de différence pour le pire groupe.
@@ -185,7 +185,7 @@ Transitous.
 Quels 8 bars ? Les plus proches du barycentre, c'est tentant mais mauvais : les bars vont généralement par grappes, autour d'une
 place ou le long d'une rue. Place de la Trinité, il y en a douze à quelques pas les uns des autres.
 
-![Place de la Trinité](./img/kesako/trinite.png)
+![Place de la Trinité](../assets/img/comment-ca-marche/kesako-trinite.webp)
 
 Les 8 plus proches sont donc souvent dans la même grappe, avec des temps presque identiques : on paie 24 trajets pour la même information, et
 les trois propositions finales sont trois bars voisins. Mesuré : avec cette règle, deux des trois propositions étaient
@@ -197,10 +197,10 @@ avoir 8.
 
 |                                    |                                    |
 | ---------------------------------- | ---------------------------------- |
-| ![](./img/kesako/barycentre-0.png) | ![](./img/kesako/barycentre-1.png) |
-| ![](./img/kesako/barycentre-2.png) | ![](./img/kesako/barycentre-3.png) |
+| ![](../assets/img/comment-ca-marche/kesako-barycentre-0.webp) | ![](../assets/img/comment-ca-marche/kesako-barycentre-1.webp) |
+| ![](../assets/img/comment-ca-marche/kesako-barycentre-2.webp) | ![](../assets/img/comment-ca-marche/kesako-barycentre-3.webp) |
 
-![Les 8 bars](./img/kesako/barycentre-8.png)
+![Les 8 bars](../assets/img/comment-ca-marche/kesako-barycentre-8.webp)
 
 Cette méthode ne garantit rien, mais elle trouve vite un lieu raisonnable, sans service propriétaire. Elle a surtout un
 défaut de fond : **elle ignore les modes de transport**. Le barycentre est le même que tout le monde marche ou que
@@ -249,7 +249,7 @@ et lit l'heure d'arrivée à toutes les destinations d'un coup. Un seul calcul p
 bars. Mais ça ne répond pas tout à fait à la question posée (on veut arriver pour 19h, pas partir à 18h), et le temps
 obtenu est souvent trop long de quelques minutes, parfois de plus de 10. Assez bon pour trier, pas pour classer.
 
-![Coût de l'estimation selon le nombre de bars](./img/kesako/cout-estimation.png)
+![Coût de l'estimation selon le nombre de bars](../assets/img/comment-ca-marche/kesako-cout-estimation.webp)
 
 Une estimation vers les 316 bars prend 1,2 s, contre 14 ms vers un seul : c'est plus long, mais 3,5 fois moins que
 316 estimations séparées. Chaque bar ajoute environ 4 ms, mais l'exploration du réseau n'est faite qu'une fois.
@@ -287,9 +287,9 @@ fabriquait une « zone » de 115 bars étalée sur 2,3 km.
 
 |                                         |                                           |
 | --------------------------------------- | ----------------------------------------- |
-| ![](./img/zones-etapes/00-depart.png)   | ![](./img/zones-etapes/01a-possibles.png) |
-| ![](./img/zones-etapes/01b-fusions.png) | ![](./img/zones-etapes/02b-fusions.png)   |
-| ![](./img/zones-etapes/03b-fusions.png) | ![](./img/zones-etapes/06-zones.png)      |
+| ![](../assets/img/comment-ca-marche/zones-etapes-00-depart.webp)   | ![](../assets/img/comment-ca-marche/zones-etapes-01a-possibles.webp) |
+| ![](../assets/img/comment-ca-marche/zones-etapes-01b-fusions.webp) | ![](../assets/img/comment-ca-marche/zones-etapes-02b-fusions.webp)   |
+| ![](../assets/img/comment-ca-marche/zones-etapes-03b-fusions.webp) | ![](../assets/img/comment-ca-marche/zones-etapes-06-zones.webp)      |
 
 *16 bars entre Compans et Arnaud-Bernard. Une arête relie deux groupes qui peuvent fusionner ; à la fin, la fusion la
 moins longue dépasserait 5 min, elle est refusée.*
@@ -305,9 +305,9 @@ elles ont un nom, choisi automatiquement :
 Pour Toulouse, les 316 bars forment 161 zones. La plus grande, place de la Trinité, compte 12 bars ; 104 bars restent
 seuls dans leur zone.
 
-![zones_distribution](./img/zones-distribution.png)
+![zones_distribution](../assets/img/comment-ca-marche/zones-distribution.webp)
 
-![Les zones du centre-ville](./img/kesako/zones-centre.png)
+![Les zones du centre-ville](../assets/img/comment-ca-marche/kesako-zones-centre.webp)
 
 Un bar seul n'est pas forcément perdu en pleine campagne : la marche compte, pas la distance. La péniche du Cri de la
 Mouette, à 73 m d'un café mais à 9 min à pied, n'a personne dans sa zone.
@@ -325,8 +325,8 @@ Pour Francis, Sébastien et Paulette en transports en commun :
 
 |                                   |                                   |
 | --------------------------------- | --------------------------------- |
-| ![](./img/kesako/entonnoir-1.png) | ![](./img/kesako/entonnoir-2.png) |
-| ![](./img/kesako/entonnoir-3.png) | ![](./img/kesako/entonnoir-4.png) |
+| ![](../assets/img/comment-ca-marche/kesako-entonnoir-1.webp) | ![](../assets/img/comment-ca-marche/kesako-entonnoir-2.webp) |
+| ![](../assets/img/comment-ca-marche/kesako-entonnoir-3.webp) | ![](../assets/img/comment-ca-marche/kesako-entonnoir-4.webp) |
 
 Au total, 3 estimations et 78 trajets exacts au lieu de 950, et le meilleur bar de la ville en tête : Dream O'Clock,
 28 min.
@@ -378,12 +378,12 @@ fois tous en transports en commun, un mardi à 19h. Les méthodes comparées :
 3. la force brute, tous les bars en exact ;
 4. la méthode hiérarchique avec les zones (l'outil aujourd'hui).
 
-![Écart au meilleur bar](./img/kesako/comparaison-ecarts.png)
+![Écart au meilleur bar](../assets/img/comment-ca-marche/kesako-comparaison-ecarts.webp)
 
 Attention, l'échelle des temps est logarithmique : chaque graduation vaut dix fois la précédente, et une barre
 à peine plus haute qu'une autre peut cacher un calcul dix fois plus long.
 
-![Temps de calcul](./img/kesako/comparaison-temps.png)
+![Temps de calcul](../assets/img/comment-ca-marche/kesako-comparaison-temps.webp)
 
 Ce qu'on en retient :
 

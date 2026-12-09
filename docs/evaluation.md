@@ -456,8 +456,8 @@ middleware on it. Times on the 16-core PC, 6 MOTIS calls at once.
   the 19 or the 33 to metro A: 23 min.
 - Figures: `scripts/eval/kesako-figures.js` (maps, group K19; the metro lines of Lyon and Prague from OpenStreetMap through
   Overpass, one query per city kept in `~/motis/kesako/osm`, approved by the user 2026-12-08), `kesako-search-shots.js`,
-  `scripts/plot_kesako.py` (charts) in `docs/img/kesako/`; `scripts/plot_zones.py` (`docs/img/zones-distribution.png`) and
-  `scripts/zones-steps.js` (`docs/img/zones-etapes/`).
+  `scripts/plot_kesako.py` (charts), `scripts/plot_zones.py` and `scripts/zones-steps.js` (only the six steps the article
+  shows); all write WebP straight to `assets/img/comment-ca-marche/` (`scripts/webp.js`, `webp.py`), where the page serves them.
 
 ### Cost of the estimate against the number of bars (`kesako-estimate-cost.js`, 2026-12-09)
 
@@ -466,4 +466,4 @@ One person of group K19, `one-to-many-intermodal` forward from 18:00 on 2026-12-
 28 for 5, 49 for 10, 91 for 20, 204 for 50, 417 for 100, 779 for 200, 1,239 ms for all 316 (runs within ±10 % beyond
 20 bars). So about 10 ms once and 3.9 ms per destination: almost linear, yet 3.5 times less than 316 calls toward
 one bar. Figure: `python3 scripts/plot_kesako.py compare.json --estimate-cost estimate-cost.json`
-(`docs/img/kesako/cout-estimation.png`).
+(`assets/img/comment-ca-marche/kesako-cout-estimation.webp`).

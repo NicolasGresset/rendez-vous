@@ -1,12 +1,11 @@
 // build-explainer.js - Builds the page "Comment ça marche" (comment-ca-marche.html) from its source, docs/kesako.md,
 // with marked (a development dependency: the site keeps no dependency and no build step, the page is committed).
-// Images: each one the article uses, from docs/img to assets/img/comment-ca-marche as WebP (ImageMagick, the smaller of
-// lossy quality 82 and lossless), with its size in the page so that lazy loading does not shift the text.
+// Images: the article points to the WebP files the page serves (assets/img/comment-ca-marche, written there by the
+// figures' scripts, scripts/webp.js); their size goes in the page so that lazy loading does not shift the text.
 // Usage: node scripts/build-explainer.mjs (after editing the article or its images). A unit test checks the page is current.
 
 import fs from 'fs';
 import path from 'path';
-import { execFileSync } from 'child_process';
 import { Marked } from 'marked';
 
 const ROOT = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -14,10 +13,11 @@ export const SOURCE = path.join(ROOT, 'docs', 'kesako.md');
 export const PAGE = path.join(ROOT, 'comment-ca-marche.html');
 const IMAGE_DIR = 'assets/img/comment-ca-marche';
 
-// docs/img/kesako/zones-centre.png -> assets/img/comment-ca-marche/kesako-zones-centre.webp
+// ../assets/img/comment-ca-marche/x.webp (from docs/, so that GitHub shows it too) -> assets/img/comment-ca-marche/x.webp
 export const servedImage = href => {
-    const rel = href.replace(/^\.\/img\//, '');
-    return `${IMAGE_DIR}/${rel.replace(/\.[a-z]+$/i, '').replace(/[/.]/g, '-')}.webp`;
+    const match = href.match(new RegExp(`^\\.\\./(${IMAGE_DIR}/[\\w.-]+\\.webp)$`));
+    if (!match) throw new Error(`image ${href}: the article must point to a WebP file of ../${IMAGE_DIR}/`);
+    return match[1];
 };
 
 // Width and height of a WebP file, from its header (simple lossy, lossless or extended)
@@ -131,30 +131,10 @@ ${indented}
 `;
 }
 
-// The smaller of lossy and lossless WebP; sizes in bytes
-function convert(source, target) {
-    const lossy = `${target}.lossy`;
-    const lossless = `${target}.lossless`;
-    execFileSync('convert', [source, '-quality', '82', `webp:${lossy}`]);
-    execFileSync('convert', [source, '-define', 'webp:lossless=true', `webp:${lossless}`]);
-    const [keep, drop] = fs.statSync(lossy).size <= fs.statSync(lossless).size ? [lossy, lossless] : [lossless, lossy];
-    fs.renameSync(keep, target);
-    fs.unlinkSync(drop);
-    return [fs.statSync(source).size, fs.statSync(target).size];
-}
-
 if (process.argv[1] === new URL(import.meta.url).pathname) {
     const markdown = fs.readFileSync(SOURCE, 'utf8');
-    const dir = path.join(ROOT, IMAGE_DIR);
-    fs.rmSync(dir, { recursive: true, force: true });
-    fs.mkdirSync(dir, { recursive: true });
-    let before = 0;
-    let after = 0;
-    for (const { href, served } of renderArticle(markdown, () => [0, 0]).images) {
-        const [a, b] = convert(path.join(path.dirname(SOURCE), href), path.join(ROOT, served));
-        before += a;
-        after += b;
-    }
     fs.writeFileSync(PAGE, renderPage(markdown));
-    console.log(`${path.relative(ROOT, PAGE)} written; images ${Math.round(before / 1024)} KB -> ${Math.round(after / 1024)} KB`);
+    const used = new Set(renderArticle(markdown).images.map(image => path.basename(image.served)));
+    const unused = fs.readdirSync(path.join(ROOT, IMAGE_DIR)).filter(file => !used.has(file));
+    console.log(`${path.relative(ROOT, PAGE)} written, ${used.size} images${unused.length ? `; not used by the article: ${unused.join(', ')}` : ''}`);
 }
