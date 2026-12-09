@@ -129,6 +129,44 @@ Proposed order: (a) first, simplest, and the reference that validates the others
   cacheable per date and meeting time), **profile scan 4.4 ms** (22,184 pairs kept), best time to all 3,808 places
   2.5 ms; 3,736 places reached. Meeting 21:30, from Blagnac or Saint-Orens: scan 1.4–1.6 ms. So ~9 ms per participant
   plus ~7 ms per request before any sharing between participants (step 3).
+- **Compared with MOTIS** (2026-12-09), `engine oracle <osm> <gtfs> <places.json> <groups.json> ~/motis/kesako/eval
+  20261215 19:00`: the 30 groups of 3 of `scripts/eval/kesako.js` (`drawGroups` written as JSON), each person to the 316
+  bars, beside the oracle's MOTIS times (same feed of 2026-12-08, same OSM extract; transit = `/plan` arriving by 19:10,
+  best of 5 itineraries, at least one vehicle; walk = MOTIS's street times); 28,440 pairs in 12.6 s.
+  - Walking: ours / MOTIS 0.85 in median (0.82–0.87 from the 10th to the 90th percentile) at 5 km/h, **0.99 at 1.2 m/s**:
+    MOTIS walks at ~1.2 m/s (4.3 km/h), and the distances agree within a few per cent.
+  - Transit at 5 km/h, before `transfers.txt`: both reach 26,910 pairs (only ours 604, only MOTIS 462); ours − MOTIS:
+    median −2.7 min, 32 % within 2 min, 84 % within 5 min, 97 % within 10 min; ours slower by more than 2 min in 0.8 %.
+    At 1.2 m/s: median −1.3 min, 67 % within 2 min, 93 % within 5 min. MOTIS's times are whole minutes, and the best of
+    its 5 itineraries is not always the best trip.
+  - Largest gaps (±20 to 33 min), looked at by hand with a local MOTIS: ours faster: a trip MOTIS does not find at all,
+    even asked forward from our departure (bus 83, then 382 m on foot from Jardins de la Marcaissonne to Malepère, bus 80;
+    that walk is not in `transfers.txt`). Ours slower: metro A arriving at Arènes 18:42, tram T1 leaving 18:46; our walk
+    between the two stops is 3 min 20 s, Tisséo's `transfers.txt` says 3 min, which MOTIS uses.
+  - Tisséo's `transfers.txt` (9,855 rows): a minimum time for a change (median 3 min, up to 25 min), 3,839 of them at the
+    same stop (often 3 min, not our 2), 75 changes forbidden. **Used since** (decided by the user 2026-12-09: the
+    operator's data, supposed more precise, first; our walks, at least 2 min, where it says nothing): `csa::Changes`
+    (a time per stop, or none when forbidden; changes on foot with a direction, since a row goes one way).
+  - With `transfers.txt` (5 km/h): within 2 min of MOTIS 41 % (32 % before), within 5 min 90 % (84 %), within 10 min
+    98.4 % (97 %); median −2.2 min; ours slower by more than 2 min 1.6 % (0.8 %: 3 min to change at many stops, not 2).
+    The Arènes pair: 56.6 min, MOTIS 58.
+- Step 3 (2026-12-09), `csa::profiles_of_group`: the profiles of k participants in one pass, each connection read once
+  and looked at for every participant, their labels side by side (`stop * k + p`), a stop skipped while no one has reached
+  it. The same pairs as k passes alone (checked on the random networks). `engine bench <osm> <gtfs> <places.json>
+  <groups.json> <date> <HH:MM> <category> <k>` (the 90 people of the kesako groups, k at a time), PC, Tuesday 2026-12-15,
+  medians per request of 10 people:
+
+  | | walks to stops | k passes alone | one pass | best times | request | window (once) |
+  |---|---|---|---|---|---|---|
+  | bars (241), 19:00 | 11.7 ms | 43.2 ms | **29.1 ms** | 2.3 ms | **43 ms** | 8.1 ms, 36,271 connections |
+  | bus stops (1,742), 19:00 | 11.5 | 44.1 | 30.1 | 7.7 | 49 | 8.0 |
+  | restaurants (1,456), 08:30 | 11.3 | 46.0 | 30.2 | 10.1 | 52 | 7.4, 35,775 |
+  | bars, 22:00 | 11.7 | 12.8 | 7.4 | 1.6 | 21 | 6.1, 11,651 |
+
+  So the 100 ms of a request are met for 10 people on foot and transit, the window (connections listed and sorted by
+  arrival) aside, which is the same for every request at the same date and meeting time. With 3 people, bars at 19:00:
+  15.5 ms (one pass 10.6 ms, alone 13.4). Left to gain if needed: the walks to stops (a Dijkstra on every OSM node;
+  intersections only would be ~5 times fewer nodes), keeping the window from one request to the next.
 - Dependencies: `csv` (GTFS fields may be quoted), `osmpbf` (37 crates in all with what they need: protobuf, rayon,
   flate2…), `serde_json`. The feed is read unzipped: unzipping is the import's job.
 

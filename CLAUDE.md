@@ -31,7 +31,9 @@ This file is excluded from the deployment (`.vercelignore`) but versioned on Git
   <YYYYMMDD> [HH:MM HH:MM]`), builds the walking graph from OSM and the walks between stops and from places to stops
   (`walks <osm.pbf> <gtfs-dir> <places.json> [<stop> <stop>]`, measures in `docs/engine.md`), and Connection Scan at a fixed
   departure (`route <osm.pbf> <gtfs-dir> <YYYYMMDD> <HH:MM> <lat,lon> <lat,lon>`) and the profile of one participant toward
-  every place (`profile <osm.pbf> <gtfs-dir> <places.json> <YYYYMMDD> <HH:MM> <lat,lon> [category]`). Dependencies `csv`, `osmpbf`,
+  every place (`profile <osm.pbf> <gtfs-dir> <places.json> <YYYYMMDD> <HH:MM> <lat,lon> [category or place id]`); `oracle …`
+  compares with the MOTIS oracle of `scripts/eval/kesako.js`, `bench …` times a request of k people (one pass for the group,
+  `csa::profiles_of_group`); results in `docs/engine.md`. Tisséo's `transfers.txt` is used over our walks (`csa::Changes`). Dependencies `csv`, `osmpbf`,
   `serde_json`. Rust from rustup here (1.100, `~/.cargo/bin` ahead of Debian's 1.75 in fish's PATH;
   a Bash tool may need `PATH=$HOME/.cargo/bin:$PATH`): `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `cargo test`;
   no CI job yet. Excluded from Vercel. The user learns Rust with it: explain its idioms as they come.
