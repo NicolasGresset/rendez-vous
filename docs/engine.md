@@ -84,7 +84,26 @@ Proposed order: (a) first, simplest, and the reference that validates the others
   (a trip on one service day) and whether boarding and getting off are allowed. `src/date.rs`: dates without a dependency.
 - Measured 2026-12-09 on the PC (feed of 2026-12-08, Tuesday 2026-12-15): loaded in 0.5 s; the day's 270,422 connections
   listed in 27 ms, the 47,180 of 17:00–19:10 in 7 ms (the counts checked against a separate Python count).
-- One dependency, `csv` (GTFS fields may be quoted). The feed is read unzipped: unzipping is the import's job.
+- `src/osm.rs`, `src/walk.rs` (decided by the user 2026-12-09): the walking graph read from the OSM extract with the crate
+  `osmpbf` (two passes: the walkable ways, then the coordinates of their nodes). Walkable: any `highway` but motorways,
+  trunk roads (and their links), roads under construction or proposed, abandoned, raceways, bus-only ways and escape
+  lanes, unless `foot=yes` / `designated` / `permissive`; never with `foot=no` / `private` / `use_sidepath`, nor
+  `access=no` / `private` without such a `foot`. One-way streets are walked both ways. Only the largest connected part is
+  kept. Speed **5 km/h**. A point (stop, place, later a participant) is placed on the **closest point of the closest
+  segment** (within 500 m), the straight line to it walked too. A bounded Dijkstra from such a point (distances in whole
+  millimetres) gives the walks within reach; only the points within reach as the crow flies are looked at.
+  `src/places.rs`: the candidate places of `data/pois-toulouse.json` (those with an `id`), read with `serde_json`.
+- Measured 2026-12-09 on the PC (`engine walks ~/motis/toulouse.osm.pbf <gtfs> data/pois-toulouse.json`, 5.6 s in all,
+  150 MB at most): OSM read in 3.0 s, 920,313 points and 1,001,887 segments, 907,139 nodes and 989,670 segments kept in the
+  largest part (every OSM node of a way is a node of the graph: intersections only would be ~200,000, to do if a search
+  is too slow); all 3,890 stops placed (to the street: median 3 m, max 34 m) and all 3,808 places (median 4 m, max 120 m);
+  **walks between stops within 10 min: 59,834 pairs** (median 14 per stop, 8 stops with none) in 0.5 s; **places to stops
+  within 15 min: 163,512 pairs** (median 37 per place) in 1.4 s; places without any stop within 15 min: 3 bars of 241, 2
+  beer gardens of 11, 3 cafés of 257, 38 restaurants of 1,456. Metro B at Carmes to metro A at Esquirol (the user's
+  example): 388 to 414 m, 4 min 40 s to 5 min, between the stops' positions in the GTFS (at street level: going down to
+  the platforms is not counted).
+- Dependencies: `csv` (GTFS fields may be quoted), `osmpbf` (37 crates in all with what they need: protobuf, rayon,
+  flate2…), `serde_json`. The feed is read unzipped: unzipping is the import's job.
 
 ## Decided
 

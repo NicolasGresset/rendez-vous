@@ -28,7 +28,9 @@ This file is excluded from the deployment (`.vercelignore`) but versioned on Git
 
 - `engine/` (2026-12-09): the home-made routing engine in Rust, walking and transit first (`docs/engine.md`: the problem, bounds,
   trade-offs); for now loads an unzipped GTFS feed and lists the connections of a window (`cargo run --release -- stats <dir>
-  <YYYYMMDD> [HH:MM HH:MM]`). One dependency, `csv`. Rust from rustup here (1.100, `~/.cargo/bin` ahead of Debian's 1.75 in fish's PATH;
+  <YYYYMMDD> [HH:MM HH:MM]`), builds the walking graph from OSM and the walks between stops and from places to stops
+  (`walks <osm.pbf> <gtfs-dir> <places.json> [<stop> <stop>]`, measures in `docs/engine.md`). Dependencies `csv`, `osmpbf`,
+  `serde_json`. Rust from rustup here (1.100, `~/.cargo/bin` ahead of Debian's 1.75 in fish's PATH;
   a Bash tool may need `PATH=$HOME/.cargo/bin:$PATH`): `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `cargo test`;
   no CI job yet. Excluded from Vercel. The user learns Rust with it: explain its idioms as they come.
 - `middleware/` (2026-11-07): the server side in Go, which the page calls (`docs/architecture.md`); `gofmt`, `go vet`, `go test` and,

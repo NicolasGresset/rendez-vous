@@ -6,12 +6,12 @@
 //! routes are built from the same trips.
 
 use std::collections::{HashMap, HashSet};
-use std::fmt;
 use std::fs::File;
 use std::ops::Range;
 use std::path::Path;
 
 use crate::date::Date;
+use crate::{Error, Result};
 
 /// Seconds since midnight. In a feed, counted from the trip's service day and possibly past
 /// 24:00:00 (a trip leaving at 23:50 arrives at 24:10:00); in a window, counted from the
@@ -85,19 +85,6 @@ pub struct Feed {
     /// For each service, the days it runs.
     services: Vec<HashSet<Date>>,
 }
-
-#[derive(Debug)]
-pub struct Error(String);
-
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for Error {}
-
-type Result<T> = std::result::Result<T, Error>;
 
 impl Feed {
     /// Reads `stops.txt`, `trips.txt`, `stop_times.txt` and the calendars (`calendar.txt`,

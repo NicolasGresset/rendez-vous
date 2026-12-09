@@ -1,0 +1,558 @@
+//! The walking graph and the walks that do not depend on the time.
+//!
+//! - The graph: OSM's walkable segments, only its largest connected part (a fragment cut from
+//!   the rest, such as a private courtyard, would trap a stop placed on it).
+//! - A point (a stop, a place, a participant) is placed on the closest point of the closest
+//!   segment; the straight line to it is walked too.
+//! - A bounded Dijkstra from such a point gives the walking distance to every node within reach,
+//!   then to any other placed point.
+//!
+//! Distances are whole millimetres (`u32`): integers order exactly in the heap, and a `u32`
+//! holds 4,000 km. Positions are projected on a plane (metres east and north of the graph's
+//! centre): over the Tisséo area the error stays under 1 %.
+
+use std::cmp::Reverse;
+use std::collections::{BinaryHeap, HashMap};
+
+/// Walking speed, 5 km/h (stated by the user 2026-12-09), in millimetres per second.
+pub const WALK_SPEED: f64 = 5_000_000.0 / 3600.0;
+
+/// A point farther than this from any walkable segment is not placed.
+const MAX_SNAP: f64 = 500.0;
+
+/// Side of a cell of the grids that find segments and points near a position, in metres.
+const CELL: f64 = 100.0;
+
+/// Metres per degree of latitude (mean Earth radius 6,371,008.8 m).
+const METRES_PER_DEGREE: f64 = 6_371_008.8 * std::f64::consts::PI / 180.0;
+
+/// Seconds to walk a distance in millimetres, rounded up.
+pub fn seconds(millimetres: u32) -> u32 {
+    (millimetres as f64 / WALK_SPEED).ceil() as u32
+}
+
+/// Millimetres walked in a number of seconds.
+pub fn reach(seconds: u32) -> u32 {
+    (seconds as f64 * WALK_SPEED) as u32
+}
+
+/// A plane around a centre: metres east (x) and north (y).
+#[derive(Debug, Clone, Copy)]
+struct Projection {
+    lat0: f64,
+    lon0: f64,
+    metres_per_degree_lon: f64,
+}
+
+impl Projection {
+    fn new(lat0: f64, lon0: f64) -> Projection {
+        Projection {
+            lat0,
+            lon0,
+            metres_per_degree_lon: METRES_PER_DEGREE * lat0.to_radians().cos(),
+        }
+    }
+
+    fn project(&self, lat: f64, lon: f64) -> (f64, f64) {
+        (
+            (lon - self.lon0) * self.metres_per_degree_lon,
+            (lat - self.lat0) * METRES_PER_DEGREE,
+        )
+    }
+}
+
+/// Ids (of segments or points) by square cell of the plane.
+#[derive(Debug, Default)]
+struct Grid {
+    cells: HashMap<(i32, i32), Vec<u32>>,
+}
+
+impl Grid {
+    fn cell(x: f64, y: f64) -> (i32, i32) {
+        ((x / CELL).floor() as i32, (y / CELL).floor() as i32)
+    }
+
+    fn insert(&mut self, cell: (i32, i32), id: u32) {
+        self.cells.entry(cell).or_default().push(id);
+    }
+
+    /// The ids of the cells at Chebyshev distance `ring` from `centre` (the centre itself for 0).
+    fn ring(&self, centre: (i32, i32), ring: i32) -> impl Iterator<Item = u32> + '_ {
+        let (cx, cy) = centre;
+        (-ring..=ring)
+            .flat_map(move |dx| (-ring..=ring).map(move |dy| (dx, dy)))
+            .filter(move |&(dx, dy)| dx.abs() == ring || dy.abs() == ring)
+            .filter_map(move |(dx, dy)| self.cells.get(&(cx + dx, cy + dy)))
+            .flatten()
+            .copied()
+    }
+}
+
+/// Where a point sits on the graph: on segment `segment`, `along` millimetres from its first
+/// node, `offset` millimetres from the point itself (the straight line to the street).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Snap {
+    pub segment: u32,
+    pub along: u32,
+    pub offset: u32,
+}
+
+pub struct Graph {
+    projection: Projection,
+    /// Node positions on the plane, in metres.
+    xy: Vec<(f64, f64)>,
+    /// The segments (each once) and their lengths in millimetres.
+    segments: Vec<(u32, u32)>,
+    segment_length: Vec<u32>,
+    /// Adjacency in compressed form: the neighbours of node n are `neighbour[first[n]..first[n + 1]]`,
+    /// through segments of lengths `length[…]` (both directions: a pedestrian ignores one-way streets).
+    first: Vec<u32>,
+    neighbour: Vec<u32>,
+    length: Vec<u32>,
+    grid: Grid,
+}
+
+impl Graph {
+    /// The graph of points (latitude, longitude) joined by segments, reduced to its largest
+    /// connected part.
+    pub fn new(points: &[(f64, f64)], segments: &[(u32, u32)]) -> Graph {
+        let keep = largest_component(points.len(), segments);
+        // New indices for the nodes kept.
+        let mut renumber = vec![u32::MAX; points.len()];
+        let mut kept_points = Vec::new();
+        for (i, &k) in keep.iter().enumerate() {
+            if k {
+                renumber[i] = kept_points.len() as u32;
+                kept_points.push(points[i]);
+            }
+        }
+        let (lat_min, lat_max, lon_min, lon_max) = kept_points.iter().fold(
+            (f64::MAX, f64::MIN, f64::MAX, f64::MIN),
+            |(a, b, c, d), &(lat, lon)| (a.min(lat), b.max(lat), c.min(lon), d.max(lon)),
+        );
+        let projection = Projection::new((lat_min + lat_max) / 2.0, (lon_min + lon_max) / 2.0);
+        let xy: Vec<(f64, f64)> = kept_points
+            .iter()
+            .map(|&(lat, lon)| projection.project(lat, lon))
+            .collect();
+
+        let mut kept_segments = Vec::new();
+        let mut segment_length = Vec::new();
+        for &(a, b) in segments {
+            if keep[a as usize] && keep[b as usize] {
+                let (a, b) = (renumber[a as usize], renumber[b as usize]);
+                kept_segments.push((a, b));
+                segment_length.push(millimetres(xy[a as usize], xy[b as usize]));
+            }
+        }
+
+        let n = xy.len();
+        let mut first = vec![0u32; n + 1];
+        for &(a, b) in &kept_segments {
+            first[a as usize + 1] += 1;
+            first[b as usize + 1] += 1;
+        }
+        for i in 0..n {
+            first[i + 1] += first[i];
+        }
+        let mut fill = first.clone();
+        let mut neighbour = vec![0u32; 2 * kept_segments.len()];
+        let mut length = vec![0u32; 2 * kept_segments.len()];
+        for (&(a, b), &l) in kept_segments.iter().zip(&segment_length) {
+            for (from, to) in [(a, b), (b, a)] {
+                let slot = fill[from as usize] as usize;
+                neighbour[slot] = to;
+                length[slot] = l;
+                fill[from as usize] += 1;
+            }
+        }
+
+        // Each segment goes in every cell of its bounding box (segments are short).
+        let mut grid = Grid::default();
+        for (i, &(a, b)) in kept_segments.iter().enumerate() {
+            let (ca, cb) = (
+                Grid::cell(xy[a as usize].0, xy[a as usize].1),
+                Grid::cell(xy[b as usize].0, xy[b as usize].1),
+            );
+            for cx in ca.0.min(cb.0)..=ca.0.max(cb.0) {
+                for cy in ca.1.min(cb.1)..=ca.1.max(cb.1) {
+                    grid.insert((cx, cy), i as u32);
+                }
+            }
+        }
+
+        Graph {
+            projection,
+            xy,
+            segments: kept_segments,
+            segment_length,
+            first,
+            neighbour,
+            length,
+            grid,
+        }
+    }
+
+    pub fn node_count(&self) -> usize {
+        self.xy.len()
+    }
+
+    pub fn segment_count(&self) -> usize {
+        self.segments.len()
+    }
+
+    /// The position of a latitude and longitude on the graph's plane, in metres.
+    fn project(&self, lat: f64, lon: f64) -> (f64, f64) {
+        self.projection.project(lat, lon)
+    }
+
+    /// The closest point of the closest segment, if one is within `MAX_SNAP`. The cells are
+    /// searched ring by ring around the point's cell; once the best segment found is closer
+    /// than the next ring can be, no farther cell can hold a closer one.
+    pub fn snap(&self, lat: f64, lon: f64) -> Option<Snap> {
+        let p = self.project(lat, lon);
+        let centre = Grid::cell(p.0, p.1);
+        let mut best: Option<(f64, u32, f64)> = None; // (distance, segment, fraction from its first node)
+        for ring in 0..=(MAX_SNAP / CELL).ceil() as i32 + 1 {
+            for segment in self.grid.ring(centre, ring) {
+                let (a, b) = self.segments[segment as usize];
+                let (distance, fraction) = to_segment(p, self.xy[a as usize], self.xy[b as usize]);
+                if best.is_none_or(|(d, _, _)| distance < d) {
+                    best = Some((distance, segment, fraction));
+                }
+            }
+            if let Some((distance, _, _)) = best {
+                if distance <= ring as f64 * CELL {
+                    break;
+                }
+            }
+        }
+        let (distance, segment, fraction) = best?;
+        if distance > MAX_SNAP {
+            return None;
+        }
+        let length = self.segment_length[segment as usize];
+        Some(Snap {
+            segment,
+            along: (fraction * length as f64).round() as u32,
+            offset: (distance * 1000.0).round() as u32,
+        })
+    }
+
+    /// Fills `search` with the walking distance from `from` to every node within `max`
+    /// millimetres (the straight line to the street included).
+    pub fn walk(&self, search: &mut Search, from: &Snap, max: u32) {
+        search.reset(self.node_count());
+        let (a, b) = self.segments[from.segment as usize];
+        let length = self.segment_length[from.segment as usize];
+        search.seed(a, from.offset + from.along, max);
+        search.seed(b, from.offset + (length - from.along), max);
+        while let Some(Reverse((distance, node))) = search.heap.pop() {
+            if distance > search.distance[node as usize] {
+                continue; // an older, longer entry for a node reached since by a shorter way
+            }
+            let edges = self.first[node as usize] as usize..self.first[node as usize + 1] as usize;
+            for edge in edges {
+                let next = distance + self.length[edge];
+                search.seed(self.neighbour[edge], next, max);
+            }
+        }
+    }
+
+    /// After `walk(search, from, max)`: the distance from `from` to the point placed at `to`,
+    /// if within `max`.
+    pub fn distance(&self, search: &Search, from: &Snap, to: &Snap, max: u32) -> Option<u32> {
+        let (a, b) = self.segments[to.segment as usize];
+        let length = self.segment_length[to.segment as usize];
+        let via = |node: u32, rest: u32| search.distance[node as usize].saturating_add(rest);
+        let mut best = via(a, to.along).min(via(b, length - to.along));
+        if from.segment == to.segment {
+            // Along their common segment, without reaching either end.
+            best = best.min(from.offset + from.along.abs_diff(to.along));
+        }
+        let total = best.saturating_add(to.offset);
+        (total <= max).then_some(total)
+    }
+}
+
+/// The working memory of a Dijkstra: reused from one search to the next, only the nodes reached
+/// are reset (one search touches a few thousand nodes of hundreds of thousands).
+#[derive(Default)]
+pub struct Search {
+    distance: Vec<u32>,
+    touched: Vec<u32>,
+    heap: BinaryHeap<Reverse<(u32, u32)>>,
+}
+
+impl Search {
+    fn reset(&mut self, nodes: usize) {
+        if self.distance.len() != nodes {
+            self.distance = vec![u32::MAX; nodes];
+        } else {
+            for &node in &self.touched {
+                self.distance[node as usize] = u32::MAX;
+            }
+        }
+        self.touched.clear();
+        self.heap.clear();
+    }
+
+    /// Records a distance to a node if it is within `max` and shorter than the one known.
+    fn seed(&mut self, node: u32, distance: u32, max: u32) {
+        let known = &mut self.distance[node as usize];
+        if distance <= max && distance < *known {
+            if *known == u32::MAX {
+                self.touched.push(node);
+            }
+            *known = distance;
+            self.heap.push(Reverse((distance, node)));
+        }
+    }
+}
+
+/// The walks within reach between placed points: for each source, the points it reaches in at
+/// most `max_seconds`, with the time (itself excluded). Points not placed (`None`) neither
+/// reach nor are reached.
+pub fn walks_between(
+    graph: &Graph,
+    sources: &[(f64, f64, Option<Snap>)],
+    points: &[(f64, f64, Option<Snap>)],
+    max_seconds: u32,
+    same_set: bool,
+) -> Vec<Vec<(u32, u32)>> {
+    let max = reach(max_seconds);
+    // The points by cell: a walk is never shorter than the straight line, so only the points
+    // within `max` as the crow flies are looked at.
+    let mut grid = Grid::default();
+    let xy: Vec<(f64, f64)> = points
+        .iter()
+        .map(|&(lat, lon, _)| graph.project(lat, lon))
+        .collect();
+    for (i, &(x, y)) in xy.iter().enumerate() {
+        if points[i].2.is_some() {
+            grid.insert(Grid::cell(x, y), i as u32);
+        }
+    }
+    let rings = (max as f64 / 1000.0 / CELL).ceil() as i32 + 1;
+    let mut search = Search::default();
+    let mut result = Vec::with_capacity(sources.len());
+    for (s, &(lat, lon, snap)) in sources.iter().enumerate() {
+        let mut reached = Vec::new();
+        if let Some(from) = snap {
+            graph.walk(&mut search, &from, max);
+            let p = graph.project(lat, lon);
+            let centre = Grid::cell(p.0, p.1);
+            for ring in 0..=rings {
+                for i in grid.ring(centre, ring) {
+                    if same_set && i as usize == s {
+                        continue;
+                    }
+                    let to = points[i as usize]
+                        .2
+                        .expect("only placed points are in the grid");
+                    if let Some(d) = graph.distance(&search, &from, &to, max) {
+                        reached.push((i, seconds(d)));
+                    }
+                }
+            }
+            reached.sort_unstable();
+        }
+        result.push(reached);
+    }
+    result
+}
+
+/// Which nodes belong to the largest connected part (union-find, with path halving).
+fn largest_component(n: usize, segments: &[(u32, u32)]) -> Vec<bool> {
+    let mut parent: Vec<u32> = (0..n as u32).collect();
+    fn root(parent: &mut [u32], mut i: u32) -> u32 {
+        while parent[i as usize] != i {
+            parent[i as usize] = parent[parent[i as usize] as usize];
+            i = parent[i as usize];
+        }
+        i
+    }
+    for &(a, b) in segments {
+        let (ra, rb) = (root(&mut parent, a), root(&mut parent, b));
+        if ra != rb {
+            parent[ra as usize] = rb;
+        }
+    }
+    let mut size = vec![0u32; n];
+    let mut has_segment = vec![false; n];
+    for &(a, b) in segments {
+        has_segment[a as usize] = true;
+        has_segment[b as usize] = true;
+    }
+    for i in 0..n as u32 {
+        if has_segment[i as usize] {
+            let r = root(&mut parent, i);
+            size[r as usize] += 1;
+        }
+    }
+    let Some(largest) = (0..n).max_by_key(|&i| size[i]) else {
+        return Vec::new();
+    };
+    (0..n as u32)
+        .map(|i| has_segment[i as usize] && root(&mut parent, i) == largest as u32)
+        .collect()
+}
+
+fn millimetres(a: (f64, f64), b: (f64, f64)) -> u32 {
+    ((a.0 - b.0).hypot(a.1 - b.1) * 1000.0).round() as u32
+}
+
+/// The distance in metres from `p` to the segment [a, b], and where its closest point lies
+/// (0 at a, 1 at b).
+fn to_segment(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let squared = dx * dx + dy * dy;
+    let t = if squared == 0.0 {
+        0.0
+    } else {
+        (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / squared).clamp(0.0, 1.0)
+    };
+    let closest = (a.0 + t * dx, a.1 + t * dy);
+    ((p.0 - closest.0).hypot(p.1 - closest.1), t)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Degrees of latitude for a number of metres north, of longitude for metres east (at the
+    /// graph's centre, close enough here).
+    fn north(metres: f64) -> f64 {
+        metres / METRES_PER_DEGREE
+    }
+
+    fn east(metres: f64) -> f64 {
+        metres / (METRES_PER_DEGREE * 43.6f64.to_radians().cos())
+    }
+
+    /// A square of 100 m (0 —— 1 / 3 —— 2, sides 0-1, 1-2, 2-3, 3-0), and an island segment
+    /// 4-5 far away, around 43.6° N.
+    fn square() -> Graph {
+        let (lat, lon) = (43.6, 1.44);
+        let points = [
+            (lat, lon),
+            (lat, lon + east(100.0)),
+            (lat - north(100.0), lon + east(100.0)),
+            (lat - north(100.0), lon),
+            (lat + north(5000.0), lon),
+            (lat + north(5000.0), lon + east(10.0)),
+        ];
+        Graph::new(&points, &[(0, 1), (1, 2), (2, 3), (3, 0), (4, 5)])
+    }
+
+    #[test]
+    fn largest_part_only() {
+        let graph = square();
+        assert_eq!(graph.node_count(), 4);
+        assert_eq!(graph.segment_count(), 4);
+    }
+
+    #[test]
+    fn snapping_to_the_closest_street() {
+        let graph = square();
+        let (lat, lon) = (43.6, 1.44);
+        // 30 m along the top side, 20 m above it.
+        let snap = graph.snap(lat + north(20.0), lon + east(30.0)).unwrap();
+        let (a, b) = graph.segments[snap.segment as usize];
+        assert_eq!((a.min(b), a.max(b)), (0, 1));
+        let along_from_0 = if a == 0 {
+            snap.along
+        } else {
+            graph.segment_length[snap.segment as usize] - snap.along
+        };
+        assert!(along_from_0.abs_diff(30_000) < 600, "{along_from_0}");
+        assert!(snap.offset.abs_diff(20_000) < 400, "{}", snap.offset);
+        // Too far from any street.
+        assert!(graph.snap(lat + north(800.0), lon).is_none());
+    }
+
+    #[test]
+    fn the_closest_street_may_be_in_the_next_cell() {
+        // Three streets running north–south at x = −95, 4 and 95 m, joined at y = ±200 m, so
+        // that the graph's centre is x = 0, a border between two cells. A point at x = −2 m sees
+        // the street at −95 m in its own cell, but the one at 4 m, in the next cell, is closer.
+        let (lat, lon) = (43.6, 1.44);
+        let mut points = Vec::new();
+        for x in [-95.0, 4.0, 95.0] {
+            points.push((lat + north(200.0), lon + east(x)));
+            points.push((lat - north(200.0), lon + east(x)));
+        }
+        let graph = Graph::new(
+            &points,
+            &[(0, 1), (2, 3), (4, 5), (0, 2), (2, 4), (1, 3), (3, 5)],
+        );
+        let snap = graph.snap(lat, lon + east(-2.0)).unwrap();
+        let (a, b) = graph.segments[snap.segment as usize];
+        assert_eq!((a.min(b), a.max(b)), (2, 3));
+        assert!(snap.offset.abs_diff(6_000) < 100, "{}", snap.offset);
+    }
+
+    #[test]
+    fn walking_around_the_square() {
+        let graph = square();
+        let (lat, lon) = (43.6, 1.44);
+        let from = graph.snap(lat + north(10.0), lon + east(30.0)).unwrap(); // top, 30 m from 0
+        let to = graph.snap(lat - north(100.0), lon + east(80.0)).unwrap(); // bottom, 20 m from 2
+        let mut search = Search::default();
+        graph.walk(&mut search, &from, 1_000_000);
+        // 10 m to the street, then 30 + 100 + 80 (by 0 and 3) or 70 + 100 + 20 (by 1 and 2).
+        let d = graph.distance(&search, &from, &to, 1_000_000).unwrap();
+        assert!(d.abs_diff(200_000) < 2_000, "{d}");
+        // The same search with a smaller bound does not reach it.
+        graph.walk(&mut search, &from, 150_000);
+        assert_eq!(graph.distance(&search, &from, &to, 150_000), None);
+    }
+
+    #[test]
+    fn along_one_segment() {
+        let graph = square();
+        let (lat, lon) = (43.6, 1.44);
+        let from = graph.snap(lat, lon + east(40.0)).unwrap();
+        let to = graph.snap(lat, lon + east(55.0)).unwrap();
+        let mut search = Search::default();
+        graph.walk(&mut search, &from, 1_000_000);
+        let d = graph.distance(&search, &from, &to, 1_000_000).unwrap();
+        assert!(d.abs_diff(15_000) < 500, "{d}");
+    }
+
+    #[test]
+    fn walks_between_points() {
+        let graph = square();
+        let (lat, lon) = (43.6, 1.44);
+        let place = |dn: f64, de: f64| {
+            let (la, lo) = (lat + north(dn), lon + east(de));
+            (la, lo, graph.snap(la, lo))
+        };
+        let points = [
+            place(0.0, 0.0),
+            place(-100.0, 100.0),
+            place(0.0, 50.0),
+            place(800.0, 0.0),
+        ];
+        assert!(points[3].2.is_none());
+        // 300 s at 5 km/h: 416 m; 0 to 1 is 200 m (144 s), 0 to 2 50 m (36 s), 2 to 1 150 m (108 s).
+        let walks = walks_between(&graph, &points, &points, 300, true);
+        let only = |w: &Vec<(u32, u32)>| w.iter().map(|&(i, _)| i).collect::<Vec<_>>();
+        assert_eq!(only(&walks[0]), [1, 2]);
+        assert_eq!(only(&walks[2]), [0, 1]);
+        assert!(walks[3].is_empty());
+        let time = |s: usize, t: u32| walks[s].iter().find(|&&(i, _)| i == t).unwrap().1;
+        assert!(time(0, 1).abs_diff(144) <= 2, "{}", time(0, 1));
+        assert!(time(0, 2).abs_diff(36) <= 1, "{}", time(0, 2));
+        // 120 s: 166 m; 0 no longer reaches 1.
+        let walks = walks_between(&graph, &points, &points, 120, true);
+        assert_eq!(only(&walks[0]), [2]);
+    }
+
+    #[test]
+    fn seconds_at_five_kilometres_an_hour() {
+        assert_eq!(seconds(5_000_000), 3600);
+        assert_eq!(seconds(1), 1);
+        assert_eq!(reach(3600), 5_000_000);
+    }
+}
