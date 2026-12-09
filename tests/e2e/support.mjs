@@ -22,8 +22,9 @@ function instrument() {
         const url = new URL(typeof input === 'string' ? input : input.url, location.href);
         if (url.hostname === 'data.geopf.fr') {
             if (url.pathname.includes('reverse')) return Promise.resolve(json({ features: [{ properties: { label: '1 Rue du Test 31000 Toulouse' } }] }));
-            const text = url.searchParams.get('text');
-            return Promise.resolve(json({ results: text.includes('zzservice') ? [{ fulltext: `<img src=x>${text} 31000 Toulouse`, kind: 'housenumber', x: 1.45, y: 43.6 }] : [] }));
+            const text = url.searchParams.get('q');
+            return Promise.resolve(json({ features: text.includes('zzservice') ? [{ geometry: { coordinates: [1.45, 43.6] },
+                properties: { _type: 'address', label: `<img src=x>${text} 31000 Toulouse`, type: 'housenumber' } }] : [] }));
         }
         if (url.origin !== location.origin || !url.pathname.startsWith('/v1/')) return replayed(input, init);
         const name = url.pathname.slice('/v1/'.length);

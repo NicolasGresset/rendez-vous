@@ -420,6 +420,13 @@ rewritten. A unit test fails while the page is not current. The page loads nothi
   OSM's house numbers are good enough around Toulouse, IGN is dropped (one third party less; what is typed
   then goes to the author's server only). Its cost: one request to the server per keystroke for addresses,
   and no address completion when the server is down.
+- Which IGN endpoint (decided by the user 2026-12-09): `/search` with `autocomplete`, not `/completion`. The latter
+  lost a word being typed ("4 place guy her" found nothing, "4 place guy" found the address). Measured by
+  `scripts/geocode-compare.js`, 41 addresses and places typed letter by letter: the expected suggestion is shown
+  after 61 % of the keystrokes against 45 %, and found at the end in 37 cases against 36. Both filter on
+  Haute-Garonne and take the same data (BAN, BD TOPO), so it is no new third party. Lost: "place wilson" (the
+  Place du Président Thomas Woodrow Wilson), which only `/completion` found. The same script will serve for the
+  comparison with MOTIS.
 
 ### No map tiles on the server (2026-11-07)
 

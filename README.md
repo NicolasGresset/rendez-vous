@@ -71,7 +71,7 @@ Development scripts (not deployed):
 - `scripts/location-fixture.js shot`: replays a recorded answer in headless Firefox, without any API call, and
   screenshots the results (`scripts/firefox-bidi.js` drives Firefox).
 - `scripts/geocode-compare.js ["text"…]`: types reference addresses and places letter by letter into the two IGN
-  Géoplateforme endpoints that can complete them (`/completion`, used by the page, and `/search`), and shows at which
+  Géoplateforme endpoints that can complete them (`/completion`, and `/search`, which the page uses since this comparison), and shows at which
   letters the expected suggestion appears; with texts, both endpoints' suggestions for them.
 - `scripts/search-queries.js [query…]`: rankings of the local address search for reference queries.
 - `scripts/regenerate-places.sh`: rebuilds `data/pois-toulouse.json` from scratch (downloads, osmium,

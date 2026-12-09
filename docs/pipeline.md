@@ -115,7 +115,7 @@ flowchart LR
     TYPE -->|">= 2 chars, instant"| LOCAL["Local search: typed words<br/>(accents / case ignored, split on apostrophes)<br/>against name, aliases, former names,<br/>category label + synonyms, city;<br/>stop words optional, every other word required;<br/>typos tolerated from 4 letters (1) and 8 (2);<br/>sorted word index: only the places of the<br/>most selective word are scored (all if it<br/>matches > 25 %), ~0.4 ms on a PC"]:::algo
     LOCAL --> JSON[("pois-toulouse.json<br/>loaded once the page is shown; words per field<br/>and sorted word index built then, ~16 ms")]:::local
     LOCAL --> RANK["Rank: places found without typos first,<br/>then score rounded down,<br/>then metro > others > bus,<br/>then distance to the located participants<br/>(Capitole if none), then shortest name; max 5"]:::algo
-    TYPE -->|">= 3 chars, 250 ms debounce"| COMPLETION[("Géoplateforme completion<br/>addresses + IGN points of interest,<br/>Haute-Garonne only, max 6")]:::api
+    TYPE -->|">= 3 chars, 250 ms debounce"| COMPLETION[("Géoplateforme search, autocomplete<br/>addresses (BAN) + points of interest (BD TOPO)<br/>with their category, Haute-Garonne only, max 6<br/>(not /completion: it loses a word being typed)")]:::api
     RANK --> LIST["Suggestions:<br/>local places first, then addresses"]
     COMPLETION --> LIST
     LIST -->|"choice"| POS["Position recorded,<br/>participant folded"]:::user
@@ -249,8 +249,8 @@ sequenceDiagram
 | `POST /v1/proposals` | 1 | per client 5 a minute and 100 a day (IPv4 address or IPv6 /64); 4 computations at once for the service |
 | `POST /v1/place` | 1 per other place of a zone chosen | per client 30 a minute and 300 a day |
 | MOTIS (from the middleware only) | `S` + `T` + 20 to 40 × `T` + up to 12 × (`S` + `T`) + up to 15 × `P` | 6 calls at once, 10 s each, the computation 25 s |
-| Géoplateforme completion | 1 per pause while typing (≥ 3 chars) | none stated |
-| Géoplateforme reverse | 1 per "ma position actuelle", map click or drag of a point | none stated |
+| Géoplateforme search | 1 per pause while typing (≥ 3 chars) | 50 a second per IP address (IGN, 2026) |
+| Géoplateforme reverse | 1 per "ma position actuelle", map click or drag of a point | 50 a second per IP address, with search (IGN, 2026) |
 
 A computation's answer weighs 8 to 220 KB raw, 3 to 19 KB compressed (measured 2026-11-08). `detailedTransfers=true`: the
 map also draws the walks between two lines.
