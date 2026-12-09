@@ -106,13 +106,29 @@ Proposed order: (a) first, simplest, and the reference that validates the others
   then one scan shared by the k participants; rRAPTOR kept in reserve, should the number of changes become a criterion or
   MOTIS's choices need matching): earliest arrival at every stop leaving at a given time, one pass over the connections
   sorted by departure, the steps rebuilt from pointers. **2 min to change at the same stop** (as MOTIS's
-  `default_transfer_time`, decided by the user 2026-12-09); one walk between two vehicles, its time only. The sort of the
+  `default_transfer_time`, decided by the user 2026-12-09); one walk between two vehicles, **counted at least 2 min**
+  (decided by the user 2026-12-09: metro B to A at Jean Jaurès is 1 min 11 s on foot between the stops' surface positions). The sort of the
   connections is stable: 76,490 hops of Tisséo's feed (two stops within the same minute) share their trip's key and must
   keep its order. `engine route <osm> <gtfs> <date> <HH:MM> <lat,lon> <lat,lon>` prints the trip.
 - Measured 2026-12-09, Empalot to Saint-Cyprien – République, Tuesday 2026-12-15: a scan of ~55,000 connections (4 h)
   takes **0.35 ms** (listing them 7 ms, the walks from and to the two points 2.5 ms). Leaving 18:00: B to Palais de Justice,
   bus 66, 18:13; 18:03: **B to Carmes, a walk to Esquirol, A** (the user's route), 18:17; 18:07: B, change at Jean
   Jaurès, A, 18:21. Not compared with MOTIS yet.
+- Step 2 (2026-12-09), `csa::profiles`: for one participant, every (departure from the origin, arrival at a stop) worth
+  keeping, by one pass over the window's connections sorted by arrival (the mirror of the article's profile scan, which goes
+  from every stop toward one destination): for each connection, the latest departure that catches it (on foot from the
+  origin, leaving just in time; staying in its vehicle; or a trip known at its stop or a stop within a walk, early enough to
+  change); a stop's pairs only grow at their end. Then `Profiles::best` per target: the least `max(arrival, T) − departure`
+  arriving by T + 10 min, over the stops within 15 min on foot of the target; a direct walk of at most 15 min also counts.
+  A trip is shown by a scan at a fixed departure, the one found (no pointers kept in the profile). Window: the connections
+  leaving from T − 90 min and arriving by T + 10 min. Checked against brute force: on 30 random networks, the same best
+  time for each target as scans at every departure second of the window. `engine profile <osm> <gtfs> <places.json>
+  <date> <HH:MM> <lat,lon> [category]`.
+- Measured 2026-12-09 (PC, Tuesday 2026-12-15), one participant, per request: from Empalot, meeting 19:00: walks 2.3 ms,
+  36,271 connections listed 5.9 ms and sorted by arrival 0.9 ms (both the same for every participant of a request, and
+  cacheable per date and meeting time), **profile scan 4.4 ms** (22,184 pairs kept), best time to all 3,808 places
+  2.5 ms; 3,736 places reached. Meeting 21:30, from Blagnac or Saint-Orens: scan 1.4–1.6 ms. So ~9 ms per participant
+  plus ~7 ms per request before any sharing between participants (step 3).
 - Dependencies: `csv` (GTFS fields may be quoted), `osmpbf` (37 crates in all with what they need: protobuf, rayon,
   flate2…), `serde_json`. The feed is read unzipped: unzipping is the import's job.
 

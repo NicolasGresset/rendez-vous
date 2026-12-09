@@ -7,6 +7,9 @@
 //!   between places and stops (15 min); with two stop names or ids, the walk between them.
 //! - `engine route <osm.pbf> <gtfs-dir> <YYYYMMDD> <HH:MM> <lat,lon> <lat,lon>`: the earliest
 //!   arrival leaving at that time (Connection Scan), and its steps.
+//! - `engine profile <osm.pbf> <gtfs-dir> <places.json> <YYYYMMDD> <HH:MM> <lat,lon> [category]`:
+//!   one participant on foot and transit, a meeting at that time: the best time to every place
+//!   (the profile scan), the best places of a category, and the trip to the first one.
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
@@ -23,11 +26,15 @@ use engine::walk::{self, Graph, Search, Snap};
 const USAGE: &str = "usage:
   engine stats <gtfs-dir> <YYYYMMDD> [HH:MM HH:MM]
   engine walks <osm.pbf> <gtfs-dir> <places.json> [<stop name or id> <stop name or id>]
-  engine route <osm.pbf> <gtfs-dir> <YYYYMMDD> <HH:MM> <lat,lon> <lat,lon>";
+  engine route <osm.pbf> <gtfs-dir> <YYYYMMDD> <HH:MM> <lat,lon> <lat,lon>
+  engine profile <osm.pbf> <gtfs-dir> <places.json> <YYYYMMDD> <HH:MM> <lat,lon> [category]";
 
 /// Walks between stops, and between a place and a stop (stated by the user 2026-12-09).
 const MAX_TRANSFER: u32 = 10 * 60;
 const MAX_ACCESS: u32 = 15 * 60;
+/// The meeting's late tolerance, and the longest trip looked at (stated by the user 2026-12-09).
+const TOLERANCE: Time = 10 * 60;
+const LONGEST: Time = 90 * 60;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -38,6 +45,12 @@ fn main() -> ExitCode {
         ["walks", osm, gtfs, places] => walks(osm, gtfs, places, None),
         ["walks", osm, gtfs, places, a, b] => walks(osm, gtfs, places, Some((a, b))),
         ["route", osm, gtfs, date, time, from, to] => route(osm, gtfs, date, time, from, to),
+        ["profile", osm, gtfs, places, date, time, from] => {
+            profile(osm, gtfs, places, date, time, from, "amenity=bar")
+        }
+        ["profile", osm, gtfs, places, date, time, from, category] => {
+            profile(osm, gtfs, places, date, time, from, category)
+        }
         _ => Err(USAGE.to_string()),
     };
     match outcome {
@@ -427,4 +440,162 @@ fn position(text: &str) -> Option<(f64, f64)> {
 
 fn minutes(seconds: Time) -> String {
     format!("{} min {:02} s", seconds / 60, seconds % 60)
+}
+
+fn profile(
+    osm_path: &str,
+    gtfs: &str,
+    places_path: &str,
+    date: &str,
+    time: &str,
+    from: &str,
+    category: &str,
+) -> Result<(), String> {
+    let date = Date::parse(date).ok_or(format!("not a date: {date}\n{USAGE}"))?;
+    let meeting = clock(time).ok_or(format!("not a time: {time}\n{USAGE}"))?;
+    let (lat, lon) = position(from).ok_or(format!("not lat,lon: {from}"))?;
+    let network = load_network(osm_path, gtfs)?;
+    let Network {
+        graph,
+        feed,
+        stops,
+        transfers,
+    } = &network;
+    let targets = places::load_targets(Path::new(places_path)).map_err(|e| e.to_string())?;
+    let start = Instant::now();
+    let placed: Vec<_> = targets
+        .iter()
+        .map(|t| (t.lat, t.lon, graph.snap(t.lat, t.lon)))
+        .collect();
+    let egress = walk::walks_between(graph, &placed, stops, MAX_ACCESS, false);
+    println!(
+        "{} places and their walks to stops ready in {:.1} s (once, not per request)",
+        targets.len(),
+        start.elapsed().as_secs_f64()
+    );
+    let origin = (lat, lon, graph.snap(lat, lon));
+    if origin.2.is_none() {
+        return Err(format!("{lat},{lon}: no walkable street within 500 m"));
+    }
+
+    // Per request, for one participant.
+    let start = Instant::now();
+    let access = walk::walks_between(graph, &[origin], stops, MAX_ACCESS, false).remove(0);
+    let direct = walk::walks_between(graph, &[origin], &placed, MAX_ACCESS, false).remove(0);
+    let walks_ms = ms(start);
+    let start = Instant::now();
+    let (connections, runs) = feed.connections(date, meeting - LONGEST, meeting + TOLERANCE);
+    let list_ms = ms(start);
+    let start = Instant::now();
+    let sorted = csa::by_arrival(&connections);
+    let sort_ms = ms(start);
+    let start = Instant::now();
+    let profiles = csa::profiles(&sorted, runs.len(), feed.stops.len(), transfers, &access);
+    let scan_ms = ms(start);
+    let start = Instant::now();
+    let mut best: Vec<Option<(Time, Option<csa::Best>)>> = egress
+        .iter()
+        .map(|e| {
+            profiles
+                .best(e, meeting, TOLERANCE)
+                .map(|b| (b.time, Some(b)))
+        })
+        .collect();
+    for &(target, seconds) in &direct {
+        let walked = seconds as Time;
+        let slot = &mut best[target as usize];
+        if slot.is_none_or(|(time, _)| walked <= time) {
+            *slot = Some((walked, None));
+        }
+    }
+    let best_ms = ms(start);
+    let pairs: usize = profiles.pairs.iter().map(Vec::len).sum();
+    println!(
+        "per request: walks {walks_ms:.1} ms; {} connections ({}–{}) listed {list_ms:.1} ms, sorted by \
+         arrival {sort_ms:.1} ms, profile scan {scan_ms:.2} ms ({pairs} pairs kept); best time to the {} \
+         places {best_ms:.2} ms",
+        connections.len(),
+        hhmm(meeting - LONGEST),
+        hhmm(meeting + TOLERANCE),
+        targets.len()
+    );
+    let reached = best.iter().filter(|b| b.is_some()).count();
+    println!(
+        "{reached} places of {} reached by {}",
+        targets.len(),
+        hhmm(meeting + TOLERANCE)
+    );
+
+    let mut ranked: Vec<(Time, usize)> = (0..targets.len())
+        .filter(|&i| targets[i].category == category)
+        .filter_map(|i| best[i].map(|(time, _)| (time, i)))
+        .collect();
+    ranked.sort_unstable();
+    println!("closest of {category}:");
+    for &(time, i) in ranked.iter().take(5) {
+        println!("  {} {}", minutes(time), targets[i].id);
+    }
+    let Some(&(time, first)) = ranked.first() else {
+        return Ok(());
+    };
+    match best[first].unwrap().1 {
+        None => println!(
+            "{} on foot all the way, {}",
+            targets[first].id,
+            minutes(time)
+        ),
+        Some(b) => {
+            // The trip itself: a scan at the departure found, as `route` does.
+            let (connections, runs) = feed.connections(date, b.departure, meeting + TOLERANCE);
+            let ready: Vec<(u32, Time)> = access
+                .iter()
+                .map(|&(stop, seconds)| (stop, b.departure + seconds as Time))
+                .collect();
+            let scan = csa::earliest_arrival(
+                &connections,
+                runs.len(),
+                feed.stops.len(),
+                transfers,
+                &ready,
+            );
+            let name = |stop: u32| feed.stops[stop as usize].name.as_str();
+            println!(
+                "{}: leave {}, {} counted (waiting included):",
+                targets[first].id,
+                hhmm(b.departure),
+                minutes(time)
+            );
+            for step in scan.journey(&connections, b.stop, b.departure).unwrap() {
+                match step {
+                    Step::Access { to, arrival, .. } => {
+                        println!("  walk {} to {}", minutes(arrival - b.departure), name(to))
+                    }
+                    Step::Ride { enter, exit } => {
+                        let (x, y) = (connections[enter as usize], connections[exit as usize]);
+                        let trip = &feed.trips[runs[x.run as usize].trip as usize];
+                        let line = feed
+                            .route_names
+                            .get(&trip.route_id)
+                            .map_or("?", String::as_str);
+                        println!(
+                            "  line {line}: {} {} → {} {}",
+                            hhmm(x.departure),
+                            name(x.from),
+                            hhmm(y.arrival),
+                            name(y.to)
+                        );
+                    }
+                    Step::Change { from, to } if from == to => println!("  change at {}", name(to)),
+                    Step::Change { from, to } => {
+                        println!("  walk from {} to {}", name(from), name(to))
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn ms(start: Instant) -> f64 {
+    start.elapsed().as_secs_f64() * 1000.0
 }

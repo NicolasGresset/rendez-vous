@@ -65,6 +65,7 @@ cd engine && cargo test
 cargo run --release -- stats <unzipped-gtfs-dir> 20261215 17:00 19:10
 cargo run --release -- walks <extract.osm.pbf> <unzipped-gtfs-dir> ../data/pois-toulouse.json
 cargo run --release -- route <extract.osm.pbf> <unzipped-gtfs-dir> 20261215 18:00 43.5799,1.4420 43.5979,1.4310
+cargo run --release -- profile <extract.osm.pbf> <unzipped-gtfs-dir> ../data/pois-toulouse.json 20261215 19:00 43.5799,1.4420 amenity=bar
 ```
 
 Tests (not deployed; the site itself still has no dependency and no build step):
