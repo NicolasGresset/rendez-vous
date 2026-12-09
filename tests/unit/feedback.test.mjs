@@ -6,7 +6,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { feedbackOf, feedbackState, stateSummary } from '../../js/feedback.js';
+import { feedbackOf, feedbackState, sentSummary, stateSummary } from '../../js/feedback.js';
 import { feedbackErrorMessage } from '../../js/api.js';
 
 const require = createRequire(import.meta.url);
@@ -43,6 +43,13 @@ test('stateSummary: what is joined, in words, with the names of the result', () 
     assert.equal(lines[3], `Le lieu choisi : ${ANSWER.zones.flatMap(z => z.others)[0].name}.`);
     assert.equal(stateSummary({ ...question, participants: participants.slice(0, 1) })[0].startsWith('La position de 1 participant sur'), true);
     assert.equal(stateSummary({ ...question, answer: { ...ANSWER, proposals: [] }, selected: null })[2], 'Le résultat affiché : aucun lieu atteignable par tous.');
+});
+
+test('sentSummary: the state\'s details only when the box is ticked', () => {
+    const state = { ...question, answer: ANSWER, places: [], selected: 0 };
+    assert.deepEqual(sentSummary(null, false), ['Votre note et votre commentaire, et le type d\'écran (téléphone ou ordinateur).']);
+    assert.deepEqual(sentSummary(state, false).slice(1), ['Ni les positions ni le résultat : la case n\'est pas cochée.']);
+    assert.deepEqual(sentSummary(state, true).slice(1), stateSummary(state));
 });
 
 test('feedbackErrorMessage: the feedback\'s own words', () => {

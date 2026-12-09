@@ -16,6 +16,7 @@ test('the footer opens the feedback; a rating alone is sent, without any state',
     await footerLink(app).click();
     await expect(dialog(app)).toBeVisible();
     await expect(dialog(app).locator('.feedback-state')).toBeHidden(); // nobody placed: nothing to join
+    await expect(dialog(app).locator('.feedback-summary li')).toHaveCount(1);
     await star(app, 4).click();
     await dialog(app).getByRole('button', { name: 'Envoyer' }).click();
     await expect(dialog(app).locator('.feedback-thanks')).toBeVisible();
@@ -68,14 +69,20 @@ test('under the results: the result shown is joined, the places asked since and 
     await app.page.locator('.zone-other', { hasText: 'calculer' }).first().click();
     await expect(app.page.locator('.location-best')).toBeVisible();
     await app.page.locator('#result-feedback').click();
+    // What is sent follows the box
     const summary = dialog(app).locator('.feedback-summary li');
-    await expect(summary).toHaveCount(4);
     await dialog(app).locator('.feedback-details summary').click();
-    const names = await app.page.locator('.proposal-name').allTextContents();
-    await expect(summary.nth(2)).toContainText(names.join(', '));
-    await expect(summary.nth(3)).toContainText(await app.page.locator('.location-best strong').textContent());
-    await star(app, 2).click();
+    await expect(summary).toHaveCount(2);
+    await expect(summary.nth(1)).toHaveText('Ni les positions ni le résultat : la case n\'est pas cochée.');
     await dialog(app).locator('[name="consent"]').check();
+    await expect(summary).toHaveCount(5);
+    const names = await app.page.locator('.proposal-name').allTextContents();
+    await expect(summary.nth(3)).toContainText(names.join(', '));
+    await expect(summary.nth(4)).toContainText(await app.page.locator('.location-best strong').textContent());
+    await dialog(app).locator('[name="consent"]').uncheck();
+    await expect(summary).toHaveCount(2);
+    await dialog(app).locator('[name="consent"]').check();
+    await star(app, 2).click();
     await dialog(app).getByRole('button', { name: 'Envoyer' }).click();
     await expect(dialog(app).locator('.feedback-thanks')).toBeVisible();
 

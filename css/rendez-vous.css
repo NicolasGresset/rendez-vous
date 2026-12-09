@@ -864,7 +864,7 @@ a.location-button { display: inline-flex; align-items: center; text-decoration: 
     background: var(--color-warning-bg);
     border-radius: var(--radius-md);
 }
-.feedback-details { margin-top: 0.5rem; font-size: var(--text-sm); color: var(--color-text-secondary); }
+.feedback-details { margin-top: 0.75rem; font-size: var(--text-sm); color: var(--color-text-secondary); }
 .feedback-details summary { cursor: pointer; }
 .feedback-summary { margin: 0.35rem 0 0; padding-inline-start: 1.25rem; }
 .feedback-note { margin: 1rem 0 0; }

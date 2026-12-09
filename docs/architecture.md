@@ -402,7 +402,7 @@ page sent with it, so that the author can replay what they saw. The first piece 
   under the results. Both open the same native `<dialog>` (`js/feedback.js`): stars (radio buttons; a click on the
   chosen one takes it back), a comment (2,000 characters at most), a box **not ticked by default** "Joindre les
   positions et le résultat" with a warning (positions are often homes, sometimes other people's: join them only with
-  their agreement) and a folded list of what is joined, in words. A rating or a comment is needed.
+  their agreement) and a folded list, in words, of what is sent, which follows the box. A rating or a comment is needed.
 - **What is sent**: the rating, the comment, phone or computer (the layout, no user agent). With the box ticked: the
   participants placed (position, modes, people; not the addresses typed, which only describe the positions), the place
   type and meeting time, and when a result is shown, the question as asked, the **answers as received** (the

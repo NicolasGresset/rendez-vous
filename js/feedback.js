@@ -44,6 +44,14 @@ export function stateSummary(state) {
     return lines;
 }
 
+// Everything a feedback sends, in words, following the box: the state's details only when it is ticked
+export function sentSummary(state, consent) {
+    const lines = ['Votre note et votre commentaire, et le type d\'écran (téléphone ou ordinateur).'];
+    if (state && consent) return [...lines, ...stateSummary(state)];
+    if (state) lines.push('Ni les positions ni le résultat : la case n\'est pas cochée.');
+    return lines;
+}
+
 // The dialog: dialog the <dialog> element, getState() the page's state when it opens (feedbackState), phone() whether
 // the page is in its phone layout. Returns { open }
 export function createFeedback({ dialog, getState, phone }) {
@@ -80,18 +88,20 @@ export function createFeedback({ dialog, getState, phone }) {
         comment.value = '';
     }
 
+    function showSummary() {
+        summary.replaceChildren(...sentSummary(state, consent.checked).map(line => {
+            const li = document.createElement('li');
+            li.textContent = line;
+            return li;
+        }));
+    }
+    consent.addEventListener('change', showSummary);
+
     function open() {
         state = getState();
         stateBlock.hidden = !state;
         consent.checked = false;
-        summary.innerHTML = '';
-        if (state) {
-            for (const line of stateSummary(state)) {
-                const li = document.createElement('li');
-                li.textContent = line;
-                summary.append(li);
-            }
-        }
+        showSummary();
         setStatus('');
         form.hidden = false;
         thanks.hidden = true;
