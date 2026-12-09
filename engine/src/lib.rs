@@ -4,6 +4,7 @@
 
 use std::fmt;
 
+pub mod csa;
 pub mod date;
 pub mod gtfs;
 pub mod osm;

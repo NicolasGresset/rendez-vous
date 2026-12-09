@@ -102,6 +102,17 @@ Proposed order: (a) first, simplest, and the reference that validates the others
   beer gardens of 11, 3 cafés of 257, 38 restaurants of 1,456. Metro B at Carmes to metro A at Esquirol (the user's
   example): 388 to 414 m, 4 min 40 s to 5 min, between the stops' positions in the GTFS (at street level: going down to
   the platforms is not counted).
+- `src/csa.rs` (CSA chosen by the user 2026-12-09, step 1 of 3: fixed departure, then the profile for one participant,
+  then one scan shared by the k participants; rRAPTOR kept in reserve, should the number of changes become a criterion or
+  MOTIS's choices need matching): earliest arrival at every stop leaving at a given time, one pass over the connections
+  sorted by departure, the steps rebuilt from pointers. **2 min to change at the same stop** (as MOTIS's
+  `default_transfer_time`, decided by the user 2026-12-09); one walk between two vehicles, its time only. The sort of the
+  connections is stable: 76,490 hops of Tisséo's feed (two stops within the same minute) share their trip's key and must
+  keep its order. `engine route <osm> <gtfs> <date> <HH:MM> <lat,lon> <lat,lon>` prints the trip.
+- Measured 2026-12-09, Empalot to Saint-Cyprien – République, Tuesday 2026-12-15: a scan of ~55,000 connections (4 h)
+  takes **0.35 ms** (listing them 7 ms, the walks from and to the two points 2.5 ms). Leaving 18:00: B to Palais de Justice,
+  bus 66, 18:13; 18:03: **B to Carmes, a walk to Esquirol, A** (the user's route), 18:17; 18:07: B, change at Jean
+  Jaurès, A, 18:21. Not compared with MOTIS yet.
 - Dependencies: `csv` (GTFS fields may be quoted), `osmpbf` (37 crates in all with what they need: protobuf, rayon,
   flate2…), `serde_json`. The feed is read unzipped: unzipping is the import's job.
 

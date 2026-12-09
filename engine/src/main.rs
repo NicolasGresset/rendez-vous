@@ -5,12 +5,15 @@
 //! - `engine walks <osm.pbf> <gtfs-dir> <places.json> [<stop name> <stop name>]`: the walking
 //!   graph, the stops and places placed on it, the walks between stops (10 min at most) and
 //!   between places and stops (15 min); with two stop names or ids, the walk between them.
+//! - `engine route <osm.pbf> <gtfs-dir> <YYYYMMDD> <HH:MM> <lat,lon> <lat,lon>`: the earliest
+//!   arrival leaving at that time (Connection Scan), and its steps.
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 use std::process::ExitCode;
 use std::time::Instant;
 
+use engine::csa::{self, Step};
 use engine::date::Date;
 use engine::gtfs::{Feed, Time};
 use engine::osm;
@@ -19,7 +22,8 @@ use engine::walk::{self, Graph, Search, Snap};
 
 const USAGE: &str = "usage:
   engine stats <gtfs-dir> <YYYYMMDD> [HH:MM HH:MM]
-  engine walks <osm.pbf> <gtfs-dir> <places.json> [<stop name or id> <stop name or id>]";
+  engine walks <osm.pbf> <gtfs-dir> <places.json> [<stop name or id> <stop name or id>]
+  engine route <osm.pbf> <gtfs-dir> <YYYYMMDD> <HH:MM> <lat,lon> <lat,lon>";
 
 /// Walks between stops, and between a place and a stop (stated by the user 2026-12-09).
 const MAX_TRANSFER: u32 = 10 * 60;
@@ -33,6 +37,7 @@ fn main() -> ExitCode {
         ["stats", dir, date, from, to] => stats(dir, date, Some((from, to))),
         ["walks", osm, gtfs, places] => walks(osm, gtfs, places, None),
         ["walks", osm, gtfs, places, a, b] => walks(osm, gtfs, places, Some((a, b))),
+        ["route", osm, gtfs, date, time, from, to] => route(osm, gtfs, date, time, from, to),
         _ => Err(USAGE.to_string()),
     };
     match outcome {
@@ -253,4 +258,173 @@ fn clock(text: &str) -> Option<Time> {
 
 fn hhmm(time: Time) -> String {
     format!("{:02}:{:02}", time / 3600, time % 3600 / 60)
+}
+
+/// The walking graph, the feed, the stops placed on the graph and the walks between them.
+struct Network {
+    graph: Graph,
+    feed: Feed,
+    stops: Vec<(f64, f64, Option<Snap>)>,
+    transfers: Vec<Vec<(u32, u32)>>,
+}
+
+fn load_network(osm_path: &str, gtfs: &str) -> Result<Network, String> {
+    let start = Instant::now();
+    let read = osm::read_walkable(Path::new(osm_path)).map_err(|e| e.to_string())?;
+    let graph = Graph::new(&read.points, &read.segments);
+    drop(read);
+    let feed = Feed::load(Path::new(gtfs)).map_err(|e| e.to_string())?;
+    let stops: Vec<_> = feed
+        .stops
+        .iter()
+        .map(|s| (s.lat, s.lon, graph.snap(s.lat, s.lon)))
+        .collect();
+    let transfers = walk::walks_between(&graph, &stops, &stops, MAX_TRANSFER, true);
+    println!(
+        "graph, feed and walks between stops ready in {:.1} s",
+        start.elapsed().as_secs_f64()
+    );
+    Ok(Network {
+        graph,
+        feed,
+        stops,
+        transfers,
+    })
+}
+
+fn route(
+    osm_path: &str,
+    gtfs: &str,
+    date: &str,
+    time: &str,
+    from: &str,
+    to: &str,
+) -> Result<(), String> {
+    let date = Date::parse(date).ok_or(format!("not a date: {date}\n{USAGE}"))?;
+    let departure = clock(time).ok_or(format!("not a time: {time}\n{USAGE}"))?;
+    let (from, to) = (
+        position(from).ok_or(format!("not lat,lon: {from}"))?,
+        position(to).ok_or(format!("not lat,lon: {to}"))?,
+    );
+    let network = load_network(osm_path, gtfs)?;
+    let Network {
+        graph,
+        feed,
+        stops,
+        transfers,
+    } = &network;
+    let place = |(lat, lon): (f64, f64)| -> Result<(f64, f64, Option<Snap>), String> {
+        match graph.snap(lat, lon) {
+            Some(snap) => Ok((lat, lon, Some(snap))),
+            None => Err(format!("{lat},{lon}: no walkable street within 500 m")),
+        }
+    };
+    let (origin, destination) = (place(from)?, place(to)?);
+
+    let start = Instant::now();
+    let access = walk::walks_between(graph, &[origin], stops, MAX_ACCESS, false).remove(0);
+    let egress = walk::walks_between(graph, &[destination], stops, MAX_ACCESS, false).remove(0);
+    let walks_ms = start.elapsed().as_secs_f64() * 1000.0;
+    let start = Instant::now();
+    let (connections, runs) =
+        feed.connections(date, departure, (departure + 4 * 3600).min(2 * 24 * 3600));
+    let list_ms = start.elapsed().as_secs_f64() * 1000.0;
+    let ready: Vec<(u32, Time)> = access
+        .iter()
+        .map(|&(stop, seconds)| (stop, departure + seconds as Time))
+        .collect();
+    let start = Instant::now();
+    let scan = csa::earliest_arrival(
+        &connections,
+        runs.len(),
+        feed.stops.len(),
+        transfers,
+        &ready,
+    );
+    let scan_ms = start.elapsed().as_secs_f64() * 1000.0;
+    println!(
+        "{} stops within {} min on foot of the origin, {} of the destination (walks {walks_ms:.1} ms); \
+         {} connections listed in {list_ms:.1} ms, scanned in {scan_ms:.2} ms",
+        access.len(),
+        MAX_ACCESS / 60,
+        egress.len(),
+        connections.len()
+    );
+
+    let best = egress
+        .iter()
+        .filter(|&&(stop, _)| scan.arrival[stop as usize] != Time::MAX)
+        .map(|&(stop, seconds)| (scan.arrival[stop as usize] + seconds as Time, stop, seconds))
+        .min();
+    let direct = {
+        let mut search = Search::default();
+        let (a, b) = (origin.2.unwrap(), destination.2.unwrap());
+        graph.walk(&mut search, &a, walk::reach(4 * 3600));
+        graph
+            .distance(&search, &a, &b, walk::reach(4 * 3600))
+            .map(walk::seconds)
+    };
+    if let Some(seconds) = direct {
+        println!(
+            "on foot all the way: {} min, arriving {}",
+            seconds / 60,
+            hhmm(departure + seconds as Time)
+        );
+    }
+    let Some((arrival, last, egress_seconds)) = best else {
+        println!("no transit trip");
+        return Ok(());
+    };
+    let name = |stop: u32| feed.stops[stop as usize].name.as_str();
+    println!("leaving {}:", hhmm(departure));
+    for step in scan.journey(&connections, last, departure).unwrap() {
+        match step {
+            Step::Access { to, arrival, .. } => {
+                println!("  walk {} to {}", minutes(arrival - departure), name(to))
+            }
+            Step::Ride { enter, exit } => {
+                let (a, b) = (connections[enter as usize], connections[exit as usize]);
+                let trip = &feed.trips[runs[a.run as usize].trip as usize];
+                let line = feed
+                    .route_names
+                    .get(&trip.route_id)
+                    .map_or("?", String::as_str);
+                println!(
+                    "  line {line}: {} {} → {} {}",
+                    hhmm(a.departure),
+                    name(a.from),
+                    hhmm(b.arrival),
+                    name(b.to)
+                );
+            }
+            Step::Change { from, to } if from == to => println!("  change at {}", name(to)),
+            Step::Change { from, to } => println!(
+                "  walk {} from {} to {}",
+                minutes(
+                    transfers[from as usize]
+                        .iter()
+                        .find(|w| w.0 == to)
+                        .map_or(0, |w| w.1) as Time
+                ),
+                name(from),
+                name(to)
+            ),
+        }
+    }
+    println!(
+        "  walk {} to the destination, arriving {} ({} door to door)",
+        minutes(egress_seconds as Time),
+        hhmm(arrival),
+        minutes(arrival - departure)
+    );
+    Ok(())
+}
+
+fn position(text: &str) -> Option<(f64, f64)> {
+    let (lat, lon) = text.split_once(',')?;
+    Some((lat.trim().parse().ok()?, lon.trim().parse().ok()?))
+}
+
+fn minutes(seconds: Time) -> String {
+    format!("{} min {:02} s", seconds / 60, seconds % 60)
 }

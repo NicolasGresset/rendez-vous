@@ -81,6 +81,8 @@ pub struct Connection {
 pub struct Feed {
     pub stops: Vec<Stop>,
     pub trips: Vec<Trip>,
+    /// Short names of the routes (`route_short_name`, such as `A` or `L4`) by `route_id`.
+    pub route_names: HashMap<String, String>,
     pub stop_times: Vec<StopTime>,
     /// For each service, the days it runs.
     services: Vec<HashSet<Date>>,
@@ -106,6 +108,15 @@ impl Feed {
                 lat: row.number("stop_lat")?,
                 lon: row.number("stop_lon")?,
             });
+            Ok(())
+        })?;
+
+        let mut route_names = HashMap::new();
+        read_table(dir, "routes.txt", true, |row| {
+            route_names.insert(
+                row.get("route_id")?.to_string(),
+                row.optional("route_short_name").to_string(),
+            );
             Ok(())
         })?;
 
@@ -160,6 +171,7 @@ impl Feed {
         }
 
         Ok(Feed {
+            route_names,
             stops,
             trips,
             stop_times,
@@ -216,7 +228,9 @@ impl Feed {
                 }
             }
         }
-        connections.sort_unstable_by_key(|c| (c.departure, c.arrival));
+        // Stable: two hops of one trip within the same minute have the same key (76,490 such hops
+        // in Tisséo's feed), and must stay in the trip's order for a scan to follow the trip.
+        connections.sort_by_key(|c| (c.departure, c.arrival));
         (connections, runs)
     }
 }

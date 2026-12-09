@@ -134,6 +134,7 @@ fn feed_dir(name: &str, files: &[(&str, &str)]) -> PathBuf {
 fn errors_name_the_file_and_the_line() {
     let stops = "stop_id,stop_name,stop_lat,stop_lon\nA,a,43.6,1.4\n";
     let trips = "route_id,service_id,trip_id\nR,S,T\n";
+    let routes = "route_id,route_short_name\nR,R\n";
 
     let dir = feed_dir(
         "column",
@@ -146,6 +147,7 @@ fn errors_name_the_file_and_the_line() {
         "stop",
         &[
             ("stops.txt", stops),
+            ("routes.txt", routes),
             ("trips.txt", trips),
             (
                 "stop_times.txt",
@@ -161,5 +163,46 @@ fn errors_name_the_file_and_the_line() {
 
     let dir = feed_dir("missing", &[("stops.txt", stops)]);
     let error = Feed::load(&dir).unwrap_err().to_string();
-    assert!(error.contains("trips.txt"), "{error}");
+    assert!(error.contains("routes.txt"), "{error}");
+}
+
+#[test]
+fn hops_within_the_same_minute_keep_their_order() {
+    // 40 stops passed within the same minute, as a bus does along a street: the hops all have
+    // the same departure and arrival, and must stay in the trip's order. Earlier trips listed
+    // after it make the sort move things around.
+    let mut stops = String::from("stop_id,stop_name,stop_lat,stop_lon\n");
+    let mut stop_times =
+        String::from("trip_id,arrival_time,departure_time,stop_id,stop_sequence\n");
+    for i in 0..40 {
+        stops.push_str(&format!("S{i},s,43.6,1.4\n"));
+        stop_times.push_str(&format!("T,10:00:00,10:00:00,S{i},{i}\n"));
+    }
+    let mut trips = String::from("route_id,service_id,trip_id\nR,S,T\n");
+    for u in 0..40 {
+        trips.push_str(&format!("R,S,U{u}\n"));
+        stop_times.push_str(&format!("U{u},09:{u:02}:00,09:{u:02}:00,S0,1\n"));
+        stop_times.push_str(&format!("U{u},09:{u:02}:30,09:{u:02}:30,S1,2\n"));
+    }
+    let dir = feed_dir(
+        "minute",
+        &[
+            ("stops.txt", &stops),
+            ("routes.txt", "route_id,route_short_name\nR,R\n"),
+            ("trips.txt", &trips),
+            (
+                "calendar_dates.txt",
+                "service_id,date,exception_type\nS,20261215,1\n",
+            ),
+            ("stop_times.txt", &stop_times),
+        ],
+    );
+    let feed = Feed::load(&dir).unwrap();
+    let (connections, _) = feed.connections(date("20261215"), 0, DAY);
+    let from: Vec<u32> = connections
+        .iter()
+        .filter(|c| c.departure == 10 * 3600)
+        .map(|c| c.from)
+        .collect();
+    assert_eq!(from, (0..39).collect::<Vec<u32>>());
 }
