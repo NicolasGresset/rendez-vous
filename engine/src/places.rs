@@ -5,6 +5,7 @@
 use std::path::Path;
 
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 use crate::{Error, Result};
 
@@ -18,10 +19,23 @@ pub struct Target {
     pub lon: f64,
 }
 
+/// The places file's version as the middleware gives it (`middleware/data.go`): the first 12
+/// hexadecimal digits of the SHA-256 of the file.
+pub fn version(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    digest.iter().take(6).map(|b| format!("{b:02x}")).collect()
+}
+
 pub fn load_targets(path: &Path) -> Result<Vec<Target>> {
-    let error = |message: String| Error(format!("{}: {}", path.display(), message));
-    let text = std::fs::read_to_string(path).map_err(|e| error(e.to_string()))?;
-    let file: Value = serde_json::from_str(&text).map_err(|e| error(e.to_string()))?;
+    let text =
+        std::fs::read_to_string(path).map_err(|e| Error(format!("{}: {e}", path.display())))?;
+    parse_targets(&text).map_err(|e| Error(format!("{}: {e}", path.display())))
+}
+
+/// The candidate places of a places file's text, in the file's order.
+pub fn parse_targets(text: &str) -> Result<Vec<Target>> {
+    let error = |message: String| Error(message);
+    let file: Value = serde_json::from_str(text).map_err(|e| error(e.to_string()))?;
     let places = file["places"]
         .as_array()
         .ok_or_else(|| error("no list `places`".to_string()))?;

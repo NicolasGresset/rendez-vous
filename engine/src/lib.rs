@@ -1,11 +1,14 @@
-//! The home-made routing engine of Rendez-vous (`docs/engine.md`): for now, loading a GTFS
-//! feed, the walking graph of OpenStreetMap, the candidate places, and the walks that do not
-//! depend on the time (between stops, between places and stops).
+//! The home-made routing engine of Rendez-vous (`docs/engine.md`): a GTFS feed, the walking
+//! graph of OpenStreetMap, the candidate places and the walks that do not depend on the time
+//! (`gtfs`, `osm`, `walk`, `places`); Connection Scan (`csa`); the answers to a meeting
+//! (`engine`) and their HTTP API (`api`).
 
 use std::fmt;
 
+pub mod api;
 pub mod csa;
 pub mod date;
+pub mod engine;
 pub mod gtfs;
 pub mod osm;
 pub mod places;

@@ -16,11 +16,18 @@
 //! - `engine bench <osm.pbf> <gtfs-dir> <places.json> <groups.json> <YYYYMMDD> <HH:MM> <category> <k>`:
 //!   the work of a request for k participants on foot and transit (the people of the groups taken
 //!   k at a time), each participant scanned alone, then all in one pass.
+//! - `engine serve <osm.pbf> <gtfs-dir> <places.json> [address:port]`: the HTTP API (`api.rs`),
+//!   on 127.0.0.1:8091 by default.
 
 use std::collections::{BTreeMap, HashSet};
+use std::io::Read;
 use std::path::Path;
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::Instant;
+
+use engine::api;
+use engine::engine::Engine;
 
 use engine::csa::{self, Changes, Step};
 use engine::date::Date;
@@ -35,7 +42,8 @@ const USAGE: &str = "usage:
   engine route <osm.pbf> <gtfs-dir> <YYYYMMDD> <HH:MM> <lat,lon> <lat,lon>
   engine profile <osm.pbf> <gtfs-dir> <places.json> <YYYYMMDD> <HH:MM> <lat,lon> [category]
   engine oracle <osm.pbf> <gtfs-dir> <places.json> <groups.json> <oracle-dir> <YYYYMMDD> <HH:MM>
-  engine bench <osm.pbf> <gtfs-dir> <places.json> <groups.json> <YYYYMMDD> <HH:MM> <category> <k>";
+  engine bench <osm.pbf> <gtfs-dir> <places.json> <groups.json> <YYYYMMDD> <HH:MM> <category> <k>
+  engine serve <osm.pbf> <gtfs-dir> <places.json> [address:port]";
 
 /// Walks between stops, and between a place and a stop (stated by the user 2026-12-09).
 const MAX_TRANSFER: u32 = 10 * 60;
@@ -65,6 +73,8 @@ fn main() -> ExitCode {
         ["bench", osm, gtfs, places, groups, date, time, category, k] => {
             bench(osm, gtfs, places, groups, date, time, category, k)
         }
+        ["serve", osm, gtfs, places] => serve(osm, gtfs, places, "127.0.0.1:8091"),
+        ["serve", osm, gtfs, places, address] => serve(osm, gtfs, places, address),
         _ => Err(USAGE.to_string()),
     };
     match outcome {
@@ -409,9 +419,9 @@ fn route(
                 let (a, b) = (connections[enter as usize], connections[exit as usize]);
                 let trip = &feed.trips[runs[a.run as usize].trip as usize];
                 let line = feed
-                    .route_names
+                    .routes
                     .get(&trip.route_id)
-                    .map_or("?", String::as_str);
+                    .map_or("?", |r| r.name.as_str());
                 println!(
                     "  line {line}: {} {} → {} {}",
                     hhmm(a.departure),
@@ -580,9 +590,9 @@ fn profile(
                         let (x, y) = (connections[enter as usize], connections[exit as usize]);
                         let trip = &feed.trips[runs[x.run as usize].trip as usize];
                         let line = feed
-                            .route_names
+                            .routes
                             .get(&trip.route_id)
-                            .map_or("?", String::as_str);
+                            .map_or("?", |r| r.name.as_str());
                         println!(
                             "  line {line}: {} {} → {} {}",
                             hhmm(x.departure),
@@ -822,4 +832,70 @@ fn bench(
         w + g + b
     );
     Ok(())
+}
+
+/// Loads the data, then answers requests on as many threads as the machine has cores: the engine
+/// is read-only once loaded, shared by every thread (`Arc`), and each request has its own
+/// working memory.
+fn serve(osm_path: &str, gtfs: &str, places_path: &str, address: &str) -> Result<(), String> {
+    let start = Instant::now();
+    let engine = Engine::load(Path::new(osm_path), Path::new(gtfs), Path::new(places_path))
+        .map_err(|e| e.to_string())?;
+    let server = tiny_http::Server::http(address).map_err(|e| format!("{address}: {e}"))?;
+    let (engine, server) = (Arc::new(engine), Arc::new(server));
+    let workers = std::thread::available_parallelism().map_or(2, |n| n.get());
+    eprintln!(
+        "ready in {:.1} s, listening on {address} with {workers} threads (places {}, GTFS {})",
+        start.elapsed().as_secs_f64(),
+        engine.places_version,
+        engine.gtfs_version
+    );
+    // The other threads, then this one, take requests as they come.
+    for _ in 1..workers {
+        let (engine, server) = (Arc::clone(&engine), Arc::clone(&server));
+        std::thread::spawn(move || work(&engine, &server));
+    }
+    work(&engine, &server)
+}
+
+fn work(engine: &Engine, server: &tiny_http::Server) -> ! {
+    loop {
+        match server.recv() {
+            Ok(request) => respond(engine, request),
+            Err(e) => eprintln!("receiving a request: {e}"),
+        }
+    }
+}
+
+/// Reads a request's body (`api::MAX_BODY` at most), answers it, and logs one line: method,
+/// path when it is one of the API's, status, time. Nothing of the body is logged.
+fn respond(engine: &Engine, mut request: tiny_http::Request) {
+    let start = Instant::now();
+    let method = request.method().as_str().to_string();
+    let path = request.url().split('?').next().unwrap_or("").to_string();
+    let mut body = Vec::new();
+    let read = request
+        .as_reader()
+        .take(api::MAX_BODY as u64 + 1)
+        .read_to_end(&mut body);
+    let (status, text) = match read {
+        Ok(_) => {
+            let body = (body.len() <= api::MAX_BODY).then_some(body.as_slice());
+            api::handle(engine, &method, &path, body)
+        }
+        Err(_) => (400, r#"{"error":"bad_request"}"#.to_string()),
+    };
+    let json = tiny_http::Header::from_bytes("Content-Type", "application/json").unwrap();
+    let response = tiny_http::Response::from_string(text)
+        .with_status_code(status)
+        .with_header(json);
+    if let Err(e) = request.respond(response) {
+        eprintln!("answering a request: {e}");
+    }
+    let known = ["/v1/health", "/v1/times", "/v1/trips"].contains(&path.as_str());
+    eprintln!(
+        "{method} {} {status} {:.1} ms",
+        if known { path.as_str() } else { "(other)" },
+        ms(start)
+    );
 }

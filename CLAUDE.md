@@ -33,8 +33,10 @@ This file is excluded from the deployment (`.vercelignore`) but versioned on Git
   departure (`route <osm.pbf> <gtfs-dir> <YYYYMMDD> <HH:MM> <lat,lon> <lat,lon>`) and the profile of one participant toward
   every place (`profile <osm.pbf> <gtfs-dir> <places.json> <YYYYMMDD> <HH:MM> <lat,lon> [category or place id]`); `oracle …`
   compares with the MOTIS oracle of `scripts/eval/kesako.js`, `bench …` times a request of k people (one pass for the group,
-  `csa::profiles_of_group`); results in `docs/engine.md`. Tisséo's `transfers.txt` is used over our walks (`csa::Changes`). Dependencies `csv`, `osmpbf`,
-  `serde_json`. Rust from rustup here (1.100, `~/.cargo/bin` ahead of Debian's 1.75 in fish's PATH;
+  `csa::profiles_of_group`); results in `docs/engine.md`. `serve <osm.pbf> <gtfs-dir> <places.json> [address:port]` (2026-12-10): the
+  HTTP API for the middleware (`src/api.rs`, `src/engine.rs`: `GET /v1/health`, `POST /v1/times` every candidate of a type in the places
+  file's order, `POST /v1/trips` with a simple trace, times in seconds from the meeting time; port 8091), not wired into the middleware yet. Tisséo's `transfers.txt` is used over our walks (`csa::Changes`). Dependencies `csv`, `osmpbf`,
+  `serde_json`, `tiny_http`, `sha2`. Rust from rustup here (1.100, `~/.cargo/bin` ahead of Debian's 1.75 in fish's PATH;
   a Bash tool may need `PATH=$HOME/.cargo/bin:$PATH`): `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `cargo test`;
   no CI job yet. Excluded from Vercel. The user learns Rust with it: explain its idioms as they come.
 - `middleware/` (2026-11-07): the server side in Go, which the page calls (`docs/architecture.md`); `gofmt`, `go vet`, `go test` and,

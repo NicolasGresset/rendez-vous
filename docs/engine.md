@@ -167,8 +167,52 @@ Proposed order: (a) first, simplest, and the reference that validates the others
   arrival) aside, which is the same for every request at the same date and meeting time. With 3 people, bars at 19:00:
   15.5 ms (one pass 10.6 ms, alone 13.4). Left to gain if needed: the walks to stops (a Dijkstra on every OSM node;
   intersections only would be ~5 times fewer nodes), keeping the window from one request to the next.
-- Dependencies: `csv` (GTFS fields may be quoted), `osmpbf` (37 crates in all with what they need: protobuf, rayon,
-  flate2…), `serde_json`. The feed is read unzipped: unzipping is the import's job.
+- Dependencies: `csv` (GTFS fields may be quoted), `osmpbf`, `serde_json`, `tiny_http` (the HTTP server), `sha2` (the places
+  file's version, as the middleware computes it); 47 crates in all with what they need (protobuf, rayon, flate2…). The
+  feed is read unzipped: unzipping is the import's job.
+
+## The HTTP API (2026-12-10)
+
+`src/engine.rs` answers, `src/api.rs` reads and writes JSON, `engine serve <osm> <gtfs> <places.json> [address:port]`
+listens (127.0.0.1:8091 by default). Contract validated by the user on 2026-12-09, for the middleware only (network
+`backend`):
+
+- `GET /v1/health`: `status`, the versions (`places`: the first 12 hexadecimal digits of the SHA-256 of the places file, as
+  the middleware's; `gtfs`: the timetable's first and last days, `20261207-20270110`, Tisséo's feed having no
+  `feed_info.txt`) and `days`.
+- `POST /v1/times` {`meetingTime` "YYYY-MM-DDTHH:MM" Toulouse time, a day of the timetable; `placeType` station | bar | cafe |
+  restaurant; `participants` 1–10 of {`lat`, `lon`, `walk`, `transit`}} → {`places`, `gtfs`, `times`: per participant
+  {`walk`: [seconds | null] | null, `transit`: [seconds | null] | null}}. One column per candidate of the type, **in the places
+  file's order** (the middleware's `ByType`; its version tells the middleware the columns are its own). `walk`: on foot all
+  the way, **90 min at most** (decided by the user 2026-12-09, to improve later). `transit`: the profile's best time as
+  above; for a participant without the walk mode, a walk of 15 min at most counts too (a place next door is reached).
+- `POST /v1/trips` {`meetingTime`, `trips` 1–500 of {`from` {`lat`, `lon`}, `to` a candidate's id}} → {`gtfs`, `trips`: per
+  request a trip or null}. The trip `times` counts, with at least one vehicle (as the middleware keeps of MOTIS's), in the
+  middleware's `Trip` shape (`seconds`, `wait`, `departure`, `arrival`, `legs` of `mode` in MOTIS's names, `from`, `to`,
+  `departure`, `arrival`, `path` as an encoded polyline with its `precision`, `line`, `headsign`, `color`, `stops`), empty
+  fields left out. **Times are seconds from the meeting time** (negative before it): the middleware has the time zone
+  (`time/tzdata`), the engine needs none. **The trace is simple** (decided by the user 2026-12-09, to improve later):
+  straight lines for walks, the stops passed for rides (`shapes.txt` not read). Stateless: the profiles are computed again
+  (one pass for the distinct origins), then one scan per origin and departure.
+- Refused as the middleware's API does: unknown fields, a body over 64 KB (413), errors as a fixed code (`bad_json`,
+  `unknown_field`, `bad_meeting_time`, `outside_timetable`, `bad_place_type`, `bad_participants`, `bad_position`,
+  `bad_trips`, `unknown_place`…) that never echoes the input; 404 and 405 otherwise. The log has one line per request
+  (method, path if one of the API's, status, time), nothing of the body.
+- Loaded once (the places' walks to their stops included: ~1.3 MB, computed at start-up rather than stored), then read-only,
+  shared by one thread per core (`Arc`); each request has its own working memory. No timeout on reading a request:
+  only the middleware reaches the engine.
+- Measured 2026-12-10 (PC, 16 threads, feed of 2026-12-08, Tuesday 2026-12-15 at 19:00, 10 people drawn among the
+  stations, through HTTP): ready in 5.4 s, 133 MB resident. Medians of 8 requests:
+
+  | `/v1/times` | candidates | walk and transit | transit only |
+  |---|---|---|---|
+  | bars | 316 | 110 ms | 46 ms |
+  | restaurants | 1,456 | 121 ms | |
+  | stations | 1,779 | 118 ms | |
+
+  The walk of 90 min (a Dijkstra over ~7.5 km around each participant, on every OSM node) costs ~6 ms a person and
+  passes the 100 ms; to gain: a graph of intersections only, the participants' walks on several threads, the window kept
+  between requests. `/v1/trips`, 10 people × 15 bars (3 zones of 5): 57 ms, 148 trips of 150, 166 KB.
 
 ## Decided
 

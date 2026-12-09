@@ -52,6 +52,22 @@ fn stops_and_trips() {
     let t1 = &feed.trips[0];
     let stops: Vec<u32> = feed.stop_times_of(t1).iter().map(|s| s.stop).collect();
     assert_eq!(stops, [0, 1, 2], "stop times sorted by stop_sequence");
+    assert_eq!(t1.headsign, "Terminus B");
+    assert_eq!(feed.trips[1].headsign, "");
+}
+
+#[test]
+fn routes() {
+    let feed = mini();
+    let a = &feed.routes["A"];
+    assert_eq!((a.name.as_str(), a.kind), ("A", 1));
+    assert_eq!(a.color.as_deref(), Some("E3007A"));
+    let b = &feed.routes["B"];
+    assert_eq!(b.kind, 0);
+    assert_eq!(
+        b.color, None,
+        "`red` is not a colour of six hexadecimal digits"
+    );
 }
 
 #[test]
@@ -134,7 +150,7 @@ fn feed_dir(name: &str, files: &[(&str, &str)]) -> PathBuf {
 fn errors_name_the_file_and_the_line() {
     let stops = "stop_id,stop_name,stop_lat,stop_lon\nA,a,43.6,1.4\n";
     let trips = "route_id,service_id,trip_id\nR,S,T\n";
-    let routes = "route_id,route_short_name\nR,R\n";
+    let routes = "route_id,route_short_name,route_type\nR,R,3\n";
 
     let dir = feed_dir(
         "column",
@@ -188,7 +204,10 @@ fn hops_within_the_same_minute_keep_their_order() {
         "minute",
         &[
             ("stops.txt", &stops),
-            ("routes.txt", "route_id,route_short_name\nR,R\n"),
+            (
+                "routes.txt",
+                "route_id,route_short_name,route_type\nR,R,3\n",
+            ),
             ("trips.txt", &trips),
             (
                 "calendar_dates.txt",

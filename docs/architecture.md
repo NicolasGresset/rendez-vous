@@ -73,7 +73,7 @@ Each entry: what was decided, the options considered, and why.
   out by the author, who does not master it; rewriting also lets `scripts/eval` measure the deployed API.
 - A home-made routing engine, if one is written, is a separate service in the language that suits it.
 
-### A home-made engine, in Rust (decided by the user 2026-12-09; algorithm not chosen yet)
+### A home-made engine, in Rust (decided by the user 2026-12-09)
 
 - **Why an engine**: MOTIS bounds everything (load test: ~60 computations a minute, ~3 cores per computation), and the
   estimate dominates the time, ~3.9 ms per destination because MOTIS routes each destination's walk to its stops at every
@@ -93,8 +93,18 @@ Each entry: what was decided, the options considered, and why.
 - **Simultaneous requests**: the engine serves them itself (data immutable after loading, shared without locks, each request
   its own working memory, at most one worker per core); the policy (per-client limits, computations at once, deadlines)
   stays in the middleware.
-- **Responsibilities** (proposed, not decided): the engine knows the network (times from origins to an indexed set of targets, a trip for one
+- **Responsibilities**: the engine knows the network (times from origins to an indexed set of targets, a trip for one
   pair); the middleware keeps the product's rules (candidates, zones, score, diversity, answer).
+- **The engine's API** (validated by the user 2026-12-09, written 2026-12-10, `docs/engine.md` § The HTTP API):
+  `POST /v1/times` gives every participant's walk and transit times to *every* candidate of a type (columns in the places
+  file's order, its version in the answer so the middleware can check it holds the same file); `POST /v1/trips` the transit
+  trips to show, in the middleware's `Trip` shape, times in seconds from the meeting time (the time zone stays in the
+  middleware); `GET /v1/health`. Options weighed: own trips with a simple trace (chosen: the trip shown is the one counted;
+  straight walks and the stops passed, `shapes.txt` later) or MOTIS's `/plan` for the trips (a second engine whose trip
+  may differ from the time counted); the places' walks to their stops computed at start-up (~1 s, ~1.3 MB) rather than
+  stored; `tiny_http` (synchronous, a thread per core, few dependencies) rather than an asynchronous stack (`hyper`/`tokio`:
+  many crates, nothing gained at a few requests a second); the walk all the way bounded at 90 min (the longest trip),
+  to improve. Port 8091 by default (the local middleware uses 8090).
 
 ### Zones stay precomputed offline
 

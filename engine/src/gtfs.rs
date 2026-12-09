@@ -32,10 +32,23 @@ pub struct Stop {
     pub lon: f64,
 }
 
+/// A line (`routes.txt`).
+#[derive(Debug)]
+pub struct Route {
+    /// `route_short_name`, such as `A` or `L4`.
+    pub name: String,
+    /// `route_type`: 0 tram, 1 metro, 3 bus, 6 aerial lift… (or an extended type, such as 700).
+    pub kind: u32,
+    /// `route_color`, six hexadecimal digits, when the feed gives a valid one.
+    pub color: Option<String>,
+}
+
 #[derive(Debug)]
 pub struct Trip {
     pub id: String,
     pub route_id: String,
+    /// `trip_headsign`, possibly empty.
+    pub headsign: String,
     /// Index into `Feed::services`.
     service: usize,
     /// Its stop times, in order, as a range of `Feed::stop_times`.
@@ -99,8 +112,8 @@ pub enum TransferKind {
 pub struct Feed {
     pub stops: Vec<Stop>,
     pub trips: Vec<Trip>,
-    /// Short names of the routes (`route_short_name`, such as `A` or `L4`) by `route_id`.
-    pub route_names: HashMap<String, String>,
+    /// The routes by `route_id`.
+    pub routes: HashMap<String, Route>,
     /// The rows of `transfers.txt` between stops of `stops` (rows about stations, or of types
     /// other than 0 to 3, are left out).
     pub transfers: Vec<Transfer>,
@@ -132,11 +145,17 @@ impl Feed {
             Ok(())
         })?;
 
-        let mut route_names = HashMap::new();
+        let mut routes = HashMap::new();
         read_table(dir, "routes.txt", true, |row| {
-            route_names.insert(
+            let color = row.optional("route_color");
+            let valid = color.len() == 6 && color.bytes().all(|b| b.is_ascii_hexdigit());
+            routes.insert(
                 row.get("route_id")?.to_string(),
-                row.optional("route_short_name").to_string(),
+                Route {
+                    name: row.optional("route_short_name").to_string(),
+                    kind: row.number("route_type")?,
+                    color: valid.then(|| color.to_ascii_uppercase()),
+                },
             );
             Ok(())
         })?;
@@ -149,6 +168,7 @@ impl Feed {
             trips.push(Trip {
                 id,
                 route_id: row.get("route_id")?.to_string(),
+                headsign: row.optional("trip_headsign").to_string(),
                 // A service without any day (absent from the calendars) never runs.
                 service: services.index(row.get("service_id")?),
                 stop_times: 0..0,
@@ -210,13 +230,19 @@ impl Feed {
         })?;
 
         Ok(Feed {
-            route_names,
+            routes,
             transfers,
             stops,
             trips,
             stop_times,
             services: services.days,
         })
+    }
+
+    /// The first and last days any trip runs, `None` for a feed without any.
+    pub fn service_days(&self) -> Option<(Date, Date)> {
+        let days = self.services.iter().flatten();
+        Some((*days.clone().min()?, *days.max()?))
     }
 
     /// Whether a trip runs on a service day.

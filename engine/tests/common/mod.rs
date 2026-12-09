@@ -1,0 +1,29 @@
+//! The engine of the tests: `tests/fixtures/mini` and a street from Saint-Cyprien (stop C) to
+//! Carmes (A), then up to Esquirol (B). On Monday 2026-12-14, T1 (line B, a tram) leaves Carmes
+//! at 08:00 and reaches Saint-Cyprien at 08:10, passing Esquirol without stopping for anyone.
+
+use std::path::Path;
+
+use engine::engine::Engine;
+use engine::gtfs::Feed;
+use engine::places;
+use engine::walk::Graph;
+
+const PLACES: &str = r#"{"places": [
+    {"id": "node/1", "category": "amenity=bar", "lat": 43.5979, "lon": 1.4320},
+    {"id": "node/2", "category": "amenity=cafe", "lat": 43.6000, "lon": 1.4441},
+    {"name": "a bakery", "category": "shop=bakery", "lat": 43.5979, "lon": 1.4400},
+    {"id": "stop/A", "category": "metro", "lat": 43.5978, "lon": 1.4457},
+    {"id": "node/3", "category": "amenity=pub", "lat": 43.5978, "lon": 1.4450}
+]}"#;
+
+/// Places: a bar by Saint-Cyprien, a café by Esquirol, a bakery (not a candidate), Carmes metro
+/// station and a pub by Carmes.
+pub fn mini_engine() -> Engine {
+    let feed =
+        Feed::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/mini")).unwrap();
+    let points = [(43.5979, 1.4318), (43.5978, 1.4457), (43.6000, 1.4442)];
+    let graph = Graph::new(&points, &[(0, 1), (1, 2)]);
+    let targets = places::parse_targets(PLACES).unwrap();
+    Engine::new(graph, feed, targets, places::version(PLACES.as_bytes()))
+}

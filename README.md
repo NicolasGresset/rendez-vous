@@ -66,6 +66,8 @@ cargo run --release -- stats <unzipped-gtfs-dir> 20261215 17:00 19:10
 cargo run --release -- walks <extract.osm.pbf> <unzipped-gtfs-dir> ../data/pois-toulouse.json
 cargo run --release -- route <extract.osm.pbf> <unzipped-gtfs-dir> 20261215 18:00 43.5799,1.4420 43.5979,1.4310
 cargo run --release -- profile <extract.osm.pbf> <unzipped-gtfs-dir> ../data/pois-toulouse.json 20261215 19:00 43.5799,1.4420 amenity=bar
+cargo run --release -- serve <extract.osm.pbf> <unzipped-gtfs-dir> ../data/pois-toulouse.json   # HTTP API on 127.0.0.1:8091
+curl -s localhost:8091/v1/health
 ```
 
 Tests (not deployed; the site itself still has no dependency and no build step):
@@ -104,7 +106,7 @@ Development scripts (not deployed):
 index.html, legal.html   the tool, and its legal notice and privacy page
 comment-ca-marche.html   how it works: generated from docs/kesako.md (images in assets/img/comment-ca-marche)
 middleware/              the server side (Go): validation, limits, method by zones, calls to MOTIS; not deployed by Vercel
-engine/                  the home-made routing engine (Rust), in progress: GTFS, walking graph (OSM), walks; not deployed by Vercel
+engine/                  the home-made routing engine (Rust), in progress: GTFS, walking graph (OSM), Connection Scan, HTTP API; not deployed by Vercel
 js/                      api.js, answer.js (the API: calls, question and answer), search.js, geocode.js, autocomplete.js
                          (address search), main.js, participants.js, map.js, results.js, slots.js, steps.js (phones:
                          one screen at a time), feedback.js (the feedback's dialog), cancel.js, labels.js
