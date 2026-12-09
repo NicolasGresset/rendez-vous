@@ -49,15 +49,17 @@ func clientKey(r *http.Request) string {
 	return prefix.String()
 }
 
-// rateLimiter remembers, per client, the start times of its requests of the last 24 h (at most perDay).
+// rateLimiter remembers, per client, the start times of its requests of the last 24 h (at most perDay): at most
+// perWindow of them in any window (a minute for the computations, an hour for the feedback), perDay in 24 h.
 type rateLimiter struct {
 	mu                sync.Mutex
 	clients           map[string][]time.Time
-	perMinute, perDay int
+	perWindow, perDay int
+	window            time.Duration
 }
 
-func newRateLimiter(perMinute, perDay int) *rateLimiter {
-	return &rateLimiter{clients: map[string][]time.Time{}, perMinute: perMinute, perDay: perDay}
+func newRateLimiter(perWindow int, window time.Duration, perDay int) *rateLimiter {
+	return &rateLimiter{clients: map[string][]time.Time{}, perWindow: perWindow, window: window, perDay: perDay}
 }
 
 // allow records a computation of the client at now and returns true, or returns false and how long to wait.
@@ -80,10 +82,10 @@ func (l *rateLimiter) allow(key string, now time.Time) (bool, time.Duration) {
 		l.clients[key] = times
 		return false, times[0].Add(24 * time.Hour).Sub(now)
 	}
-	if len(times) >= l.perMinute {
-		if oldest := times[len(times)-l.perMinute]; now.Sub(oldest) < time.Minute {
+	if len(times) >= l.perWindow {
+		if oldest := times[len(times)-l.perWindow]; now.Sub(oldest) < l.window {
 			l.clients[key] = times
-			return false, oldest.Add(time.Minute).Sub(now)
+			return false, oldest.Add(l.window).Sub(now)
 		}
 	}
 	l.clients[key] = append(times, now)

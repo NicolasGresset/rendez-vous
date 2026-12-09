@@ -143,11 +143,16 @@ func readPlaceQuestion(w http.ResponseWriter, r *http.Request, now time.Time, da
 // decodeBody reads a JSON body into target: application/json only (a browser then always sends a preflight first,
 // CORS), 16 KB at most, no unknown field, exactly one JSON value.
 func decodeBody(w http.ResponseWriter, r *http.Request, target any) *requestError {
+	return decodeBodyLimited(w, r, target, maxBodyBytes)
+}
+
+// decodeBodyLimited is decodeBody with another size limit (the feedback's). Unknown fields are refused at every depth.
+func decodeBodyLimited(w http.ResponseWriter, r *http.Request, target any, limit int64) *requestError {
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		return &requestError{status: http.StatusUnsupportedMediaType, code: "unsupported_media_type"}
 	}
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {
 		var tooLarge *http.MaxBytesError

@@ -16,7 +16,7 @@ const corsMaxAge = "7200"
 
 // knownPaths are the routes logged by name; any other path is logged as "other", so that no string chosen by
 // the client reaches the logs.
-var knownPaths = map[string]bool{"/v1/health": true, "/v1/proposals": true, "/v1/place": true}
+var knownPaths = map[string]bool{"/v1/health": true, "/v1/proposals": true, "/v1/place": true, "/v1/feedback": true}
 
 // computationDeadline bounds a whole computation, from the visitor's request to the answer (under the server's 30 s
 // write timeout); each call to MOTIS has its own, shorter, timeout.
@@ -32,12 +32,16 @@ type service struct {
 	places   *rateLimiter  // per client, single places
 	slots    chan struct{} // the computations running, maxComputations at most
 	wait     time.Duration // how long a request waits for a slot
+	// The visitors' feedback: nil when FEEDBACK_DIR cannot be written (the route then answers it is unavailable)
+	feedback       *feedbackStore
+	feedbackLimits *rateLimiter // per client
 }
 
 func newService(data *Data, motis *MotisClient, logger *slog.Logger) *service {
 	return &service{data: data, motis: motis, deadline: computationDeadline, logger: logger,
-		limits: newRateLimiter(perMinute, perDay), places: newRateLimiter(placesPerMinute, placesPerDay),
-		slots: make(chan struct{}, maxComputations), wait: computationWait}
+		limits: newRateLimiter(perMinute, time.Minute, perDay), places: newRateLimiter(placesPerMinute, time.Minute, placesPerDay),
+		slots: make(chan struct{}, maxComputations), wait: computationWait,
+		feedbackLimits: newRateLimiter(feedbackPerHour, time.Hour, feedbackPerDay)}
 }
 
 // newHandler builds the whole chain: request log, then CORS, then the routes.
@@ -46,6 +50,7 @@ func newHandler(origins map[string]bool, logger *slog.Logger, svc *service) http
 	mux.HandleFunc("/v1/health", handleHealth)
 	mux.HandleFunc("/v1/proposals", svc.handleProposals)
 	mux.HandleFunc("/v1/place", svc.handlePlace)
+	mux.HandleFunc("/v1/feedback", svc.handleFeedback)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found")
 	})

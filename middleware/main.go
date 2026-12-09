@@ -1,5 +1,6 @@
 // Command middleware is the server side of Rendez-vous: it validates the page's requests, calls the routing
-// engine (MOTIS) and answers the proposals (docs/architecture.md): GET /v1/health and POST /v1/proposals.
+// engine (MOTIS) and answers the proposals (docs/architecture.md): GET /v1/health, POST /v1/proposals and /v1/place;
+// it also keeps the visitors' feedback (POST /v1/feedback).
 //
 // Configuration, by environment variables:
 //
@@ -7,6 +8,8 @@
 //	PLACES_FILE      the places and zones file (default /places.json, where the image puts data/pois-toulouse.json)
 //	MOTIS_URL        the MOTIS server (default http://motis:8080, its name on the Docker network backend)
 //	LISTEN_ADDR      where to listen (default :8080)
+//	FEEDBACK_DIR     where the visitors' feedback is written (POST /v1/feedback); unset or not writable, the feedback is
+//	                 refused as unavailable, the rest works
 //
 // With -healthcheck, it queries the health of the server running on this machine and exits (0: healthy):
 // Docker calls it, since the image has no shell nor wget.
@@ -68,6 +71,14 @@ func main() {
 	stopPurge := make(chan struct{})
 	defer close(stopPurge)
 	go svc.limits.purgeEvery(clientsPurgeEvery, stopPurge)
+	go svc.places.purgeEvery(clientsPurgeEvery, stopPurge)
+	go svc.feedbackLimits.purgeEvery(clientsPurgeEvery, stopPurge)
+	if store, err := newFeedbackStore(os.Getenv("FEEDBACK_DIR")); err != nil {
+		logger.Error("feedback disabled", "error", err.Error())
+	} else {
+		svc.feedback = store
+		go store.purgeEvery(feedbackPurgeEvery, stopPurge, logger)
+	}
 
 	server := &http.Server{
 		Addr:    listenAddr,
