@@ -115,7 +115,13 @@ mod tests {
             assert_eq!(date.next().previous(), date);
             date = date.next();
         }
-        assert_eq!(Date::parse("20261231").unwrap().next().to_string(), "20270101");
-        assert_eq!(Date::parse("20240301").unwrap().previous().to_string(), "20240229");
+        assert_eq!(
+            Date::parse("20261231").unwrap().next().to_string(),
+            "20270101"
+        );
+        assert_eq!(
+            Date::parse("20240301").unwrap().previous().to_string(),
+            "20240229"
+        );
     }
 }

@@ -341,8 +341,11 @@ impl Row<'_> {
 
     /// `H:MM:SS` or `HH:MM:SS`, hours possibly past 24.
     fn time(&self, column: &str) -> Result<Time> {
-        parse_time(self.get(column)?)
-            .ok_or_else(|| self.error(&format!("{column} is not a time (empty times are not supported)")))
+        parse_time(self.get(column)?).ok_or_else(|| {
+            self.error(&format!(
+                "{column} is not a time (empty times are not supported)"
+            ))
+        })
     }
 }
 

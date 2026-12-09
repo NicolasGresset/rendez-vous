@@ -71,7 +71,11 @@ fn a_weekday_with_a_trip_past_midnight() {
     assert!(runs.iter().all(|r| r.service_day == monday));
 
     let (until_midnight, _) = feed.connections(monday, 0, DAY);
-    assert_eq!(until_midnight.len(), 2, "arriving after the window's end, left out");
+    assert_eq!(
+        until_midnight.len(),
+        2,
+        "arriving after the window's end, left out"
+    );
 }
 
 #[test]
@@ -82,7 +86,10 @@ fn exceptions_and_the_day_before() {
     // WEEK is removed that day and EXTRA added; Monday's T3 is still running after midnight.
     assert_eq!(
         hops(&feed, &connections),
-        owned(&[("B", "C", hm(0, 10), hm(0, 20)), ("A", "B", hm(9, 0), hm(9, 6))])
+        owned(&[
+            ("B", "C", hm(0, 10), hm(0, 20)),
+            ("A", "B", hm(9, 0), hm(9, 6))
+        ])
     );
     let first = runs[connections[0].run as usize];
     assert_eq!(feed.trips[first.trip as usize].id, "T3");
@@ -128,7 +135,10 @@ fn errors_name_the_file_and_the_line() {
     let stops = "stop_id,stop_name,stop_lat,stop_lon\nA,a,43.6,1.4\n";
     let trips = "route_id,service_id,trip_id\nR,S,T\n";
 
-    let dir = feed_dir("column", &[("stops.txt", "stop_id,stop_lat,stop_lon\nA,43.6,1.4\n")]);
+    let dir = feed_dir(
+        "column",
+        &[("stops.txt", "stop_id,stop_lat,stop_lon\nA,43.6,1.4\n")],
+    );
     let error = Feed::load(&dir).unwrap_err().to_string();
     assert_eq!(error, "stops.txt: no column stop_name");
 
