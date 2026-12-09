@@ -142,7 +142,7 @@ function nameZones(zones, stops) {
 
 const round5 = x => Math.round(x * 1e5) / 1e5;
 
-(async () => {
+const main = async () => {
     const data = JSON.parse(fs.readFileSync(FILE, 'utf8'));
     data.places.forEach(p => { delete p.zone; });
     const stops = data.places.filter(p => STOP_CATEGORIES.has(p.category));
@@ -170,7 +170,13 @@ const round5 = x => Math.round(x * 1e5) / 1e5;
     const { sources, categories, addressSources, places } = data;
     const table = zones.map(({ kind, name, rep }) => ({ kind, name, lat: round5(rep.lat), lon: round5(rep.lon) }));
     fs.writeFileSync(FILE, `${JSON.stringify({ sources, categories, addressSources, zones: table, places })}\n`);
-})().catch(err => {
-    console.error(err);
-    process.exit(1);
-});
+};
+
+if (require.main === module) {
+    main().catch(err => {
+        console.error(err);
+        process.exit(1);
+    });
+}
+
+module.exports = { ZONE_KINDS, ZONE_WALK_S, walkingTimes, clusterPlaces };

@@ -426,3 +426,44 @@ service's first proposal minus the best place of the file of that type; rank amo
 Stations as zones of their own (decided 2026-11-08) give the best station of the file in all three configurations here.
 One group of ten: the whole table (10 groups, oracle ~2.5 min per group) is still to run before concluding.
 
+
+### Four methods on 30 random groups, for the explanatory page (`kesako.js`, 2026-12-08)
+
+For the page explaining the tool (`docs/kesako.md`, a draft). 30 groups of 3 people drawn at random (fixed seed) among
+the places of the file that are not bars, 2 to 15 km apart; everyone by bike, then everyone on foot + transit;
+Tuesday 2026-12-15 at 19:00; bars only, score équitable; an oracle of exact times to the 316 bars per group. Timetable
+of 2026-12-08, imported apart in `~/motis/kesako` (port 8081, `first_day` 2026-12-08), not in `~/motis/data`; local
+middleware on it. Times on the 16-core PC, 6 MOTIS calls at once.
+
+| | bike: gap median / max | time | transit: gap median / max | time |
+|---|---|---|---|---|
+| bar closest to the geometric median (Weiszfeld) | 2.3 / 12.0 min | 0.09 s | 5.6 / 29.7 min | 0.04 s |
+| barycenter, 8 bars 700 m apart (the former page) | 0.0 / 1.1 | 0.09 s | 0.5 / 13.2 | 0.24 s |
+| every bar exact (brute force) | 0 / 0 | 0.29 s | 0 / 0 | 9.5 s |
+| the service (estimate, zones, exact) | 0.0 / 0.2 | 0.17 s | 0.0 / 1.5 | 0.84 s |
+
+- The service finds the best bar of the file in 26 groups of 30 by bike and 28 in transit.
+- The former page's 24 transit trips against the services it used, 3 groups (`kesako.js services`): Transitous 62 to
+  69 s (3 at once; ~20 s for 20 trips in October), the Tisséo API 2.8 to 3.7 s (2 calls a trip, 6 trips at once).
+  openrouteservice's matrix answered 410 (Gone) with the key of `.env`: not investigated.
+- Inside a zone of 2 bars or more, the largest gap between the representative and another bar (score équitable):
+  bike median 0.4 min, 90 % 0.9, max 5.2; transit 1.0, 2.7, 14.2.
+- Tolerance (one example for the page): Aeroscopia → Brennans' Snug, bus 71: 16 min arriving 19:04; 42 min (23 of
+  waiting) to be there by 19:00.
+- Metro A at Jean Jaurès on that Tuesday: a train every 2 min around 08:00 and 17:00, 3.3 min at 14:00, 7 min at 21:00,
+  6.7 to 8 min after 23:00.
+- Metro only (`transitModes=SUBWAY`), Borderouge → Balma-Gramont: 26 min with a change at Jean Jaurès; with buses allowed,
+  the 19 or the 33 to metro A: 23 min.
+- Figures: `scripts/eval/kesako-figures.js` (maps, group K19; the metro lines of Lyon and Prague from OpenStreetMap through
+  Overpass, one query per city kept in `~/motis/kesako/osm`, approved by the user 2026-12-08), `kesako-search-shots.js`,
+  `scripts/plot_kesako.py` (charts) in `docs/img/kesako/`; `scripts/plot_zones.py` (`docs/img/zones-distribution.png`) and
+  `scripts/zones-steps.js` (`docs/img/zones-etapes/`).
+
+### Cost of the estimate against the number of bars (`kesako-estimate-cost.js`, 2026-12-09)
+
+One person of group K19, `one-to-many-intermodal` forward from 18:00 on 2026-12-15, toward N bars drawn at random
+(a new draw each run), 7 runs per N, one call at a time, local MOTIS on the PC. Median: 14 ms for 1 bar, 18 for 2,
+28 for 5, 49 for 10, 91 for 20, 204 for 50, 417 for 100, 779 for 200, 1,239 ms for all 316 (runs within ±10 % beyond
+20 bars). So about 10 ms once and 3.9 ms per destination: almost linear, yet 3.5 times less than 316 calls toward
+one bar. Figure: `python3 scripts/plot_kesako.py compare.json --estimate-cost estimate-cost.json`
+(`docs/img/kesako/cout-estimation.png`).
