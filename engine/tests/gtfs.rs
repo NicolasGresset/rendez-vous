@@ -1,0 +1,155 @@
+//! Loading `tests/fixtures/mini`: stations left out, a quoted name, rows out of order, a
+//! service with weekdays and exceptions, a trip running past midnight, boarding and getting off
+//! forbidden at some stops.
+
+use std::path::{Path, PathBuf};
+
+use engine::date::Date;
+use engine::gtfs::{Connection, Feed};
+
+const DAY: i32 = 24 * 3600;
+
+fn mini() -> Feed {
+    Feed::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/mini")).unwrap()
+}
+
+fn date(text: &str) -> Date {
+    Date::parse(text).unwrap()
+}
+
+fn hm(h: i32, m: i32) -> i32 {
+    h * 3600 + m * 60
+}
+
+/// (from, to, departure, arrival) by stop ids, easier to read than indices.
+fn hops(feed: &Feed, connections: &[Connection]) -> Vec<(String, String, i32, i32)> {
+    connections
+        .iter()
+        .map(|c| {
+            (
+                feed.stops[c.from as usize].id.clone(),
+                feed.stops[c.to as usize].id.clone(),
+                c.departure,
+                c.arrival,
+            )
+        })
+        .collect()
+}
+
+fn owned(rows: &[(&str, &str, i32, i32)]) -> Vec<(String, String, i32, i32)> {
+    rows.iter()
+        .map(|&(a, b, d, r)| (a.to_string(), b.to_string(), d, r))
+        .collect()
+}
+
+#[test]
+fn stops_and_trips() {
+    let feed = mini();
+    let ids: Vec<&str> = feed.stops.iter().map(|s| s.id.as_str()).collect();
+    assert_eq!(ids, ["A", "B", "C"], "the station S is left out");
+    assert_eq!(feed.stops[0].name, "Carmes, quai 1");
+    assert_eq!(feed.trips.len(), 3);
+    let t1 = &feed.trips[0];
+    let stops: Vec<u32> = feed.stop_times_of(t1).iter().map(|s| s.stop).collect();
+    assert_eq!(stops, [0, 1, 2], "stop times sorted by stop_sequence");
+}
+
+#[test]
+fn a_weekday_with_a_trip_past_midnight() {
+    let feed = mini();
+    let monday = date("20261214");
+    let (connections, runs) = feed.connections(monday, 0, 2 * DAY);
+    assert_eq!(
+        hops(&feed, &connections),
+        owned(&[
+            ("A", "B", hm(8, 0), hm(8, 4)),
+            ("B", "C", hm(8, 5), hm(8, 10)),
+            ("A", "B", hm(23, 50), hm(24, 10)),
+            ("B", "C", hm(24, 10), hm(24, 20)),
+        ])
+    );
+    assert!(runs.iter().all(|r| r.service_day == monday));
+
+    let (until_midnight, _) = feed.connections(monday, 0, DAY);
+    assert_eq!(until_midnight.len(), 2, "arriving after the window's end, left out");
+}
+
+#[test]
+fn exceptions_and_the_day_before() {
+    let feed = mini();
+    let tuesday = date("20261215");
+    let (connections, runs) = feed.connections(tuesday, 0, DAY);
+    // WEEK is removed that day and EXTRA added; Monday's T3 is still running after midnight.
+    assert_eq!(
+        hops(&feed, &connections),
+        owned(&[("B", "C", hm(0, 10), hm(0, 20)), ("A", "B", hm(9, 0), hm(9, 6))])
+    );
+    let first = runs[connections[0].run as usize];
+    assert_eq!(feed.trips[first.trip as usize].id, "T3");
+    assert_eq!(first.service_day, date("20261214"));
+
+    let (from_the_evening_before, _) = feed.connections(tuesday, -hm(1, 0), DAY);
+    assert_eq!(
+        hops(&feed, &from_the_evening_before)[0],
+        ("A".to_string(), "B".to_string(), -hm(0, 10), hm(0, 10))
+    );
+
+    // WEEK runs Monday to Friday: on Saturday, only Friday's T3 after midnight.
+    let (saturday, _) = feed.connections(date("20261219"), 0, DAY);
+    assert_eq!(
+        hops(&feed, &saturday),
+        owned(&[("B", "C", hm(0, 10), hm(0, 20))])
+    );
+    let (sunday, _) = feed.connections(date("20261220"), 0, DAY);
+    assert!(sunday.is_empty());
+}
+
+#[test]
+fn boarding_and_getting_off() {
+    let feed = mini();
+    let (connections, _) = feed.connections(date("20261214"), 0, DAY);
+    // T1: A (no getting off) → B (neither boarding nor getting off) → C (no boarding).
+    assert!(connections[0].boarding && !connections[0].alighting);
+    assert!(!connections[1].boarding && connections[1].alighting);
+}
+
+/// A fresh directory with the given files.
+fn feed_dir(name: &str, files: &[(&str, &str)]) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("engine-test-{}-{name}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for (file, content) in files {
+        std::fs::write(dir.join(file), content).unwrap();
+    }
+    dir
+}
+
+#[test]
+fn errors_name_the_file_and_the_line() {
+    let stops = "stop_id,stop_name,stop_lat,stop_lon\nA,a,43.6,1.4\n";
+    let trips = "route_id,service_id,trip_id\nR,S,T\n";
+
+    let dir = feed_dir("column", &[("stops.txt", "stop_id,stop_lat,stop_lon\nA,43.6,1.4\n")]);
+    let error = Feed::load(&dir).unwrap_err().to_string();
+    assert_eq!(error, "stops.txt: no column stop_name");
+
+    let dir = feed_dir(
+        "stop",
+        &[
+            ("stops.txt", stops),
+            ("trips.txt", trips),
+            (
+                "stop_times.txt",
+                "trip_id,arrival_time,departure_time,stop_id,stop_sequence\nT,08:00:00,08:00:00,A,1\nT,,,Z,2\n",
+            ),
+        ],
+    );
+    let error = Feed::load(&dir).unwrap_err().to_string();
+    assert_eq!(
+        error,
+        "stop_times.txt line 3: unknown stop_id, or not a stop point"
+    );
+
+    let dir = feed_dir("missing", &[("stops.txt", stops)]);
+    let error = Feed::load(&dir).unwrap_err().to_string();
+    assert!(error.contains("trips.txt"), "{error}");
+}

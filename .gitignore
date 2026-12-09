@@ -4,4 +4,5 @@ node_modules/
 .vercel/
 .env
 test-results/
+engine/target/
 playwright-report/

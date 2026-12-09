@@ -58,6 +58,13 @@ cd middleware && go test ./...
 ALLOWED_ORIGINS=http://localhost:3001 PLACES_FILE=../data/pois-toulouse.json MOTIS_URL=http://localhost:8080 LISTEN_ADDR=:8090 FEEDBACK_DIR=/tmp/feedback go run .
 ```
 
+The home-made routing engine (Rust, in progress, not in service yet: `docs/engine.md`):
+
+```sh
+cd engine && cargo test
+cargo run --release -- stats <unzipped-gtfs-dir> 20261215 17:00 19:10
+```
+
 Tests (not deployed; the site itself still has no dependency and no build step):
 
 ```sh
@@ -94,6 +101,7 @@ Development scripts (not deployed):
 index.html, legal.html   the tool, and its legal notice and privacy page
 comment-ca-marche.html   how it works: generated from docs/kesako.md (images in assets/img/comment-ca-marche)
 middleware/              the server side (Go): validation, limits, method by zones, calls to MOTIS; not deployed by Vercel
+engine/                  the home-made routing engine (Rust), in progress: loads a GTFS feed; not deployed by Vercel
 js/                      api.js, answer.js (the API: calls, question and answer), search.js, geocode.js, autocomplete.js
                          (address search), main.js, participants.js, map.js, results.js, slots.js, steps.js (phones:
                          one screen at a time), feedback.js (the feedback's dialog), cancel.js, labels.js

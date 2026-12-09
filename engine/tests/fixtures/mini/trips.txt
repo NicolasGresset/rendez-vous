@@ -1,0 +1,4 @@
+route_id,service_id,trip_id
+B,WEEK,T1
+A,EXTRA,T2
+A,WEEK,T3

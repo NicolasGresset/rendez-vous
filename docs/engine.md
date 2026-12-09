@@ -34,13 +34,15 @@ The middleware keeps the rest (équitable score, 3 proposals 500 m apart, zones)
 | | Engine | MOTIS today |
 |---|---|---|
 | Longest trip | 90 min (window [T − 90 min, T + τ]) | the estimate leaves 60 min before T; `/plan` unbounded |
-| Walk from the origin to the first stop, from the last stop to the target | 10 min each | MOTIS's default (believed 15 min, to check) |
-| Walk between two stops | 8 min, any pair of stops (not only `transfers.txt`) | `max_footpath_length: 15`, from OSM |
+| Walk from the origin to the first stop, from the last stop to the target | 15 min each | MOTIS's default (believed 15 min, to check) |
+| Walk between two stops | 10 min, any pair of stops (not only `transfers.txt`) | `max_footpath_length: 15`, from OSM |
 | Precomputation (nightly) | 30 min, 8 GB of RAM | |
+| Memory held while serving | ~1 GB to start with, more if a precomputation earns it | MOTIS ~350 MB |
 | One request, server side | 100 ms | 1.2 s (bars) to 4.5 s (stations), median |
 
-Tighter walks than MOTIS make some places unreachable that are reachable today, mostly far from the network: to measure on
-the evaluation groups before keeping them.
+The user walks fast: 15 min reach almost anywhere from the network. The walks between stops are shorter than MOTIS's
+(10 min against 15): to measure on the evaluation groups before keeping them. Memory: what is precomputed is shared by every
+request, only each request's working memory (a few MB) grows with the requests at once.
 
 ## Agreement with MOTIS
 
@@ -58,7 +60,7 @@ request redoes.
 
 | | Once | Each request |
 |---|---|---|
-| Static walks (target → nearby stops, stop → stop within 8 min) | small: a bounded Dijkstra per target and per stop | read |
+| Static walks (target → nearby stops, stop → stop within 10 min) | small: a bounded Dijkstra per target and per stop | read |
 | (a) Profile search forward from each participant over the window | nothing more | k scans of ~47,000 connections, then a lookup per target |
 | (b) A table stop × target for each T | one backward search per target and per quarter hour (3,808 × 96 for a day) | per participant, its ~20 stops near the origin × the targets: a few hundred thousand additions |
 | (c) Profiles stop × target over the whole day (Czioska et al.) | one backward profile search per target | a binary search per pair |
@@ -74,8 +76,19 @@ Proposed order: (a) first, simplest, and the reference that validates the others
 ## Open
 
 - Walking speed (and minimum change time), a quality-of-experience choice to state.
-- Memory allowed while serving (MOTIS holds ~350 MB today; the machine is shared).
-- ULTRA (Baum et al.): shortcuts that make walks of any length between stops usable by RAPTOR or CSA. With walks capped at
-  8 min the walks between stops are few (a bounded Dijkstra per stop), so it is not needed; it would be if walks, or bike,
-  between stops were unbounded.
-- Where the Rust code lives (an `engine/` here, or its own repository).
+## The code (`engine/`)
+
+- `src/gtfs.rs`: loads an unzipped feed (stops where vehicles stop, trips, stop times, calendars with their exceptions);
+  `Feed::connections(date, from, to)` lists the connections of a window sorted by departure, times counted from the
+  date's midnight, trips of the day before included (they run past midnight: 107 runs on a Tuesday), each with its run
+  (a trip on one service day) and whether boarding and getting off are allowed. `src/date.rs`: dates without a dependency.
+- Measured 2026-12-09 on the PC (feed of 2026-12-08, Tuesday 2026-12-15): loaded in 0.5 s; the day's 270,422 connections
+  listed in 27 ms, the 47,180 of 17:00–19:10 in 7 ms (the counts checked against a separate Python count).
+- One dependency, `csv` (GTFS fields may be quoted). The feed is read unzipped: unzipping is the import's job.
+
+## Decided
+
+- No ULTRA (Baum et al.: shortcuts that make walks of any length between stops usable by RAPTOR or CSA): with walks capped
+  at 10 min the walks between stops are few (a bounded Dijkstra per stop). It would matter if walks, or bike, between stops
+  were unbounded (2026-12-09).
+- The code lives in `engine/` in this repository, to move if it grows (2026-12-09).

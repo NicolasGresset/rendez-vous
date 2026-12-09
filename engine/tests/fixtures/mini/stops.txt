@@ -1,0 +1,5 @@
+stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station
+S,Carmes,43.5977,1.4458,1,
+A,"Carmes, quai 1",43.5978,1.4457,0,S
+B,Esquirol,43.6000,1.4442,,
+C,Saint-Cyprien,43.5979,1.4318,0,

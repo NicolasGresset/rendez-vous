@@ -1,0 +1,416 @@
+//! Loading a GTFS feed (an unzipped directory): stops, trips, their stop times and the days
+//! each trip runs; then the connections of a time window, the input of a timetable scan.
+//!
+//! A connection is a vehicle going from one stop to the next one of its trip: the timetable as
+//! a list of such hops, sorted by departure, is what Connection Scan (CSA) reads, and RAPTOR's
+//! routes are built from the same trips.
+
+use std::collections::{HashMap, HashSet};
+use std::fmt;
+use std::fs::File;
+use std::ops::Range;
+use std::path::Path;
+
+use crate::date::Date;
+
+/// Seconds since midnight. In a feed, counted from the trip's service day and possibly past
+/// 24:00:00 (a trip leaving at 23:50 arrives at 24:10:00); in a window, counted from the
+/// midnight of the day asked, so a trip of the day before may give negative times.
+///
+/// GTFS counts from "noon minus 12 h", which differs from midnight by an hour only on the two
+/// days the clocks change, before the change: ignored.
+pub type Time = i32;
+
+const DAY: Time = 24 * 3600;
+
+/// A place where vehicles stop (`location_type` 0 or empty; stations, entrances… are left out).
+#[derive(Debug)]
+pub struct Stop {
+    pub id: String,
+    pub name: String,
+    pub lat: f64,
+    pub lon: f64,
+}
+
+#[derive(Debug)]
+pub struct Trip {
+    pub id: String,
+    pub route_id: String,
+    /// Index into `Feed::services`.
+    service: usize,
+    /// Its stop times, in order, as a range of `Feed::stop_times`.
+    stop_times: Range<usize>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct StopTime {
+    /// Index into `Feed::stops`.
+    pub stop: u32,
+    pub arrival: Time,
+    pub departure: Time,
+    /// Passengers may board here (`pickup_type` other than 1).
+    pub pickup: bool,
+    /// Passengers may get off here (`drop_off_type` other than 1).
+    pub drop_off: bool,
+}
+
+/// One run of a trip: the trip on one service day (a trip of the day before, running after
+/// midnight, is a different run from the same trip of the day asked).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Run {
+    pub trip: u32,
+    pub service_day: Date,
+}
+
+/// A vehicle going from a stop to the next one of its trip.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Connection {
+    pub from: u32,
+    pub to: u32,
+    pub departure: Time,
+    pub arrival: Time,
+    /// Index into the runs returned with the connections.
+    pub run: u32,
+    /// Passengers may board at `from`.
+    pub boarding: bool,
+    /// Passengers may get off at `to`.
+    pub alighting: bool,
+}
+
+#[derive(Debug)]
+pub struct Feed {
+    pub stops: Vec<Stop>,
+    pub trips: Vec<Trip>,
+    pub stop_times: Vec<StopTime>,
+    /// For each service, the days it runs.
+    services: Vec<HashSet<Date>>,
+}
+
+#[derive(Debug)]
+pub struct Error(String);
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Error {}
+
+type Result<T> = std::result::Result<T, Error>;
+
+impl Feed {
+    /// Reads `stops.txt`, `trips.txt`, `stop_times.txt` and the calendars (`calendar.txt`,
+    /// `calendar_dates.txt`, either may be missing) of an unzipped feed.
+    pub fn load(dir: &Path) -> Result<Feed> {
+        let mut services = Services::load(dir)?;
+
+        let mut stops = Vec::new();
+        let mut stop_index = HashMap::new();
+        read_table(dir, "stops.txt", true, |row| {
+            if !matches!(row.optional("location_type"), "" | "0") {
+                return Ok(());
+            }
+            let id = row.get("stop_id")?.to_string();
+            stop_index.insert(id.clone(), stops.len() as u32);
+            stops.push(Stop {
+                id,
+                name: row.get("stop_name")?.to_string(),
+                lat: row.number("stop_lat")?,
+                lon: row.number("stop_lon")?,
+            });
+            Ok(())
+        })?;
+
+        let mut trips = Vec::new();
+        let mut trip_index = HashMap::new();
+        read_table(dir, "trips.txt", true, |row| {
+            let id = row.get("trip_id")?.to_string();
+            trip_index.insert(id.clone(), trips.len() as u32);
+            trips.push(Trip {
+                id,
+                route_id: row.get("route_id")?.to_string(),
+                // A service without any day (absent from the calendars) never runs.
+                service: services.index(row.get("service_id")?),
+                stop_times: 0..0,
+            });
+            Ok(())
+        })?;
+
+        // The rows of a trip need not be together nor in order: gather, then sort.
+        let mut rows: Vec<(u32, u32, StopTime)> = Vec::new();
+        read_table(dir, "stop_times.txt", true, |row| {
+            let trip = *trip_index
+                .get(row.get("trip_id")?)
+                .ok_or_else(|| row.error("unknown trip_id"))?;
+            let stop = *stop_index
+                .get(row.get("stop_id")?)
+                .ok_or_else(|| row.error("unknown stop_id, or not a stop point"))?;
+            let sequence = row.number("stop_sequence")?;
+            rows.push((
+                trip,
+                sequence,
+                StopTime {
+                    stop,
+                    arrival: row.time("arrival_time")?,
+                    departure: row.time("departure_time")?,
+                    pickup: row.optional("pickup_type") != "1",
+                    drop_off: row.optional("drop_off_type") != "1",
+                },
+            ));
+            Ok(())
+        })?;
+        rows.sort_unstable_by_key(|&(trip, sequence, _)| (trip, sequence));
+
+        let mut stop_times = Vec::with_capacity(rows.len());
+        let mut start = 0;
+        for (i, &(trip, _, stop_time)) in rows.iter().enumerate() {
+            stop_times.push(stop_time);
+            if i + 1 == rows.len() || rows[i + 1].0 != trip {
+                trips[trip as usize].stop_times = start..i + 1;
+                start = i + 1;
+            }
+        }
+
+        Ok(Feed {
+            stops,
+            trips,
+            stop_times,
+            services: services.days,
+        })
+    }
+
+    /// Whether a trip runs on a service day.
+    pub fn runs(&self, trip: &Trip, day: Date) -> bool {
+        self.services[trip.service].contains(&day)
+    }
+
+    /// The stop times of a trip, in order.
+    pub fn stop_times_of(&self, trip: &Trip) -> &[StopTime] {
+        &self.stop_times[trip.stop_times.clone()]
+    }
+
+    /// The connections leaving at `from` or later and arriving by `to`, times counted from the
+    /// midnight of `date` (`from` may be negative, `to` past 24 h), sorted by departure then
+    /// arrival; with the runs they belong to. Trips of `date` and of the day before are looked
+    /// at, so a window may start the evening before; it must end by the next day's midnight.
+    pub fn connections(&self, date: Date, from: Time, to: Time) -> (Vec<Connection>, Vec<Run>) {
+        assert!(to <= 2 * DAY, "a window ends by the next day's midnight");
+        let mut connections = Vec::new();
+        let mut runs = Vec::new();
+        for (service_day, offset) in [(date.previous(), -DAY), (date, 0)] {
+            for (trip_index, trip) in self.trips.iter().enumerate() {
+                if !self.runs(trip, service_day) {
+                    continue;
+                }
+                let run = runs.len() as u32;
+                let before = connections.len();
+                for pair in self.stop_times_of(trip).windows(2) {
+                    let (a, b) = (pair[0], pair[1]);
+                    let departure = a.departure + offset;
+                    let arrival = b.arrival + offset;
+                    if departure >= from && arrival <= to {
+                        connections.push(Connection {
+                            from: a.stop,
+                            to: b.stop,
+                            departure,
+                            arrival,
+                            run,
+                            boarding: a.pickup,
+                            alighting: b.drop_off,
+                        });
+                    }
+                }
+                if connections.len() > before {
+                    runs.push(Run {
+                        trip: trip_index as u32,
+                        service_day,
+                    });
+                }
+            }
+        }
+        connections.sort_unstable_by_key(|c| (c.departure, c.arrival));
+        (connections, runs)
+    }
+}
+
+/// The days of each service, from `calendar.txt` (weekdays over a date range), then the
+/// exceptions of `calendar_dates.txt` (1 adds a day, 2 removes one).
+struct Services {
+    index: HashMap<String, usize>,
+    days: Vec<HashSet<Date>>,
+}
+
+impl Services {
+    fn load(dir: &Path) -> Result<Services> {
+        let mut services = Services {
+            index: HashMap::new(),
+            days: Vec::new(),
+        };
+        const WEEKDAYS: [&str; 7] = [
+            "monday",
+            "tuesday",
+            "wednesday",
+            "thursday",
+            "friday",
+            "saturday",
+            "sunday",
+        ];
+        read_table(dir, "calendar.txt", false, |row| {
+            let service = services.index(row.get("service_id")?);
+            let mut runs_on = [false; 7];
+            for (weekday, name) in WEEKDAYS.iter().enumerate() {
+                runs_on[weekday] = row.get(name)? == "1";
+            }
+            let mut day = row.date("start_date")?;
+            let end = row.date("end_date")?;
+            while day <= end {
+                if runs_on[day.weekday()] {
+                    services.days[service].insert(day);
+                }
+                day = day.next();
+            }
+            Ok(())
+        })?;
+        read_table(dir, "calendar_dates.txt", false, |row| {
+            let service = services.index(row.get("service_id")?);
+            let day = row.date("date")?;
+            match row.get("exception_type")? {
+                "1" => services.days[service].insert(day),
+                "2" => services.days[service].remove(&day),
+                _ => return Err(row.error("exception_type is neither 1 nor 2")),
+            };
+            Ok(())
+        })?;
+        Ok(services)
+    }
+
+    /// The index of a service, created empty when first seen.
+    fn index(&mut self, id: &str) -> usize {
+        if let Some(&i) = self.index.get(id) {
+            return i;
+        }
+        self.days.push(HashSet::new());
+        self.index.insert(id.to_string(), self.days.len() - 1);
+        self.days.len() - 1
+    }
+}
+
+/// One row of a table, its fields found by column name.
+struct Row<'a> {
+    file: &'a str,
+    line: u64,
+    columns: &'a HashMap<String, usize>,
+    record: &'a csv::StringRecord,
+}
+
+impl Row<'_> {
+    fn error(&self, message: &str) -> Error {
+        Error(format!("{} line {}: {}", self.file, self.line, message))
+    }
+
+    /// A field the row must have, trimmed.
+    fn get(&self, column: &str) -> Result<&str> {
+        let i = *self
+            .columns
+            .get(column)
+            .ok_or_else(|| Error(format!("{}: no column {}", self.file, column)))?;
+        self.record
+            .get(i)
+            .map(str::trim)
+            .ok_or_else(|| self.error(&format!("no field {column}")))
+    }
+
+    /// A field that may be missing (column absent or row too short): empty then.
+    fn optional(&self, column: &str) -> &str {
+        self.columns
+            .get(column)
+            .and_then(|&i| self.record.get(i))
+            .map_or("", str::trim)
+    }
+
+    fn number<T: std::str::FromStr>(&self, column: &str) -> Result<T> {
+        self.get(column)?
+            .parse()
+            .map_err(|_| self.error(&format!("{column} is not a number")))
+    }
+
+    fn date(&self, column: &str) -> Result<Date> {
+        Date::parse(self.get(column)?).ok_or_else(|| self.error(&format!("{column} is not a date")))
+    }
+
+    /// `H:MM:SS` or `HH:MM:SS`, hours possibly past 24.
+    fn time(&self, column: &str) -> Result<Time> {
+        parse_time(self.get(column)?)
+            .ok_or_else(|| self.error(&format!("{column} is not a time (empty times are not supported)")))
+    }
+}
+
+fn parse_time(text: &str) -> Option<Time> {
+    let mut parts = text.split(':');
+    let (h, m, s) = (parts.next()?, parts.next()?, parts.next()?);
+    if parts.next().is_some() || m.len() != 2 || s.len() != 2 || h.is_empty() || h.len() > 3 {
+        return None;
+    }
+    let digits = |t: &str| t.bytes().all(|b| b.is_ascii_digit());
+    if !(digits(h) && digits(m) && digits(s)) {
+        return None;
+    }
+    let (h, m, s): (Time, Time, Time) = (h.parse().ok()?, m.parse().ok()?, s.parse().ok()?);
+    (m < 60 && s < 60).then_some(h * 3600 + m * 60 + s)
+}
+
+/// Calls `each` on every row of `dir/name`. A missing file is an error when `required`,
+/// otherwise nothing is read.
+fn read_table(
+    dir: &Path,
+    name: &str,
+    required: bool,
+    mut each: impl FnMut(&Row) -> Result<()>,
+) -> Result<()> {
+    let path = dir.join(name);
+    let file = match File::open(&path) {
+        Ok(file) => file,
+        Err(e) if !required && e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(Error(format!("{}: {}", path.display(), e))),
+    };
+    let mut reader = csv::ReaderBuilder::new().flexible(true).from_reader(file);
+    let csv_error = |e: csv::Error| Error(format!("{name}: {e}"));
+    let columns: HashMap<String, usize> = reader
+        .headers()
+        .map_err(csv_error)?
+        .iter()
+        .enumerate()
+        // A byte order mark may start the file.
+        .map(|(i, h)| (h.trim_start_matches('\u{feff}').trim().to_string(), i))
+        .collect();
+    let mut record = csv::StringRecord::new();
+    let mut line = 1;
+    while reader.read_record(&mut record).map_err(csv_error)? {
+        line += 1;
+        each(&Row {
+            file: name,
+            line,
+            columns: &columns,
+            record: &record,
+        })?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_time;
+
+    #[test]
+    fn times() {
+        assert_eq!(parse_time("07:00:00"), Some(7 * 3600));
+        assert_eq!(parse_time("7:01:02"), Some(7 * 3600 + 62));
+        assert_eq!(parse_time("24:10:00"), Some(24 * 3600 + 600));
+        assert_eq!(parse_time(""), None);
+        assert_eq!(parse_time("07:60:00"), None);
+        assert_eq!(parse_time("07:00"), None);
+        assert_eq!(parse_time("07:00:00:00"), None);
+        assert_eq!(parse_time("-1:00:00"), None);
+    }
+}
