@@ -1,12 +1,12 @@
-# Rendez-vous — target architecture and its decisions
+# Rendez-vous — architecture and its decisions
 
-The reference for how the service is being moved from the browser to a self-hosted server, and why each
-choice was made. It records decisions as they are taken (from 2026-11-07); `docs/pipeline.md` describes
-what runs today, and is updated as each part goes live. The machine itself (virtualization, firewalls,
+The reference for the self-hosted service (the computation moved from the browser to the author's server, live since
+2026-11-08), and why each choice was made. It records decisions as they are taken (from 2026-11-07); `docs/pipeline.md`
+describes what runs, step by step. The machine itself (virtualization, firewalls,
 remote access, backups) is documented in a private repository: this file only states what the service
 needs from it.
 
-## Status (2026-12-08)
+## Status (2026-12-09)
 
 | Part | State |
 |---|---|
@@ -16,12 +16,13 @@ needs from it.
 | The page calling the middleware | Done and live (2026-11-08): one call, the former engines removed from the page |
 | Automatic timetable (GTFS) update | Done 2026-12-08, nightly, monitored (below, MOTIS on the server); from 2026-12-02 to 12-08 the expired timetable gave no transit trip |
 | Load test of the whole chain | Done 2026-11-12 (below, Load test): ~60 computations a minute, limits kept as they are |
+| Visitors' feedback | Done and live 2026-12-09 (below, Feedback): `POST /v1/feedback`, one file per feedback on the server, replayed locally |
 
 ## Overview
 
-Today all the logic runs in the browser, which calls openrouteservice, Transitous or Tisséo and the IGN
-Géoplateforme directly (`docs/pipeline.md`). The target: the page sends one request with the
-participants, the server does all the work and answers the proposals.
+The page sends one request with the participants, the server does all the work and answers the proposals; the browser
+only calls the IGN Géoplateforme for addresses and OpenStreetMap for the map images. Until 2026-11-08 all the logic ran
+in the browser, which called openrouteservice, Transitous or Tisséo directly (below, Former engines).
 
 ```mermaid
 flowchart LR
@@ -32,7 +33,7 @@ flowchart LR
         mw["Middleware (Go)<br/>validation, limits, candidates,<br/>zones, scores"]
         motis["MOTIS 2.11.4<br/>street + transit routing,<br/>geocoding"]
     end
-    page -- "POST /v1/proposals (HTTPS)" --> caddy
+    page -- "POST /v1/proposals, /v1/place, /v1/feedback (HTTPS)" --> caddy
     caddy -- "network edge" --> mw
     mw -- "network backend" --> motis
     page -- "map images" --> tiles
@@ -43,7 +44,7 @@ flowchart LR
 - **Caddy**: the only exposed component (TCP 443), terminates HTTPS with a Let's Encrypt certificate and
   forwards `/v1/*` to the middleware.
 - **Middleware**: validates the request, applies the limits, picks candidates with the precomputed zones,
-  calls MOTIS, computes the score, answers.
+  calls MOTIS, computes the score, answers; keeps the visitors' feedback in files.
 - **MOTIS**: street times (walk, bike, car), transit journeys, geocoding; reachable only by the middleware.
 
 ## Decisions
@@ -131,8 +132,8 @@ indirect: places and zones in tables, the proposals as indices into `places`.
 |---|---|
 | `meetingTime` | As asked |
 | `proposals` | Each kept zone's best place, best first (indices into `places`) |
-| `zones` | The kept zones: `name`, `kind`, `places` (their scored places, best first, indices into `places`), `others` (the zone's places without times: name, category, position; scored when chosen, by a later route) |
-| `places` | `name`, `category`, `lat`, `lon`, `zone` (index into `zones`, absent for a station), `score` (seconds, lower is better), `trips` |
+| `zones` | The kept zones: `name`, `kind`, `places` (their scored places, best first, indices into `places`), `others` (the zone's places without times: `id`, name, category, position; scored when chosen, by `POST /v1/place`) |
+| `places` | `id`, `name`, `category`, `lat`, `lon`, `street`, `postcode`, `city` (when known), `zone` (index into `zones`, absent for a station), `score` (seconds, lower is better), `trips` |
 | `trips` | One per participant, in the question's order: `mode` (the fastest), `seconds` (scored: with transit, the wait until the meeting time when arriving early), `travel` (shown: door to door), `departure` and `arrival` (transit only), `legs` |
 | `legs` | `mode` (MOTIS's: `WALK`, `BIKE`, `CAR`, `BUS`, `SUBWAY`, `TRAM`…), `from`, `to`, `departure`, `arrival`, `path` (as MOTIS encodes it: Google's polyline and its precision), and for a line `line`, `headsign`, `color` (`#RRGGBB` only), `stops` |
 | `data` | The places file's source dates and the first digits of its SHA-256 |
@@ -203,7 +204,7 @@ reach further.
 | Threat | Protection |
 |---|---|
 | Abuse by one client | **5 computations a minute and 100 a day** per client (a computation = one `POST /v1/proposals`, the whole chain), counted per IPv4 address and per **IPv6 /64** (one subscriber has a whole /64, so per address would be trivial to bypass); a `429` with the delay, shown as a clear message in French |
-| Saturation, even by legitimate users | **At most 4 computations at once**; a request finding them busy waits up to ~5 s, then gets a `503` with a delay; timeouts on each computation and each MOTIS call. A daily ceiling for the whole service: to decide after the load test |
+| Saturation, even by legitimate users | **At most 4 computations at once**; a request finding them busy waits up to ~5 s, then gets a `503` with a delay; timeouts on each computation and each MOTIS call. No daily ceiling for the whole service (the load test of 2026-11-12 led to keeping the limits as they are) |
 | Huge or slow requests | Body ≤ 16 KB (Caddy and Go; 512 KB for a feedback, which may carry an answer), header read timeouts |
 | Crafted input | The strict contract above; JSON decoding refusing unknown fields; errors expose nothing internal |
 | Another site using visitors' browsers | CORS allowing only `https://rendez-vous.gresset-bourgeois.fr` (CORS protects visitors, not the server: `curl` ignores it) |

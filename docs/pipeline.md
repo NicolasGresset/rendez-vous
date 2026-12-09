@@ -124,7 +124,7 @@ flowchart LR
     TYPE -->|">= 3 chars, 250 ms debounce"| COMPLETION[("Géoplateforme search, autocomplete<br/>addresses (BAN) + points of interest (BD TOPO)<br/>with their category, Haute-Garonne only, max 6<br/>(not /completion: it loses a word being typed)")]:::api
     RANK --> LIST["Suggestions:<br/>local places first, then addresses"]
     COMPLETION --> LIST
-    LIST -->|"choice"| POS["Position recorded,<br/>participant folded"]:::user
+    LIST -->|"choice"| POS["Position recorded<br/>(field framed in green)"]:::user
 
     GEO["'ma position actuelle'"]:::user --> BROWSERGEO["Browser geolocation"]
     BROWSERGEO -->|"at once"| POS
@@ -276,10 +276,12 @@ copies them to the clipboard where there is none (most computers).
 
 | Data | Source | Licence / policy |
 |---|---|---|
-| Bars, restaurants, companies, shops, schools… | OpenStreetMap via Geofabrik, data of 2026-10-27 | ODbL |
-| Metro stations, bus stops | Tisséo GTFS, 2026-10-28 | ODbL |
-| Place addresses | OpenStreetMap, else IGN Géoplateforme (Base Adresse Nationale), 2026-10-28 | ODbL / Licence Ouverte |
-| Walk, bike, car, transit | the author's MOTIS on the Tisséo GTFS and an OpenStreetMap extract | ODbL |
+| Bars, restaurants, companies, shops, schools… | OpenStreetMap via Geofabrik, extract of 2026-10-28 | ODbL |
+| Metro stations, bus stops | Tisséo GTFS, 2026-11-02 | ODbL |
+| Place addresses | OpenStreetMap, else IGN Géoplateforme (Base Adresse Nationale), 2026-11-02 | ODbL / Licence Ouverte |
+| Walk, bike, car, transit | the author's MOTIS on the Tisséo GTFS (updated every night) and an OpenStreetMap extract | ODbL |
+
+The places file's dates are in its `sources` field (and in every answer of the API, `data.sources`).
 | Map tiles | OpenStreetMap | tile usage policy |
 
 ## 6. Place categories

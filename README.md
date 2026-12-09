@@ -9,7 +9,7 @@ It is a decision aid, not a decision maker: the group still weighs habits, price
 **Try it:** [rendez-vous.gresset-bourgeois.fr](https://rendez-vous.gresset-bourgeois.fr) (French
 interface, Toulouse area only). A project by [Nicolas Gresset-Bourgeois](https://gresset-bourgeois.fr).
 
-![Three participants, the proposed places and their journeys on the map](docs/screenshot.jpg)
+![The proposals for three participants going to a restaurant, each one's trip, and the paths on the map](docs/screenshot.jpg)
 
 ## How it works
 
@@ -35,8 +35,9 @@ each choice are in [docs/architecture.md](docs/architecture.md).
 
 ## Status
 
-A working prototype, running on a home server. Next: a load test to set its limits, then deciding what can be cached,
-and in the longer run a home-made routing engine.
+A working prototype, running on a home server (load-tested: about 60 computations a minute), with a feedback form.
+Next: replaying feedback against a new computation, deciding what can be cached, and in the longer run a home-made
+routing engine.
 
 ## Running it locally
 
