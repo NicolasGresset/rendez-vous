@@ -3,7 +3,8 @@
 //
 //   node scripts/replay-feedback.js list [dir]    every feedback of dir (default FEEDBACK_DIR or ~/rendez-vous-feedback)
 //   node scripts/replay-feedback.js show <file>   one feedback in full, then the dev server replaying it: open
-//                                                 http://localhost:3001 (Ctrl+C to stop)
+//                                                 http://localhost:3002 (PORT to change; 3001 stays free for the
+//                                                 usual dev server; Ctrl+C to stop)
 //
 // The replay: the dev server (REPLAY=<file>) adds /__replay.js to the tool's page, before any of its scripts. The
 // participants are placed where they were, with their modes and people, the place type and meeting time chosen; with a
@@ -19,6 +20,8 @@ const os = require('os');
 const path = require('path');
 
 const DEFAULT_DIR = process.env.FEEDBACK_DIR || path.join(os.homedir(), 'rendez-vous-feedback');
+// Beside the usual dev server (3001), which may be running
+const REPLAY_PORT = process.env.PORT || '3002';
 const PLACE_TYPES = { station: 'stations', bar: 'bars', cafe: 'cafés', restaurant: 'restaurants' };
 
 // Text from a stranger, safe to print in a terminal: no control characters (escape sequences) nor direction overrides
@@ -147,9 +150,9 @@ function main([command, arg]) {
         const f = readFeedback(arg);
         console.log(describe(f).join('\n'));
         if (!f.state) return;
-        console.log(`\nRejeu : http://localhost:${process.env.PORT || 3001} (Ctrl+C pour arrêter)`);
+        console.log(`\nRejeu : http://localhost:${REPLAY_PORT} (Ctrl+C pour arrêter)`);
         const { spawn } = require('child_process');
-        spawn(process.execPath, [path.join(__dirname, 'dev-server.js')], { env: { ...process.env, REPLAY: path.resolve(arg) }, stdio: 'inherit' });
+        spawn(process.execPath, [path.join(__dirname, 'dev-server.js')], { env: { ...process.env, PORT: REPLAY_PORT, REPLAY: path.resolve(arg) }, stdio: 'inherit' });
     } else {
         console.log('usage: node scripts/replay-feedback.js list [dir] | show <file>');
     }

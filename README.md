@@ -74,7 +74,7 @@ Development scripts (not deployed):
 - `scripts/location-fixture.js shot`: replays a recorded answer in headless Firefox, without any API call, and
   screenshots the results (`scripts/firefox-bidi.js` drives Firefox).
 - `scripts/replay-feedback.js list [dir]`, `show <file>`: the visitors' feedback (files fetched from the server), listed,
-  and one replayed in the page as the visitor saw it: the dev server with `REPLAY=<file>`, without any API call.
+  and one replayed in the page as the visitor saw it: the dev server with `REPLAY=<file>` on port 3002, without any API call.
 - `scripts/geocode-compare.js ["text"…]`: types reference addresses and places letter by letter into the two IGN
   Géoplateforme endpoints that can complete them (`/completion`, and `/search`, which the page uses since this comparison), and shows at which
   letters the expected suggestion appears; with texts, both endpoints' suggestions for them.

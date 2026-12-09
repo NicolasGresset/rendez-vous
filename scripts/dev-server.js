@@ -111,4 +111,8 @@ http.createServer((req, res) => {
         }
         res.end(data);
     });
+}).on('error', err => {
+    if (err.code !== 'EADDRINUSE') throw err;
+    console.error(`Port ${PORT} already in use (another dev server?): stop it, or choose another port with PORT=…`);
+    process.exitCode = 1;
 }).listen(PORT, '127.0.0.1', () => console.log(`Dev server on http://localhost:${PORT}${REPLAY_SCRIPT ? `, replaying ${process.env.REPLAY}` : ''}`));

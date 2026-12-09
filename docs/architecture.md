@@ -431,7 +431,7 @@ page sent with it, so that the author can replay what they saw. The first piece 
   the copies fetched by the author are deleted the same way (home-server runbook). In `legal.html`: the legal basis is
   the visitor's consent (the box, not ticked by default), the retention, and erasure on request.
 - **Replay** (`scripts/replay-feedback.js`): `list` shows every feedback of a directory; `show <file>` prints one, then
-  starts the dev server with `REPLAY=<file>`, which adds `/__replay.js` to the tool's page before its scripts. The page
+  starts the dev server with `REPLAY=<file>` on port 3002 (the usual one, 3001, may be running), which adds `/__replay.js` to the tool's page before its scripts. The page
   then places the participants where they were, picks the place type and meeting time and, with a result, sets its
   clock back to when it was shown and answers the API's calls with the answers carried: the visitor's result, not a new
   computation (the timetables change). `window.__rendezVousReplay`, which the page reads, is never set on the site.
