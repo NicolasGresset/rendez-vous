@@ -2,7 +2,7 @@
 // page's modules. The computation is on the server (docs/architecture.md).
 
 import { askPlace, askProposals, ApiError, UNAVAILABLE, warmUp } from './api.js';
-import { placeOf, questionOf, resultOf } from './answer.js';
+import { placeOf, questionOf, resultOf, todayInToulouse } from './answer.js';
 import { slotPicker } from './slots.js';
 import { createMap, drawCandidates, drawRoute as drawPath } from './map.js';
 import { resultsHtml, choiceText, placeLinks, shareText, inSameZone } from './results.js';
@@ -10,6 +10,7 @@ import { escapeHtml } from './labels.js';
 import { beginBatch, cancelBatch } from './cancel.js';
 import { createParticipants } from './participants.js';
 import { createSteps, PHONE, FORM_STEPS } from './steps.js';
+import { createFeedback, feedbackState } from './feedback.js';
 
 (function () {
     const form = document.getElementById('location-form');
@@ -45,7 +46,8 @@ import { createSteps, PHONE, FORM_STEPS } from './steps.js';
     const map = createMap('location-map');
     const resultLayer = L.layerGroup().addTo(map);
     let routeLayers = [];    // per participant: layer group holding its path to the selected place
-    // Displayed result: { data (answer.js resultOf), question, rows, selected (candidate index), wanted }
+    // Displayed result: { data (answer.js resultOf), question, rows, selected (candidate index), wanted, and the answers as
+    // received, for the feedback: answer (the proposals'), placeAnswers (the places asked since) }
     let current = null;
 
     // Any change to the participants or the place type makes the displayed result stale, and the message
@@ -172,7 +174,9 @@ import { createSteps, PHONE, FORM_STEPS } from './steps.js';
         data.candidates[j].failed = false;
         renderResults();
         try {
-            data.candidates[j] = placeOf(await askPlace(shown.question, data.candidates[j].id, beginBatch()), data.candidates[j]);
+            const answer = await askPlace(shown.question, data.candidates[j].id, beginBatch());
+            if (current === shown) shown.placeAnswers.push(answer);
+            data.candidates[j] = placeOf(answer, data.candidates[j]);
         } catch (err) {
             if (current !== shown) return; // the result was cleared meanwhile
             if (err.name !== 'ApiError') console.error(err);
@@ -201,6 +205,7 @@ import { createSteps, PHONE, FORM_STEPS } from './steps.js';
             button.addEventListener('click', () => selectPlace(Number(button.dataset.place))));
         if (othersOpen && results.querySelector('.zone-others')) results.querySelector('.zone-others').open = true;
         results.querySelector('#place-share')?.addEventListener('click', sharePlace);
+        results.querySelector('#result-feedback').addEventListener('click', feedback.open);
         // A click anywhere on a card folds or unfolds its details; the summary toggles natively,
         // the unfolded details and a text selection are left alone
         results.querySelectorAll('.trip-card').forEach(card => card.addEventListener('click', e => {
@@ -233,8 +238,8 @@ import { createSteps, PHONE, FORM_STEPS } from './steps.js';
 
     document.getElementById('place-type').addEventListener('change', clearResults);
 
-    form.addEventListener('submit', async e => {
-        e.preventDefault();
+    // The computation, from the form as it is
+    async function compute() {
         if (serverDown && !await warmUpOnce()) return; // told by warmUpOnce; asked again, it may answer now
         let participants;
         try {
@@ -257,7 +262,7 @@ import { createSteps, PHONE, FORM_STEPS } from './steps.js';
             const answer = await askProposals(question, signal);
             if (signal.aborted) return;
             const data = resultOf(answer, participants.map(({ row, ...p }) => p), slot);
-            current = { data, question, rows, selected: data.best };
+            current = { data, question, rows, selected: data.best, answer, placeAnswers: [] };
             setStatus('');
             steps.go('results'); // before drawing: on phones, the map gets its size there
             drawSelection(true);
@@ -270,5 +275,48 @@ import { createSteps, PHONE, FORM_STEPS } from './steps.js';
         } finally {
             submit.disabled = false;
         }
+    }
+    form.addEventListener('submit', e => {
+        e.preventDefault();
+        compute();
     });
+
+    // ---- Feedback (feedback.js): from the footer's link, on this page or another (/#avis), and under the results ----
+    const feedback = createFeedback({
+        dialog: document.getElementById('feedback'),
+        phone: () => window.matchMedia(PHONE).matches,
+        getState: () => feedbackState({
+            participants: participantForm.snapshot(),
+            placeType: form.querySelector('[name="place-type"]:checked').value,
+            meetingTime: `${todayInToulouse()}T${slotValue()}`,
+            shown: current && { question: current.question, answer: current.answer, placeAnswers: current.placeAnswers, selected: current.selected },
+        }),
+    });
+    document.querySelectorAll('a[href="/#avis"]').forEach(link => link.addEventListener('click', e => {
+        e.preventDefault();
+        feedback.open();
+    }));
+    if (window.location.hash === '#avis') {
+        window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+        feedback.open();
+    }
+
+    // ---- Replay of a visitor's feedback, on the developer's machine only (scripts/replay-feedback.js: the dev server
+    // sets window.__rendezVousReplay, never set on the site): the form as it was, then the result as it was shown, from
+    // the answers it carried, without any call ----
+    const replay = window.__rendezVousReplay;
+    if (replay) replayState(replay);
+
+    async function replayState(state) {
+        participantForm.replaceWith(state.participants.map((p, i) => ({ ...p, name: `Participant ${i + 1} (rejoué)` })),
+            i => state.participants[i].modes);
+        const placeType = [...form.querySelectorAll('[name="place-type"]')].find(input => input.value === state.placeType);
+        if (placeType) placeType.checked = true;
+        if (state.meetingTime && !slotValue.select(state.meetingTime.slice(11))) console.warn('replay: meeting time not offered');
+        updateReady();
+        if (!state.answer) return;
+        steps.go('meeting');
+        await compute();
+        if (state.selected != null && current) selectPlace(state.selected);
+    }
 })();

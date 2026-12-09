@@ -29,6 +29,12 @@ A change to a participant or to the place type makes the result stale, also duri
 says so. The API's refusals become messages in French (`js/api.js`): too many computations (with the wait), a busy
 service, a computation too long, a time gone by, a participant outside the area, a service unavailable.
 
+Feedback (2026-12-09, `js/feedback.js`, `docs/architecture.md` § Feedback): "donner un avis" in the footer of every
+page, "Un avis sur ce résultat ?" under the results; a dialog with an optional rating (5 stars), a comment and a box,
+not ticked by default, joining the participants' positions, modes and people, the place type and meeting time and the
+answers shown. `POST /v1/feedback`, one file per feedback on the server, kept 6 months; replayed in the page by
+`scripts/replay-feedback.js` without any call.
+
 Phones (screen 768 px wide at most, 2026-12-08, `js/steps.js`): one screen at a time, (0) a welcome saying what the
 tool does and an "Essayez !" button (which opens the connection to the service), (1) the participants (two cards by default, three
 on computers, so that the screen fits without scrolling) and a "Suivant" button (two placed at least), (2) place type and meeting time, (3) the proposals, then the map (the result is a place to
@@ -241,6 +247,10 @@ sequenceDiagram
         C->>M: street times, /plan, paths for that place
         C-->>B: its trips
     end
+    opt the user sends a feedback
+        B->>C: POST /v1/feedback (rating, comment; the state if the box is ticked)
+        C-->>B: ok (one file written on the server)
+    end
 ```
 
 | Call | Per computation | Limit |
@@ -248,6 +258,7 @@ sequenceDiagram
 | `GET /v1/health` | once per page, at the first use of the form | not logged when it answers |
 | `POST /v1/proposals` | 1 | per client 5 a minute and 100 a day (IPv4 address or IPv6 /64); 4 computations at once for the service |
 | `POST /v1/place` | 1 per other place of a zone chosen | per client 30 a minute and 300 a day |
+| `POST /v1/feedback` | 1 per feedback sent | per client 10 an hour and 20 a day; body ≤ 512 KB; 2,000 files or 200 MB stored at most |
 | MOTIS (from the middleware only) | `S` + `T` + 20 to 40 × `T` + up to 12 × (`S` + `T`) + up to 15 × `P` | 6 calls at once, 10 s each, the computation 25 s |
 | Géoplateforme search | 1 per pause while typing (≥ 3 chars) | 50 a second per IP address (IGN, 2026) |
 | Géoplateforme reverse | 1 per "ma position actuelle", map click or drag of a point | 50 a second per IP address, with search (IGN, 2026) |

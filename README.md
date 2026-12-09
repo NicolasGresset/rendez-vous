@@ -23,6 +23,9 @@ interface, Toulouse area only). A project by [Nicolas Gresset-Bourgeois](https:/
 3. **Score**: the mean time per person plus half the excess of the longest trip over the mean, so that the one coming
    from far is not penalized much. The 3 best places are shown with each person's journey, step by step.
 
+Visitors can leave a feedback (a rating, a comment and, if they tick a box, the state of the page, replayed by the
+author as they saw it).
+
 The page is static (Vercel) and asks one question to the API (`middleware/`, in Go, on the author's home server), which
 does all the computing. Addresses are completed instantly from the local file, then by the French IGN Géoplateforme.
 
@@ -51,7 +54,7 @@ The server side (Go 1.22 or later):
 
 ```sh
 cd middleware && go test ./...
-ALLOWED_ORIGINS=http://localhost:3001 PLACES_FILE=../data/pois-toulouse.json MOTIS_URL=http://localhost:8080 LISTEN_ADDR=:8090 go run .
+ALLOWED_ORIGINS=http://localhost:3001 PLACES_FILE=../data/pois-toulouse.json MOTIS_URL=http://localhost:8080 LISTEN_ADDR=:8090 FEEDBACK_DIR=/tmp/feedback go run .
 ```
 
 Tests (not deployed; the site itself still has no dependency and no build step):
@@ -70,6 +73,8 @@ Development scripts (not deployed):
 
 - `scripts/location-fixture.js shot`: replays a recorded answer in headless Firefox, without any API call, and
   screenshots the results (`scripts/firefox-bidi.js` drives Firefox).
+- `scripts/replay-feedback.js list [dir]`, `show <file>`: the visitors' feedback (files fetched from the server), listed,
+  and one replayed in the page as the visitor saw it: the dev server with `REPLAY=<file>`, without any API call.
 - `scripts/geocode-compare.js ["text"…]`: types reference addresses and places letter by letter into the two IGN
   Géoplateforme endpoints that can complete them (`/completion`, and `/search`, which the page uses since this comparison), and shows at which
   letters the expected suggestion appears; with texts, both endpoints' suggestions for them.
@@ -90,21 +95,21 @@ comment-ca-marche.html   how it works: generated from docs/kesako.md (images in 
 middleware/              the server side (Go): validation, limits, method by zones, calls to MOTIS; not deployed by Vercel
 js/                      api.js, answer.js (the API: calls, question and answer), search.js, geocode.js, autocomplete.js
                          (address search), main.js, participants.js, map.js, results.js, slots.js, steps.js (phones:
-                         one screen at a time), cancel.js, labels.js
+                         one screen at a time), feedback.js (the feedback's dialog), cancel.js, labels.js
 css/                     base.css (shared), rendez-vous.css, article.css (legal notice, how it works), fonts.css
 data/                    pois-toulouse.json (places), tisseo-area.json (build input), README.md (sources)
 docs/                    kesako.md (how it works, the page's source), pipeline.md (a computation, end to end),
                          evaluation.md (measures),
                          architecture.md (the self-hosted target and its decisions)
-scripts/                 dev server, recorded computation, places build, eval/ (measures)
+scripts/                 dev server, recorded computation, feedback replay, places build, eval/ (measures)
 tests/                   unit/ (Node's test runner), e2e/ (Playwright)
 ```
 
 ## Privacy
 
 No account, no cookies, no analytics. The browser sends the participants' positions to the author's server only,
-which keeps neither them nor IP addresses in its logs, and what is typed in an address field to the IGN Géoplateforme;
-details in [legal.html](legal.html).
+which keeps neither them nor IP addresses in its logs, and what is typed in an address field to the IGN Géoplateforme.
+A feedback is kept 6 months, with the positions only if the visitor ticks the box; details in [legal.html](legal.html).
 
 ## Licences
 

@@ -145,6 +145,9 @@ function zoneOthers(data, place, selected) {
     </details>`;
 }
 
+// Under the results: the feedback's dialog (feedback.js), with this result joined if the visitor wants
+const FEEDBACK_BUTTON = '<p class="location-feedback"><button type="button" class="location-button" id="result-feedback">Un avis sur ce résultat ?</button></p>';
+
 // HTML of the results for the candidate `selected`
 export function resultsHtml(data, selected, categoryLabels) {
     const place = selected != null ? data.candidates[selected] : null;
@@ -152,7 +155,8 @@ export function resultsHtml(data, selected, categoryLabels) {
     if (!place) {
         return `
             <div class="chart-header"><h2 class="chart-title">Propositions</h2></div>
-            <p class="location-best">Aucun lieu n'est atteignable par tous les participants.</p>`;
+            <p class="location-best">Aucun lieu n'est atteignable par tous les participants.</p>
+            ${FEEDBACK_BUTTON}`;
     }
 
     const links = placeLinks(place);
@@ -172,5 +176,6 @@ export function resultsHtml(data, selected, categoryLabels) {
             <span class="location-muted" id="place-share-status" role="status"></span>
         </p>
         ${zoneOthers(data, place, selected)}
-        <div class="trip-cards">${data.participants.map((p, i) => tripCard(p, i, place)).join('')}</div>`;
+        <div class="trip-cards">${data.participants.map((p, i) => tripCard(p, i, place)).join('')}</div>
+        ${FEEDBACK_BUTTON}`;
 }

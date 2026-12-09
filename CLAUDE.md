@@ -82,7 +82,7 @@ Proposes 3 meeting places for a meeting time with a fixed late tolerance (10 min
 
 - `main.js` the form's submission, the answer, the results; `api.js` the API's calls and its error messages; `answer.js` from the form to the
   question and from the answer to what is shown (polylines decoded there); `participants.js` the cards and their points on the map; `autocomplete.js` an
-  address field's list, `geocode.js` Géoplateforme, `search.js` local address search (no DOM), `slots.js` meeting time picker, `steps.js` the three screens of phones, `map.js` Leaflet
+  address field's list, `geocode.js` Géoplateforme, `search.js` local address search (no DOM), `slots.js` meeting time picker, `steps.js` the three screens of phones, `feedback.js` the feedback's dialog, `map.js` Leaflet
   drawing, `results.js` results HTML, `labels.js` shared labels, duration format and `escapeHtml`; `cancel.js` the signal cancelling the work of a stale result.
 - Address search: local instant lookup in `data/pois-toulouse.json` (≥ 2 chars), then IGN Géoplateforme
   completion (≥ 3 chars, Haute-Garonne, addresses and IGN points of interest, no companies).
@@ -186,7 +186,13 @@ Tisséo network only (no TER / liO), departure time only.
   user chose it among three variants, 2026-12-08).
 - Inviting people widely: not yet (stated by the user 2026-12-09): a feedback service first (the report mode below), and a domain
   name of its own.
-- Later, a big piece the user will take up after that (stated 2026-11-05, nothing decided or coded): a report mode. After the results, a button sends the user the
+- Feedback (decided by the user 2026-12-09, done; `docs/architecture.md` § Feedback): "donner un avis" in every footer (`/#avis`) and under the
+  results, a `<dialog>` (`js/feedback.js`): optional 5 stars, a comment, a box not ticked by default joining the positions (not rounded), place type,
+  meeting time and the answers shown (sent back by the page, `POST /v1/feedback` up to 512 KB, Caddy per path). The middleware writes one JSON file per
+  feedback in `FEEDBACK_DIR` (volume), 10 an hour and 20 a day per client, 2,000 files or 200 MB at most, deleted after 6 months; no notification, the
+  user fetches them by `scp` (`~/repos/home-server/feedback-pull.sh`). Replay: `scripts/replay-feedback.js list|show` (dev server `REPLAY=<file>`,
+  `window.__rendezVousReplay`, the answers carried, no call). Next: "recompute and compare" (the same question on the same weekday to come).
+- The report mode below, as first imagined (its feedback part is done above): a report mode. After the results, a button sends the user the
   debug details (participants' positions and modes, deployed version, results) with a way to flag a result as odd; also feedback on the interface. The user's idea: an email,
   details in the body and an attachment that can be replayed and inspected in the tool. Points raised: the browser cannot attach files (`mailto:`), so a function and a sending
   service (a new external service: to choose, with DNS records); positions are often homes, some of other people: explicit consent, `legal.html` to update; interface feedback

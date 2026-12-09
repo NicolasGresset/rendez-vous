@@ -13,7 +13,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 // made to fail with window.__fail (per path: { status, body }, or 'network')
 function instrument() {
     const replayed = window.fetch;
-    window.__calls = { started: 0, proposals: 0, place: 0, health: 0, aborted: 0, bodies: [] };
+    window.__calls = { started: 0, proposals: 0, place: 0, health: 0, feedback: 0, aborted: 0, bodies: [] };
     window.__fail = {};
     window.__violations = [];
     document.addEventListener('securitypolicyviolation', e => window.__violations.push(`${e.violatedDirective} ${e.blockedURI}`));
@@ -32,6 +32,12 @@ function instrument() {
         if (name === 'health') {
             if (window.__fail.health === 'network') return Promise.reject(new TypeError('network'));
             return replayed(input, init);
+        }
+        if (name === 'feedback') {
+            window.__calls.feedbacks = [...(window.__calls.feedbacks || []), JSON.parse(init.body)];
+            const fail = window.__fail.feedback;
+            if (fail === 'network') return Promise.reject(new TypeError('network'));
+            return Promise.resolve(fail ? json(fail.body, fail.status) : json({ status: 'ok' }));
         }
         window.__calls.started++;
         window.__calls.bodies.push(JSON.parse(init.body));
@@ -81,7 +87,7 @@ export const test = base.extend({
             run: () => fixtureTools.runComputation(driver, scenario),
             delay: ms => page.evaluate(value => { window.__delay = value; }, ms),
             calls: () => page.evaluate(() => window.__calls),
-            resetCalls: () => page.evaluate(() => { window.__calls = { started: 0, proposals: 0, place: 0, health: 0, aborted: 0, bodies: [] }; }),
+            resetCalls: () => page.evaluate(() => { window.__calls = { started: 0, proposals: 0, place: 0, health: 0, feedback: 0, aborted: 0, bodies: [] }; }),
             fail: (name, how) => page.evaluate(([n, h]) => { window.__fail[n] = h; }, [name, how]),
             scenario,
         });

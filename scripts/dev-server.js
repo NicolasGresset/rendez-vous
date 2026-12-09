@@ -7,6 +7,8 @@
 //
 // /v1/... is relayed to the API (API_URL, default the deployed one): it accepts only the site's origin, and here the
 // page calls its own origin, so neither CORS nor the Content-Security-Policy are involved.
+//
+// REPLAY=<feedback file>: the tool's page replays that feedback (scripts/replay-feedback.js), through /__replay.js.
 
 const http = require('http');
 const https = require('https');
@@ -20,6 +22,12 @@ const API_PREFIX = '/v1/';
 const API_URL = process.env.API_URL || 'https://api.rendez-vous.gresset-bourgeois.fr';
 
 const VERCEL_CONFIG = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8'));
+
+// A feedback replayed by the tool's page: the script it gets first (read once: a broken file stops here)
+const REPLAY_PATH = '/__replay.js';
+const REPLAY_SCRIPT = process.env.REPLAY
+    ? require('./replay-feedback.js').replayScript(require('./replay-feedback.js').readFeedback(process.env.REPLAY))
+    : null;
 
 // vercel.json header rules, with their "(.*)" wildcards turned into regular expressions
 const HEADER_RULES = (VERCEL_CONFIG.headers || [])
@@ -75,6 +83,10 @@ http.createServer((req, res) => {
         return;
     }
     setVercelHeaders(url.pathname, res);
+    if (REPLAY_SCRIPT && url.pathname === REPLAY_PATH) {
+        res.setHeader('Content-Type', MIME['.js']);
+        return res.end(REPLAY_SCRIPT);
+    }
 
     let file = path.join(ROOT, path.normalize(url.pathname));
     // Never serve outside the repo or dotfiles such as .env
@@ -93,6 +105,10 @@ http.createServer((req, res) => {
     fs.readFile(file, (err, data) => {
         if (err) { res.statusCode = 404; return res.end('Not found'); }
         res.setHeader('Content-Type', MIME[path.extname(file)] || 'application/octet-stream');
+        // The replay's script before any of the tool's own
+        if (REPLAY_SCRIPT && file === path.join(ROOT, 'index.html')) {
+            return res.end(data.toString().replace('<head>', `<head>\n    <script src="${REPLAY_PATH}"></script>`));
+        }
         res.end(data);
     });
-}).listen(PORT, '127.0.0.1', () => console.log(`Dev server on http://localhost:${PORT}`));
+}).listen(PORT, '127.0.0.1', () => console.log(`Dev server on http://localhost:${PORT}${REPLAY_SCRIPT ? `, replaying ${process.env.REPLAY}` : ''}`));

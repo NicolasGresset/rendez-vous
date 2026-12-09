@@ -419,6 +419,10 @@ export function createParticipants({ map, finePointer, getData, defaultModes, ma
         refresh: refreshRows,
         read: readParticipants,
         problem,
+        // Every participant placed, the form complete or not (the feedback's state): { lat, lon, modes, people }
+        snapshot: () => [...list.children].filter(row => row.dataset.lat).map(row => ({ lat: Number(row.dataset.lat),
+            lon: Number(row.dataset.lon), modes: [...row.querySelectorAll('[name="modes"]:checked')].map(c => c.value),
+            people: peopleOf(row) })),
         setActive,
         fit: fitParticipants,
         markerOf: row => participantMarkers.get(row),

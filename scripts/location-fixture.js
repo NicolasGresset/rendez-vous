@@ -63,7 +63,7 @@ function preload(fixture) {
             return res;
         }
         const answer = fixture.answers[url.pathname];
-        if (url.pathname === '/v1/health') return new Response('{"status":"ok"}', { headers: { 'Content-Type': 'application/json' } });
+        if (url.pathname === '/v1/health' || url.pathname === '/v1/feedback') return new Response('{"status":"ok"}', { headers: { 'Content-Type': 'application/json' } });
         if (!answer) throw new Error(`fixture: no recorded answer for ${url.pathname}`);
         return new Response(answer.text, { status: answer.status, headers: { 'Content-Type': 'application/json' } });
     };

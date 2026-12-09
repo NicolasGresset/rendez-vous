@@ -133,11 +133,53 @@
         </div>
     </main>
 
+    <!-- ======= FEEDBACK (js/feedback.js): opened from the footer, from any page (/#avis), and under the results ======= -->
+    <dialog class="feedback" id="feedback" aria-labelledby="feedback-title">
+        <div class="feedback-box">
+            <h2 class="feedback-title" id="feedback-title">Votre avis</h2>
+            <form class="feedback-form" novalidate>
+                <fieldset class="feedback-stars">
+                    <legend>Note, facultative</legend>
+                    <div class="feedback-star-row">
+                        <label class="feedback-star"><input type="radio" name="rating" value="1"><span aria-hidden="true">★</span><span class="visually-hidden">1 sur 5</span></label>
+                        <label class="feedback-star"><input type="radio" name="rating" value="2"><span aria-hidden="true">★</span><span class="visually-hidden">2 sur 5</span></label>
+                        <label class="feedback-star"><input type="radio" name="rating" value="3"><span aria-hidden="true">★</span><span class="visually-hidden">3 sur 5</span></label>
+                        <label class="feedback-star"><input type="radio" name="rating" value="4"><span aria-hidden="true">★</span><span class="visually-hidden">4 sur 5</span></label>
+                        <label class="feedback-star"><input type="radio" name="rating" value="5"><span aria-hidden="true">★</span><span class="visually-hidden">5 sur 5</span></label>
+                    </div>
+                </fieldset>
+                <label class="feedback-label" for="feedback-comment">Commentaire</label>
+                <textarea class="feedback-comment" id="feedback-comment" name="comment" rows="5" maxlength="2000"
+                    placeholder="Ce qui vous a plu, gêné ou surpris : un lieu étonnant, un trajet faux, un bouton introuvable…"></textarea>
+                <div class="feedback-state">
+                    <label class="feedback-consent"><input type="checkbox" name="consent"> Joindre les positions et le résultat, pour que je puisse rejouer votre recherche</label>
+                    <p class="feedback-warning">Les positions sont souvent des domiciles, parfois ceux d'autres personnes : ne les joignez qu'avec leur accord.</p>
+                    <details class="feedback-details">
+                        <summary>Ce qui est joint</summary>
+                        <ul class="feedback-summary"></ul>
+                    </details>
+                </div>
+                <p class="location-muted feedback-note">Gardé 6 mois au plus, lu par moi seul (<a href="legal#feedback">confidentialité</a>).</p>
+                <p class="status-message feedback-status" role="status" hidden></p>
+                <div class="feedback-actions">
+                    <button type="button" class="location-button" data-action="close">Annuler</button>
+                    <button type="submit" class="location-button location-button--primary">Envoyer</button>
+                </div>
+            </form>
+            <div class="feedback-thanks" hidden>
+                <p>Merci pour votre avis !</p>
+                <div class="feedback-actions">
+                    <button type="button" class="location-button location-button--primary" data-action="close">Fermer</button>
+                </div>
+            </div>
+        </div>
+    </dialog>
+
     <!-- ======= FOOTER ======= -->
     <footer class="footer">
         <div class="footer-inner">
             <span class="footer-text">© 2026 <a href="https://gresset-bourgeois.fr">Nicolas Gresset-Bourgeois</a></span>
-            <span class="footer-text">Toulouse, France &middot; <a href="comment-ca-marche">comment ça marche</a> &middot; <a href="legal">mentions légales et confidentialité</a></span>
+            <span class="footer-text">Toulouse, France &middot; <a href="comment-ca-marche">comment ça marche</a> &middot; <a href="legal">mentions légales et confidentialité</a> &middot; <a href="/#avis">donner un avis</a></span>
         </div>
     </footer>
 

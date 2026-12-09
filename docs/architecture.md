@@ -204,7 +204,7 @@ reach further.
 |---|---|
 | Abuse by one client | **5 computations a minute and 100 a day** per client (a computation = one `POST /v1/proposals`, the whole chain), counted per IPv4 address and per **IPv6 /64** (one subscriber has a whole /64, so per address would be trivial to bypass); a `429` with the delay, shown as a clear message in French |
 | Saturation, even by legitimate users | **At most 4 computations at once**; a request finding them busy waits up to ~5 s, then gets a `503` with a delay; timeouts on each computation and each MOTIS call. A daily ceiling for the whole service: to decide after the load test |
-| Huge or slow requests | Body ≤ 16 KB (Caddy and Go), header read timeouts |
+| Huge or slow requests | Body ≤ 16 KB (Caddy and Go; 512 KB for a feedback, which may carry an answer), header read timeouts |
 | Crafted input | The strict contract above; JSON decoding refusing unknown fields; errors expose nothing internal |
 | Another site using visitors' browsers | CORS allowing only `https://rendez-vous.gresset-bourgeois.fr` (CORS protects visitors, not the server: `curl` ignores it) |
 | Interception | HTTPS (TLS encrypts the path, query, headers and body; an observer sees only the IP addresses, the host name, timing and sizes), HSTS; positions sent by `POST`, so they never sit in URLs or access logs |
@@ -391,6 +391,52 @@ source. Chosen: (1). The author writes in Markdown (`docs/kesako.md`); `scripts/
 ESLint a development tool) writes the page and its images as WebP (1.6 MB instead of 3.4 MB of PNG, each image the
 smaller of lossy and lossless), so the site keeps no dependency and no build step, and no Markdown converter is
 rewritten. A unit test fails while the page is not current. The page loads nothing from a third party.
+
+### Feedback (decided by the user 2026-12-09)
+
+Visitors write a feedback easily: an optional rating out of 5 (stars), a comment, and, if they want, the state of the
+page sent with it, so that the author can replay what they saw. The first piece of the "report mode" (CLAUDE.md).
+
+- **Where in the page**: a link "donner un avis" in the footer of every page (`/#avis`: from another page, the tool opens
+  with the dialog; the hash is then removed, a reload does not open it again), and a button "Un avis sur ce résultat ?"
+  under the results. Both open the same native `<dialog>` (`js/feedback.js`): stars (radio buttons; a click on the
+  chosen one takes it back), a comment (2,000 characters at most), a box **not ticked by default** "Joindre les
+  positions et le résultat" with a warning (positions are often homes, sometimes other people's: join them only with
+  their agreement) and a folded list of what is joined, in words. A rating or a comment is needed.
+- **What is sent**: the rating, the comment, phone or computer (the layout, no user agent). With the box ticked: the
+  participants placed (position, modes, people; not the addresses typed, which only describe the positions), the place
+  type and meeting time, and when a result is shown, the question as asked, the **answers as received** (the
+  proposals', and the places of a zone asked since) and the place chosen. Positions are **not rounded**: the replay must
+  be exact.
+- **The size** (options: (A) the page sends the answer back, the body limit raised on this route only; (B) the server
+  keeps each answer in memory for a while, the page sending its id). Chosen: (A). The service stays stateless and keeps
+  nobody's positions in memory for a feedback that will mostly never come; an answer is 8 to 220 KB raw (measured
+  2026-11-08), so the route takes up to **512 KB** (Caddy: `request_body` per path; the other routes keep 16 KB). The
+  answer sent back could be forged: it would only mislead the author. It is decoded **strictly into the server's own
+  types** (unknown fields refused at every depth), its indices checked, then stored as such, never interpreted.
+- **Where it is stored** (options: (1) the middleware, files on the server; (2) a Vercel function and a mail service;
+  (3) GitHub issues). Chosen: (1). No new service, the positions never leave the author's machine. (2) would bring
+  server code to Vercel and a third party; (3) would publish positions (public repository). One JSON file per feedback
+  in `FEEDBACK_DIR` (a Docker volume, the container's file system staying read-only), named by the time received and a
+  random suffix; written apart then renamed (never half-written). No SQLite: a Go dependency for a few files that `ls`,
+  `jq` and `scp` read. Unset or not writable, the route answers `503 feedback_unavailable`, the rest works.
+- **No notification** (options: none and `scp`; an e-mail by SMTP; a push service). Chosen: none for now: the author
+  fetches the files over WireGuard (`scp`, home-server runbook).
+- **Bounds** (`middleware/feedback.go`): per client **10 an hour and 20 a day** (same counting as the computations;
+  a refused feedback is not counted); at most **2,000 files or 200 MB** in the directory, beyond which every feedback
+  is refused as unavailable and the log says the storage is full, so that nobody can fill the disk; strict validation
+  as for a question, but lenient where a feedback needs it (any number of participants up to 10, maybe without modes,
+  people up to 1,000, a meeting time maybe past). Nothing of a feedback in the logs (the request line only).
+- **Retention: 6 months**: the middleware deletes older files at start-up and every day (by the time in their name);
+  the copies fetched by the author are deleted the same way (home-server runbook). In `legal.html`: the legal basis is
+  the visitor's consent (the box, not ticked by default), the retention, and erasure on request.
+- **Replay** (`scripts/replay-feedback.js`): `list` shows every feedback of a directory; `show <file>` prints one, then
+  starts the dev server with `REPLAY=<file>`, which adds `/__replay.js` to the tool's page before its scripts. The page
+  then places the participants where they were, picks the place type and meeting time and, with a result, sets its
+  clock back to when it was shown and answers the API's calls with the answers carried: the visitor's result, not a new
+  computation (the timetables change). `window.__rendezVousReplay`, which the page reads, is never set on the site.
+  Strangers' files: shape checked, text printed without control characters, names escaped as for any answer. Later:
+  "recompute and compare" (the same question on the same weekday to come, the differences shown).
 
 ### MOTIS on the server (2026-11-07)
 

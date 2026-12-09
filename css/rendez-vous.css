@@ -799,6 +799,80 @@ a.location-button { display: inline-flex; align-items: center; text-decoration: 
 .location-muted { color: var(--color-text-muted); font-size: var(--text-sm); }
 
 /* =============================================
+   FEEDBACK (js/feedback.js): a modal dialog; its box is inside, so that a click on the dialog element itself is a
+   click on the backdrop
+   ============================================= */
+.location-feedback { margin-top: 1.25rem; }
+.feedback {
+    width: min(34rem, calc(100% - 2rem));
+    max-height: calc(100% - 2rem);
+    margin: auto; /* centered, as browsers do, the reset of base.css set aside */
+    padding: 0;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    color: var(--color-text-primary);
+}
+.feedback::backdrop { background: rgb(12 26 46 / 0.45); }
+.feedback-box { padding: 1.25rem 1.5rem; }
+.feedback-title { margin: 0 0 0.75rem; font-size: var(--text-xl); font-weight: 700; }
+.feedback-stars { margin: 0 0 1rem; padding: 0; border: none; }
+.feedback-stars legend, .feedback-label { margin-bottom: 0.35rem; padding: 0; font-size: var(--text-md); color: var(--color-text-secondary); }
+.feedback-label { display: block; }
+.feedback-star-row { display: flex; gap: 0.25rem; }
+/* The stars up to the one chosen, or up to the one under the pointer, are filled */
+.feedback-star {
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 1.75rem;
+    line-height: 1;
+    color: var(--color-text-muted);
+    cursor: pointer;
+}
+.feedback-star input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; }
+.feedback-star:has(input:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: var(--radius-sm); }
+.feedback-star:has(input:checked),
+.feedback-star:has(~ .feedback-star input:checked) { color: var(--color-warning-text); }
+@media (hover: hover) {
+    .feedback-star-row:hover .feedback-star { color: var(--color-text-muted); }
+    .feedback-star-row:hover .feedback-star:hover,
+    .feedback-star-row:hover .feedback-star:has(~ .feedback-star:hover) { color: var(--color-warning-text); }
+}
+.feedback-comment {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 0.55rem 0.7rem;
+    font: inherit;
+    font-size: var(--text-md);
+    color: inherit;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    resize: vertical;
+}
+.feedback-comment:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+.feedback-state { margin-top: 1rem; }
+.feedback-consent { display: flex; gap: 0.5rem; align-items: baseline; font-size: var(--text-md); cursor: pointer; }
+.feedback-consent input { flex: none; width: 1.1rem; height: 1.1rem; }
+.feedback-warning {
+    margin: 0.5rem 0 0;
+    padding: 0.5rem 0.7rem;
+    font-size: var(--text-sm);
+    color: var(--color-warning-text);
+    background: var(--color-warning-bg);
+    border-radius: var(--radius-md);
+}
+.feedback-details { margin-top: 0.5rem; font-size: var(--text-sm); color: var(--color-text-secondary); }
+.feedback-details summary { cursor: pointer; }
+.feedback-summary { margin: 0.35rem 0 0; padding-inline-start: 1.25rem; }
+.feedback-note { margin: 1rem 0 0; }
+.feedback-status { margin-top: 0.75rem; }
+.feedback-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; }
+.feedback-thanks p { margin: 0; font-size: var(--text-xl); }
+
+/* =============================================
    RESPONSIVE (mobile rules without a desktop rule
    of their own; the others are nested in their rule)
    ============================================= */

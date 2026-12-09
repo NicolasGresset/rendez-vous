@@ -33,21 +33,32 @@ export function errorMessage(body) {
     }
 }
 
-async function post(path, body, signal) {
+// What to tell the visitor for an error code of the feedback's route
+export function feedbackErrorMessage(body) {
+    switch (body.error) {
+    case 'rate_limited': return `Beaucoup d'avis d'affilée : réessayez dans ${inSeconds(body.retryAfter)}.`;
+    case 'body_too_large': return 'Ce résultat est trop volumineux pour être joint : envoyez l\'avis sans lui.';
+    case 'invalid_comment': return 'Le commentaire est trop long (2 000 caractères au plus).';
+    default: return 'L\'envoi a échoué. Réessayez dans un instant.';
+    }
+}
+
+async function post(path, body, signal, messageOf = errorMessage) {
     let res;
     try {
         res = await fetch(`${API}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
     } catch (err) {
         if (err.name === 'AbortError') throw err;
-        throw new ApiError(UNAVAILABLE);
+        throw new ApiError(messageOf({}));
     }
     const answer = await res.json().catch(() => ({}));
-    if (!res.ok) throw new ApiError(errorMessage(answer), answer.participant ?? null);
+    if (!res.ok) throw new ApiError(messageOf(answer), answer.participant ?? null);
     return answer;
 }
 
 export const askProposals = (question, signal) => post('/v1/proposals', question, signal);
 export const askPlace = (question, id, signal) => post('/v1/place', { ...question, place: id }, signal);
+export const sendFeedback = feedback => post('/v1/feedback', feedback, undefined, feedbackErrorMessage);
 
 // Opens the connection that the computation will reuse, and tells whether the service answers
 export async function warmUp() {
