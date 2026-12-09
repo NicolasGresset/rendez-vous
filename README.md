@@ -57,7 +57,7 @@ ALLOWED_ORIGINS=http://localhost:3001 PLACES_FILE=../data/pois-toulouse.json MOT
 Tests (not deployed; the site itself still has no dependency and no build step):
 
 ```sh
-npm ci                                        # ESLint and Playwright, development only
+npm ci                                        # ESLint, Playwright and marked, development only
 npx playwright install firefox                # with: chromium --only-shell, for the phone tests
 npm test                                      # lint, unit tests (tests/unit), browser tests (tests/e2e)
 ```
@@ -75,18 +75,23 @@ Development scripts (not deployed):
   `scripts/build-places.js`, then `scripts/build-zones.js`, which needs MOTIS).
 - `scripts/eval/`: the measures of `docs/evaluation.md`, on fixed test groups (needs MOTIS; `baseline.js` asks a local
   middleware).
+- `scripts/build-explainer.mjs`: after editing `docs/kesako.md` or its figures, rebuilds `comment-ca-marche.html` and its
+  WebP images (marked, ImageMagick); a unit test fails while the page is not current. The figures' own scripts:
+  `docs/evaluation.md`.
 
 ## Layout
 
 ```
 index.html, legal.html   the tool, and its legal notice and privacy page
+comment-ca-marche.html   how it works: generated from docs/kesako.md (images in assets/img/comment-ca-marche)
 middleware/              the server side (Go): validation, limits, method by zones, calls to MOTIS; not deployed by Vercel
 js/                      api.js, answer.js (the API: calls, question and answer), search.js, geocode.js, autocomplete.js
                          (address search), main.js, participants.js, map.js, results.js, slots.js, steps.js (phones:
                          one screen at a time), cancel.js, labels.js
-css/                     base.css (shared), rendez-vous.css, legal.css, fonts.css
+css/                     base.css (shared), rendez-vous.css, article.css (legal notice, how it works), fonts.css
 data/                    pois-toulouse.json (places), tisseo-area.json (build input), README.md (sources)
-docs/                    pipeline.md (a computation, end to end), evaluation.md (measures),
+docs/                    kesako.md (how it works, the page's source), pipeline.md (a computation, end to end),
+                         evaluation.md (measures),
                          architecture.md (the self-hosted target and its decisions)
 scripts/                 dev server, recorded computation, places build, eval/ (measures)
 tests/                   unit/ (Node's test runner), e2e/ (Playwright)

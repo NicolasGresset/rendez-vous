@@ -382,6 +382,16 @@ with `scripts/eval`.
   `/v1/` to the API (`API_URL`), which accepts only the site's origin. The answers carry each place's address, for the
   links and the share button.
 
+### The page "Comment ça marche" (decided by the user 2026-12-09)
+
+How the tool works, for visitors: `comment-ca-marche.html`, linked from the navigation (on phones, on the welcome
+only) and the footer of every page. Options weighed: (1) Markdown as the source and a script with a Markdown library
+as a development dependency, the page committed; (2) the same with a converter written by hand; (3) HTML alone as the
+source. Chosen: (1). The author writes in Markdown (`docs/kesako.md`); `scripts/build-explainer.mjs` (marked, like
+ESLint a development tool) writes the page and its images as WebP (1.6 MB instead of 3.4 MB of PNG, each image the
+smaller of lossy and lossless), so the site keeps no dependency and no build step, and no Markdown converter is
+rewritten. A unit test fails while the page is not current. The page loads nothing from a third party.
+
 ### MOTIS on the server (2026-11-07)
 
 - Image `ghcr.io/motis-project/motis:2.11.4`, the version of the local evaluation, so results stay comparable.

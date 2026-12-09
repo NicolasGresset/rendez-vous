@@ -32,9 +32,11 @@ This file is excluded from the deployment (`.vercelignore`) but versioned on Git
   `./motis server -d <data>`, stop it afterwards); it needs `onetomany_max_many: 4000` (the local `data/config.yml` had 128 on
   2026-11-08, the user's experiments: run a copy of `data` with 4000 rather than editing it). The port was checked identical to the
   former page on 90 questions (2026-11-08) before the page's engines were removed.
-- Vanilla HTML/CSS/JS, no build step, no server code (it is in `middleware/`): `index.html` (the tool) and `legal.html` (legal
-  notice and privacy), each with its static navigation and footer. Styles: `css/fonts.css`,
-  `css/base.css` (variables, navigation, footer, cards), then `css/rendez-vous.css` or `css/legal.css`.
+- Vanilla HTML/CSS/JS, no build step, no server code (it is in `middleware/`): `index.html` (the tool), `legal.html` (legal
+  notice and privacy) and `comment-ca-marche.html` (how it works, generated from `docs/kesako.md` by
+  `scripts/build-explainer.mjs`: edit the article, then run the script; a unit test checks the page is current), each with
+  the same static navigation and footer (a test checks it). Styles: `css/fonts.css`,
+  `css/base.css` (variables, navigation, footer, cards), then `css/rendez-vous.css` or `css/article.css` (long texts).
   Code and CSS classes keep the tool's former `location` name (`location-*` classes).
 - Local dev: `node scripts/dev-server.js` (port 3001; the portfolio's uses 3000); it applies
   `vercel.json`'s `cleanUrls` and headers, relays `/v1/` to the API (`API_URL`, default the deployed one, which accepts only the site's origin), and `CSP_REPORT=1` (or `only`, not enforced) logs

@@ -101,6 +101,8 @@
     [data-step="participants"] :is(.location-meeting, .location-map-card, #location-results),
     [data-step="meeting"] :is(.location-participants, .location-map-card, #location-results),
     [data-step="results"] :is(.location-participants, .location-meeting) { display: none !important; }
+    /* The link to how it works: on the welcome only, the steps keep the navigation short */
+    body:not([data-step="welcome"]) .nav-explainer { display: none; }
     .location-step-bar {
         display: flex;
         align-items: center;

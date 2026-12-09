@@ -4,6 +4,7 @@ How the meeting point finder turns participants into proposed places. The page (
 collects the participants and asks **one question** to the service's API; the server (`middleware/`, Go, on the author's
 home server, behind Caddy) computes with a self-hosted MOTIS and answers. Architecture, API contract and the reasons of
 each choice: `docs/architecture.md`. No key, no settings and nothing stored in the browser.
+How it works, for visitors: the page `comment-ca-marche.html` (static, no call).
 
 Participants have no name field (removed 2026-10-29): they are "participant 1, 2…", with a color each,
 shown as a disc in their color with their number (the label is kept for screen readers). The

@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description"
+        content="Comment Rendez-vous choisit un lieu de rendez-vous équitable pour un groupe : temps de trajet, transports en commun, zones de bars.">
+    <!-- Generated from docs/kesako.md by scripts/build-explainer.mjs: edit the article, then run the script -->
+    <title>Comment fonctionne Rendez-vous ? — Rendez-vous</title>
+    <link rel="stylesheet" href="css/fonts.css">
+    <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/article.css">
+</head>
+
+<body>
+
+    <!-- ======= NAVIGATION ======= -->
+    <nav class="nav" aria-label="Navigation principale">
+        <div class="nav-inner">
+            <a href="/" class="nav-logo">rendez-vous.</a>
+            <ul class="nav-links" role="list">
+                <li class="nav-explainer"><a href="comment-ca-marche"><span class="nav-long">comment ça marche</span><span class="nav-short">infos</span></a></li>
+                <li><a href="https://github.com/NicolasGresset/rendez-vous" target="_blank" rel="noopener noreferrer">code ↗</a></li>
+                <li><a href="https://gresset-bourgeois.fr" target="_blank" rel="noopener noreferrer"><span class="nav-long">gresset-bourgeois.fr</span><span class="nav-short">ngb.</span> ↗</a></li>
+            </ul>
+        </div>
+    </nav>
+
+    <!-- ======= PAGE HEADER ======= -->
+    <header class="page-header">
+        <div class="container">
+            <h1 class="page-header-title">Comment fonctionne Rendez-vous ?</h1>
+        </div>
+    </header>
+
+    <main>
+        <div class="container page-main">
+            <div class="article-content article-content--parts">
+                <p>Trois amis veulent se retrouver dans un bar ce soir. Francis part de Ramonville, Sébastien de Montaudran et Paulette
+                de Balma, tous à vélo, ou tous en transports en commun. Où se retrouver sans que personne ne passe sa soirée dans les transports ?</p>
+                <p>Rendez-vous cherche le bar qui convient le mieux au groupe, en tenant compte du mode de transport de chacun, et en
+                propose trois. Découvrez dans cette page comment, et les étapes qu&#39;il a fallu surmonter pour arriver là.</p>
+                <h2 id="etape-1-ou-est-chacun">Étape 1 : où est chacun ?</h2>
+                <p>On commence par indiquer d&#39;où part chaque participant, et comment il peut se déplacer (à pied, à vélo, en voiture, en
+                transports en commun, plusieurs choix possibles simultanés). On peut chercher deux sortes d&#39;emplacements.</p>
+                <p><strong>Des lieux</strong> : une entreprise, un bar, un stade, une boutique… Environ 17 400 lieux de l&#39;agglomération, tirés
+                d&#39;<a href="https://fr.wikipedia.org/wiki/OpenStreetMap" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>, sont chargés dans le navigateur à l&#39;ouverture de la
+                page (~490 Ko). La recherche se fait donc sur votre machine, sans aller-retour avec un serveur (meilleur pour l&#39;intéractivité) : les suggestions
+                apparaissent dès la deuxième lettre.</p>
+                <p><img src="assets/img/comment-ca-marche/kesako-recherche-lieu.webp" alt="lieux" width="640" height="520" loading="lazy"></p>
+                <p><strong>Des adresses</strong>, proposées par l&#39;<a href="https://fr.wikipedia.org/wiki/Interface_de_programmation" target="_blank" rel="noopener noreferrer">API</a> de la
+                <a href="https://geoservices.ign.fr/" target="_blank" rel="noopener noreferrer">Géoplateforme de l&#39;IGN</a>, l&#39;institut qui fait les cartes officielles françaises. Chaque
+                suggestion arrive avec ses coordonnées (latitude, longitude) : c&#39;est ce
+                <a href="https://fr.wikipedia.org/wiki/G%C3%A9ocodage" target="_blank" rel="noopener noreferrer">géocodage</a> qui permet de passer d&#39;une adresse à un point sur la carte, et
+                c&#39;est ce point qui est envoyé au calcul.</p>
+                <p><img src="assets/img/comment-ca-marche/kesako-recherche-adresse.webp" alt="adresses" width="640" height="520" loading="lazy"></p>
+                <p>Quelques sophistications pour que la recherche soit agréable :</p>
+                <ul>
+                <li><strong>les fautes de frappe passent</strong> : une faute permise à partir de 4 lettres, deux à partir de 8, une inversion de deux
+                lettres comptant pour une seule faute (c&#39;est la
+                <a href="https://fr.wikipedia.org/wiki/Distance_de_Damerau-Levenshtein" target="_blank" rel="noopener noreferrer">distance de Damerau-Levenshtein</a>). « esquriol » trouve
+                Esquirol. Un résultat sans faute passe toujours avant un résultat avec ;</li>
+                <li><strong>les mots peuvent rester incomplets</strong> : « jean jau » trouve la station Jean Jaurès, et la station de métro passe
+                avant le coiffeur du même nom, même si le coiffeur est plus près ;</li>
+                <li><strong>les abréviations courantes sont comprises</strong> : « st cyp » donne Saint-Cyprien (marche aussi pour ste, av, bd, pl, r) ;</li>
+                <li><strong>les anciens noms et les surnoms aussi</strong>, quand OpenStreetMap les connaît : « gaumont wilson » trouve le Pathé
+                Wilson, « tnt » le Théâtre de la Cité ;</li>
+                <li><strong>sur ordinateur, on peut cliquer sur la carte</strong> pour placer quelqu&#39;un : on fait alors l&#39;opération inverse, du point
+                vers l&#39;adresse (<a href="https://fr.wikipedia.org/wiki/G%C3%A9ocodage" target="_blank" rel="noopener noreferrer">géocodage inverse</a>). Pas disponible sur téléphone, où le doigt
+                n&#39;est pas assez précis et la fonctionnalité n&#39;aurait pas été ergonomique.</li>
+                </ul>
+                <h2 id="etape-2-le-calcul">Étape 2 : le calcul</h2>
+                <h3 id="qu-39-est-ce-que-le-meilleur-lieu">Qu&#39;est-ce que le « meilleur » lieu ?</h3>
+                <p>Le bar où la pinte est à 3 € ? Celui où le serveur est le plus sympa ? Le plus proche pour le groupe ?</p>
+                <p>Un programme répond mal aux deux premières questions. Google Maps donne bien une note sur 5, avec les prix et des avis, mais
+                c&#39;est un service fermé et payant, et je tiens à ce que l&#39;outil repose sur des données ouvertes. Ce sera donc au groupe
+                de trancher ces questions-là, l&#39;outil s&#39;occupant de la troisième.</p>
+                <p>Même « le plus proche pour le groupe » demande réflexion. On peut chercher le lieu qui minimise le temps total (ou, ce
+                qui revient au même, le temps moyen par personne). Mais imaginons deux bars : avec le premier, Francis met 10 min et Sébastien
+                30 min ; avec le second, chacun met 20 min. Le temps moyen est le même (20 min), et pourtant le second semble plus juste.</p>
+                <p>On propose donc d&#39;utiliser un score qui mélange les deux : <strong>(temps moyen + temps du plus long trajet) / 2</strong>, le plus petit
+                possible. Il choisit un lieu bon pour le groupe sans trop pénaliser celui qui vient de loin. Il a aussi une propriété
+                rassurante : allonger le trajet de quelqu&#39;un ne l&#39;améliore jamais. Ce qui n&#39;est d&#39;ailleurs pas le cas de tous les scores
+                « raisonnables ». Avec comme score « moyenne + écart entre le plus long et le plus court trajet », on préférait (20, 30) min à
+                (10, 30) min, c&#39;est-à-dire un lieu pire pour l&#39;un et pas meilleur pour l&#39;autre, au prétexte que les deux temps sont plus
+                proches.</p>
+                <p>Et le multimodal dans tout ça ? Pour chaque personne, on retient le plus rapide de ses modes : si Sébastien peut marcher ou
+                prendre le métro, son temps vers un bar est le meilleur des deux. Le temps compté est celui de porte à porte (marche
+                jusqu&#39;à l&#39;arrêt, attente, correspondances, et 5 min de pénalité pour se garer en voiture).</p>
+                <h3 id="une-vieille-question">Une vieille question</h3>
+                <p>Chercher le point qui minimise la somme des distances à un ensemble de points, c&#39;est un problème célèbre. Fermat l&#39;a
+                posé pour trois points au XVIIᵉ siècle, Torricelli l&#39;a résolu (c&#39;est le
+                <a href="https://fr.wikipedia.org/wiki/Point_de_Fermat" target="_blank" rel="noopener noreferrer">point de Fermat</a>), et Alfred Weber l&#39;a généralisé en 1909 au
+                <a href="https://en.wikipedia.org/wiki/Weber_problem" target="_blank" rel="noopener noreferrer">problème de Weber</a> : où construire une usine pour minimiser le transport
+                depuis ses fournisseurs et vers ses clients, chacun avec son poids. C&#39;est un problème classique de la logistique et de
+                l&#39;économie spatiale.</p>
+                <p>Pour trois points, il y a une construction à la règle et au compas ; pour quatre points formant un quadrilatère
+                convexe, c&#39;est l&#39;intersection des diagonales. Au-delà, pas de formule : on approche la solution, appelée
+                <a href="https://en.wikipedia.org/wiki/Geometric_median" target="_blank" rel="noopener noreferrer">médiane géométrique</a>, par un algorithme itératif, comme celui de
+                <a href="https://en.wikipedia.org/wiki/Geometric_median#Computation" target="_blank" rel="noopener noreferrer">Weiszfeld</a> (1937), qui se rapproche du minimum à chaque
+                tour.</p>
+                <p><img src="assets/img/comment-ca-marche/Geometric_median_example-svg.webp" alt="geometric_median" width="960" height="960" loading="lazy">
+                <em>La médiane géométrique (en jaune) des points bleu clair. Le point bleu foncé est le
+                <a href="https://fr.wikipedia.org/wiki/Barycentre" target="_blank" rel="noopener noreferrer">barycentre</a>, différent. (Crédit : Wikipédia en anglais)</em></p>
+                <p>Notre score, lui, mélange la moyenne et le plus long trajet. La moyenne seule donne le problème de Weber ; le plus long
+                trajet seul donne le <a href="https://en.wikipedia.org/wiki/Smallest-circle_problem" target="_blank" rel="noopener noreferrer">plus petit cercle englobant</a> (Sylvester,
+                1857). Les deux supposent la même chose, qui va nous poser problème.</p>
+                <h3 id="le-probleme-en-ville-la-distance-n-39-est-pas-le-temps">Le problème : en ville, la distance n&#39;est pas le temps</h3>
+                <p>En effet, ces problèmes sont posés dans un plan où la distance entre deux points est la distance à vol d&#39;oiseau. En ville, le
+                temps de trajet n&#39;a souvent pas grand-chose à voir avec elle.</p>
+                <p>En voiture, il vaut mieux faire un détour par le périphérique que traverser un lotissement plein de stops et de
+                priorités à droite (s&#39;il n&#39;y a pas de bouchons !).</p>
+                <p>Les réseaux de transports en commun sont souvent en étoile : les lignes de métro et de bus convergent vers quelques
+                points centraux. Aller vers le centre est rapide, passer d&#39;une branche de l&#39;étoile à une autre beaucoup moins. À
+                Toulouse :</p>
+                <ul>
+                <li>de Borderouge (terminus du métro B) à Jean Jaurès : 3,9 km ;</li>
+                <li>de Balma-Gramont (terminus du métro A) à Jean Jaurès : 3,7 km ;</li>
+                <li>entre les deux terminus : 2,8 km seulement.</li>
+                </ul>
+                <p>Un mardi soir, en métro, il faut 14 min de Borderouge à Jean Jaurès et 12 min de Balma-Gramont à Jean Jaurès, mais
+                26 min d&#39;un terminus à l&#39;autre, pourtant plus proches, avec un changement à Jean Jaurès. Un bus qui traverse d&#39;une
+                branche à l&#39;autre fait un peu mieux (23 min), sans changer la leçon : la distance ne dit pas grand-chose du temps.</p>
+                <p><img src="assets/img/comment-ca-marche/kesako-metro-etoile.webp" alt="Le métro de Toulouse" width="700" height="660" loading="lazy"></p>
+                <p>Cet effet n&#39;est pas spécifique à la ville rose. À Lyon comme à Prague, toutes les correspondances entre lignes de métro sont au
+                centre :</p>
+                <p><img src="assets/img/comment-ca-marche/kesako-etoile-lyon.webp" alt="Le métro de Lyon" width="700" height="660" loading="lazy"></p>
+                <p><img src="assets/img/comment-ca-marche/kesako-etoile-prague.webp" alt="Le métro de Prague" width="700" height="660" loading="lazy"></p>
+                <p>Pour les marcheurs et les cyclistes, ce sont les obstacles qui déforment les temps : la Garonne et les canaux ne se
+                traversent qu&#39;aux ponts. Du quai de la Daurade à la rive d&#39;en face, il y a 400 m à vol d&#39;oiseau, mais 920 m et 13 min
+                à pied par le pont Saint-Pierre. Exemple extrême : la péniche du Cri de la Mouette, sur le canal de Brienne, est à 73 m
+                de Friend&#39;s Café, sur l&#39;autre rive… et à 9 min à pied.</p>
+                <p><img src="assets/img/comment-ca-marche/kesako-garonne.webp" alt="D'une rive à l'autre" width="700" height="640" loading="lazy"></p>
+                <p>Et le multimodal complique encore : chacun vit dans sa propre géographie. Pour Francis à vélo, le centre est à un quart
+                d&#39;heure ; pour Sébastien, tout ce qui est près d&#39;une station de métro est « près », le reste beaucoup moins. Il n&#39;y a pas une
+                distance commune à minimiser, mais une par personne.</p>
+                <p>Cela casse aussi l&#39;algorithme de Weiszfeld. Il marche parce que la somme des distances est une
+                <a href="https://fr.wikipedia.org/wiki/Fonction_convexe" target="_blank" rel="noopener noreferrer">fonction convexe</a> : un seul minimum local, et chaque pas descend vers ce
+                fond. Un temps de trajet en transports en commun n&#39;a pas cette forme : il fait un creux autour de chaque station de
+                métro et saute d&#39;un coup quand on passe d&#39;un côté à l&#39;autre d&#39;un pont. En descendant la pente, on finit dans le premier
+                creux venu, pas forcément le minimum global.</p>
+                <p>Essayons quand même. Francis part de Ramonville, Sébastien de Montaudran, Paulette de Balma. On calcule leur médiane
+                géométrique et on prend le bar le plus proche : le PK, à Montaudran. Sur ce triangle, la médiane tombe pile sur
+                Sébastien : quand un angle du triangle dépasse 120°, le point de Fermat est ce sommet-là. Le bar le plus proche est
+                donc parfait pour Sébastien, beaucoup moins pour Paulette. Score : 37 min à vélo, alors que le meilleur bar (Le Trio,
+                avenue Jean Chaubet) fait 30 min ; 39 min en transports en commun, contre 28 min pour le meilleur (Dream O&#39;Clock, allées
+                Jean Jaurès). Et le bar proposé est le même quel que soit le mode : la géométrie ne sait pas que Sébastien a un
+                métro à côté de chez lui.</p>
+                <p><img src="assets/img/comment-ca-marche/kesako-weber.webp" alt="La médiane géométrique" width="700" height="660" loading="lazy"></p>
+                <p>Sur 30 groupes tirés au hasard (la comparaison à la fin), ce bar est en médiane 2 min moins bon que le meilleur à
+                vélo, et 5,5 min en transports en commun, jusqu&#39;à 30 min de différence pour le pire groupe.</p>
+                <h3 id="changer-de-question-choisir-parmi-les-bars">Changer de question : choisir parmi les bars</h3>
+                <p>Puisqu&#39;on ne sait pas trouver le meilleur point de la ville, on change de question : on cherche le meilleur <strong>bar</strong>.
+                L&#39;espace des solutions passe de toutes les coordonnées de l&#39;agglomération (un espace continu) à une liste finie : les
+                316 bars, pubs et brasseries en plein air qu&#39;OpenStreetMap connaît dans la zone Tisséo.</p>
+                <p>L&#39;algorithme naïf devient alors très simple :</p>
+                <ol>
+                <li>pour chaque bar, calculer le temps de trajet de chaque participant, avec chacun de ses modes ;</li>
+                <li>en déduire le score de chaque bar ;</li>
+                <li>garder les meilleurs.</li>
+                </ol>
+                <p>Reste à obtenir ces temps. Au départ, l&#39;outil tournait entièrement dans le navigateur et utilisait des services publics :</p>
+                <ul>
+                <li><a href="https://openrouteservice.org/" target="_blank" rel="noopener noreferrer">openrouteservice</a> pour la marche, le vélo et la voiture, d&#39;après le réseau routier
+                d&#39;OpenStreetMap. Un seul appel donne une matrice de temps (tous les participants vers tous les candidats), mais le
+                quota gratuit est de 50 matrices par jour, partagé par tous les visiteurs du site ;</li>
+                <li><a href="https://transitous.org/" target="_blank" rel="noopener noreferrer">Transitous</a> pour les transports en commun, un service communautaire gratuit construit
+                sur le moteur de calcul d&#39;itinéraires MOTIS. Il calcule un trajet à la fois, environ 1,4 s par trajet ;</li>
+                <li>plus tard, en option, l&#39;<a href="https://data.toulouse-metropole.fr/" target="_blank" rel="noopener noreferrer">API de Tisséo</a> : bien plus rapide (une vingtaine de
+                trajets en 2 s), mais elle demande une clé et ne couvre que le réseau Tisséo : ni les trains régionaux
+                (TER), ni les cars du département (liO).</li>
+                </ul>
+                <p>La méthode naïve ne tiendrait pas la route : 316 bars × 3 participants, c&#39;est près de 950 trajets en transports en
+                commun, soit une vingtaine de minutes avec Transitous, ou quelques minutes avec Tisséo sur un quota qu&#39;on ne maitrise
+                pas. Personne n&#39;attend vingt minutes pour savoir où boire un verre.</p>
+                <h3 id="premiere-solution-chercher-autour-du-barycentre">Première solution : chercher autour du barycentre</h3>
+                <p>À défaut d&#39;être exacte, la géométrie donne une idée de la zone où chercher. La première version de l&#39;outil prenait le
+                barycentre des points de départ et n&#39;évaluait que 8 bars autour.
+                Huit, parce qu&#39;il faut un trajet par participant et par bar : 24 trajets pour trois personnes, une demi-minute avec
+                Transitous.</p>
+                <p>Quels 8 bars ? Les plus proches du barycentre, c&#39;est tentant mais mauvais : les bars vont généralement par grappes, autour d&#39;une
+                place ou le long d&#39;une rue. Place de la Trinité, il y en a douze à quelques pas les uns des autres.</p>
+                <p><img src="assets/img/comment-ca-marche/kesako-trinite.webp" alt="Place de la Trinité" width="700" height="640" loading="lazy"></p>
+                <p>Les 8 plus proches sont donc souvent dans la même grappe, avec des temps presque identiques : on paie 24 trajets pour la même information, et
+                les trois propositions finales sont trois bars voisins. Mesuré : avec cette règle, deux des trois propositions étaient
+                à moins de 300 m l&#39;une de l&#39;autre dans les deux tiers des cas.</p>
+                <p>On impose donc un écart : on prend les bars du plus proche au plus loin, en sautant ceux qui sont à moins de 700 m d&#39;un
+                bar déjà choisi, et on élargit le cercle de recherche (1 km au départ, puis 500 m de plus à chaque fois) jusqu&#39;à en
+                avoir 8.</p>
+                <table>
+                <thead>
+                <tr>
+                <th></th>
+                <th></th>
+                </tr>
+                </thead>
+                <tbody><tr>
+                <td><img src="assets/img/comment-ca-marche/kesako-barycentre-0.webp" alt="" width="700" height="660" loading="lazy"></td>
+                <td><img src="assets/img/comment-ca-marche/kesako-barycentre-1.webp" alt="" width="700" height="660" loading="lazy"></td>
+                </tr>
+                <tr>
+                <td><img src="assets/img/comment-ca-marche/kesako-barycentre-2.webp" alt="" width="700" height="660" loading="lazy"></td>
+                <td><img src="assets/img/comment-ca-marche/kesako-barycentre-3.webp" alt="" width="700" height="660" loading="lazy"></td>
+                </tr>
+                </tbody></table>
+                <p><img src="assets/img/comment-ca-marche/kesako-barycentre-8.webp" alt="Les 8 bars" width="700" height="660" loading="lazy"></p>
+                <p>Cette méthode ne garantit rien, mais elle trouve vite un lieu raisonnable, sans service propriétaire. Elle a surtout un
+                défaut de fond : <strong>elle ignore les modes de transport</strong>. Le barycentre est le même que tout le monde marche ou que
+                tout le monde prenne le métro. Sur les 30 groupes, quand tout le monde est à vélo, le meilleur des 8 bars est en médiane le
+                meilleur bar de la ville, et au pire à 1 min. En transports en commun, l&#39;écart est de 0,5 min en médiane, mais monte
+                jusqu&#39;à 13 min. Le meilleur bar est alors souvent en dehors du cercle, près d&#39;une station de métro : pour nos trois
+                amis, 39 min pour le meilleur des 8, contre 28 min pour Dream O&#39;Clock, à Jean Jaurès.</p>
+                <p>Pondérer chacun par la vitesse de son mode (la médiane géométrique pondérée) a été essayé : c&#39;est pire. La médiane
+                minimise une somme, donc elle se désintéresse de celui qui vient de loin, justement celui que notre score protège.</p>
+                <h3 id="changer-d-39-echelle-un-serveur-a-la-maison">Changer d&#39;échelle : un serveur à la maison</h3>
+                <p>Le vrai verrou, ce sont les services de calcul : lents, limités en nombre d&#39;appels, et chacun calcule un trajet à la
+                fois. Or <a href="https://github.com/motis-project/motis" target="_blank" rel="noopener noreferrer">MOTIS</a>, le moteur derrière Transitous, est un logiciel libre qu&#39;on
+                peut faire tourner soi-même, avec les horaires de Tisséo (publiés au format
+                <a href="https://fr.wikipedia.org/wiki/General_Transit_Feed_Specification" target="_blank" rel="noopener noreferrer">GTFS</a>) et la carte d&#39;OpenStreetMap. Il calcule aussi
+                les temps à pied, à vélo et en voiture, ce qui remplace totalement openrouteservice.</p>
+                <p>Le service public de Transitous tourne sur des machines prêtées par des bénévoles, et la puissance de calcul ne pousse
+                pas dans les arbres (n&#39;en déplaise à <a href="https://www.ign.com/articles/openai-ceo-sam-altman-thinks-its-terrible-for-you-to-have-ram-in-your-gaming-pc" target="_blank" rel="noopener noreferrer">Sam Altman</a>).
+                La solution : investir dans un petit serveur à la maison, avec notre propre instance de MOTIS. 300 € pour un mini-PC reconditionné (6
+                cœurs, 16 Go de mémoire, 512 Go de disque), branché derrière la box.</p>
+                <p>Plus de quota, plus d&#39;aller-retour sur internet pour chaque trajet. La page envoie une seule question au serveur (les
+                positions, les modes, l&#39;heure), et le serveur renvoie les propositions.</p>
+                <p>Peut-on enfin tout calculer ? Oui. À vélo, c&#39;est même facile : MOTIS donne d&#39;un coup les temps exacts d&#39;une
+                personne vers tous les bars, 0,3 s pour trois personnes. En transports en commun, il faut un calcul par personne et par
+                bar, soit près de 950 trajets pour trois personnes : 9,5 s sur ce serveur, 6 calculs à la fois. C&#39;est la force
+                brute : elle donne à coup sûr le meilleur bar. Mais c&#39;est encore trop long pour un outil qu&#39;on veut ressenti comme instantané, et ça
+                ne passe pas à l&#39;échelle : pour les 1 450 restaurants, ou une ville plus grande, le temps grandit avec le nombre de
+                lieux.</p>
+                <h3 id="estimer-tout-calculer-exactement-peu">Estimer tout, calculer exactement peu</h3>
+                <p>MOTIS peut en fait répondre à deux questions différentes.</p>
+                <p><strong>Le calcul exact</strong> : « pour être à ce bar à 19h10 au plus tard, quel est le meilleur trajet ? ». MOTIS cherche le
+                trajet complet : quelle ligne, quel arrêt, quelle correspondance, et le tracé à dessiner sur la carte. Il faut un
+                calcul par personne et par bar, environ 20 ms chacun.</p>
+                <p><strong>L&#39;estimation</strong> : « en partant de chez moi à 18h, à quelle heure j&#39;arrive à chacun des bars ? ». MOTIS explore le
+                réseau une seule fois depuis le point de départ (avec l&#39;algorithme RAPTOR, une passe par correspondance supplémentaire)
+                et lit l&#39;heure d&#39;arrivée à toutes les destinations d&#39;un coup. Un seul calcul par personne, quel que soit le nombre de
+                bars. Mais ça ne répond pas tout à fait à la question posée (on veut arriver pour 19h, pas partir à 18h), et le temps
+                obtenu est souvent trop long de quelques minutes, parfois de plus de 10. Assez bon pour trier, pas pour classer.</p>
+                <p><img src="assets/img/comment-ca-marche/kesako-cout-estimation.webp" alt="Coût de l'estimation selon le nombre de bars" width="1280" height="736" loading="lazy"></p>
+                <p>Une estimation vers les 316 bars prend 1,2 s, contre 14 ms vers un seul : c&#39;est plus long, mais 3,5 fois moins que
+                316 estimations séparées. Chaque bar ajoute environ 4 ms, mais l&#39;exploration du réseau n&#39;est faite qu&#39;une fois.</p>
+                <p>D&#39;où une méthode hiérarchique, du grossier au fin :</p>
+                <ol>
+                <li><strong>estimer</strong> le temps de chacun vers tous les candidats (une recherche par personne) ;</li>
+                <li>garder les 20 meilleurs selon cette estimation, et <strong>calculer exactement</strong> les temps vers eux seulement ;</li>
+                <li>classer avec les temps exacts, et proposer les 3 meilleurs.</li>
+                </ol>
+                <p>Pour trois personnes et les bars, l&#39;estimation prend une demi-seconde et les calculs exacts un quart de seconde. Et le
+                résultat ne perd presque rien face à la force brute (voir la comparaison).</p>
+                <h3 id="regrouper-les-bars-en-zones">Regrouper les bars en zones</h3>
+                <p>Dernière astuce pour accélérer le calcul. On l&#39;a vu, deux bars à 50 m l&#39;un de l&#39;autre sont presque équivalents pour le groupe. Alors
+                pourquoi les évaluer tous les deux ? On regroupe les bars proches en <strong>zones</strong>, et on n&#39;estime que le temps vers un bar
+                de chaque zone, son <strong>représentant</strong>.</p>
+                <h4 id="fabriquer-les-zones">Fabriquer les zones</h4>
+                <p>Les zones sont calculées une fois pour toutes, à partir des données d&#39;OpenStreetMap :</p>
+                <ol>
+                <li>on mesure le temps à pied (avec MOTIS) entre chaque bar et ses voisins à moins de 400 m à vol d&#39;oiseau. Au-delà, il
+                faudrait plus de 5 min de marche de toute façon ;</li>
+                <li>au départ, chaque bar est seul dans son groupe ;</li>
+                <li>pour deux groupes, on regarde la plus longue marche entre un bar de l&#39;un et un bar de l&#39;autre. On fusionne les deux
+                groupes pour lesquels elle est la plus courte, à condition qu&#39;elle reste sous 5 min ;</li>
+                <li>on recommence jusqu&#39;à ce qu&#39;aucune fusion ne soit possible.</li>
+                </ol>
+                <p>C&#39;est le <a href="https://en.wikipedia.org/wiki/Complete-linkage_clustering" target="_blank" rel="noopener noreferrer">regroupement hiérarchique à lien complet</a>, avec le
+                temps de marche comme distance. Le « lien complet » garantit qu&#39;aucune zone ne fait plus de 5 min à pied d&#39;un bout à
+                l&#39;autre. La variante plus naïve, qui relie de proche en proche les bars à moins de X mètres, s&#39;emballe : à 250 m, elle
+                fabriquait une « zone » de 115 bars étalée sur 2,3 km.</p>
+                <table>
+                <thead>
+                <tr>
+                <th></th>
+                <th></th>
+                </tr>
+                </thead>
+                <tbody><tr>
+                <td><img src="assets/img/comment-ca-marche/zones-etapes-00-depart.webp" alt="" width="700" height="760" loading="lazy"></td>
+                <td><img src="assets/img/comment-ca-marche/zones-etapes-01a-possibles.webp" alt="" width="700" height="760" loading="lazy"></td>
+                </tr>
+                <tr>
+                <td><img src="assets/img/comment-ca-marche/zones-etapes-01b-fusions.webp" alt="" width="700" height="760" loading="lazy"></td>
+                <td><img src="assets/img/comment-ca-marche/zones-etapes-02b-fusions.webp" alt="" width="700" height="760" loading="lazy"></td>
+                </tr>
+                <tr>
+                <td><img src="assets/img/comment-ca-marche/zones-etapes-03b-fusions.webp" alt="" width="700" height="760" loading="lazy"></td>
+                <td><img src="assets/img/comment-ca-marche/zones-etapes-06-zones.webp" alt="" width="700" height="760" loading="lazy"></td>
+                </tr>
+                </tbody></table>
+                <p><em>16 bars entre Compans et Arnaud-Bernard. Une arête relie deux groupes qui peuvent fusionner ; à la fin, la fusion la
+                moins longue dépasserait 5 min, elle est refusée.</em></p>
+                <p>Le représentant d&#39;une zone est le bar le plus proche de son centre. Comme les zones apparaissent dans les résultats,
+                elles ont un nom, choisi automatiquement :</p>
+                <ul>
+                <li>un bar seul donne son nom à sa zone ;</li>
+                <li>sinon, la zone prend le nom de l&#39;arrêt de métro ou de bus le plus proche de son représentant ;</li>
+                <li>si plusieurs zones tombent sur le même arrêt, la plus proche garde son nom ; les autres prennent le nom de leur rue la
+                plus représentée qui n&#39;est pas déjà prise.</li>
+                </ul>
+                <p>Pour Toulouse, les 316 bars forment 161 zones. La plus grande, place de la Trinité, compte 12 bars ; 104 bars restent
+                seuls dans leur zone.</p>
+                <p><img src="assets/img/comment-ca-marche/zones-distribution.webp" alt="zones_distribution" width="1440" height="640" loading="lazy"></p>
+                <p><img src="assets/img/comment-ca-marche/kesako-zones-centre.webp" alt="Les zones du centre-ville" width="700" height="660" loading="lazy"></p>
+                <p>Un bar seul n&#39;est pas forcément perdu en pleine campagne : la marche compte, pas la distance. La péniche du Cri de la
+                Mouette, à 73 m d&#39;un café mais à 9 min à pied, n&#39;a personne dans sa zone.</p>
+                <h4 id="se-servir-des-zones">Se servir des zones</h4>
+                <p>La méthode hiérarchique devient :</p>
+                <ol>
+                <li><strong>estimer</strong> les temps vers le représentant de chaque zone (161 au lieu de 316 bars) ;</li>
+                <li><strong>calculer exactement</strong> les temps vers les représentants des 20 meilleures zones ;</li>
+                <li>garder les 3 meilleures zones à au moins 500 m les unes des autres ;</li>
+                <li>dans chacune, <strong>calculer exactement</strong> les temps vers au plus 5 bars, et proposer le meilleur de chaque zone.</li>
+                </ol>
+                <p>Pour Francis, Sébastien et Paulette en transports en commun :</p>
+                <table>
+                <thead>
+                <tr>
+                <th></th>
+                <th></th>
+                </tr>
+                </thead>
+                <tbody><tr>
+                <td><img src="assets/img/comment-ca-marche/kesako-entonnoir-1.webp" alt="" width="700" height="660" loading="lazy"></td>
+                <td><img src="assets/img/comment-ca-marche/kesako-entonnoir-2.webp" alt="" width="700" height="660" loading="lazy"></td>
+                </tr>
+                <tr>
+                <td><img src="assets/img/comment-ca-marche/kesako-entonnoir-3.webp" alt="" width="700" height="660" loading="lazy"></td>
+                <td><img src="assets/img/comment-ca-marche/kesako-entonnoir-4.webp" alt="" width="700" height="660" loading="lazy"></td>
+                </tr>
+                </tbody></table>
+                <p>Au total, 3 estimations et 78 trajets exacts au lieu de 950, et le meilleur bar de la ville en tête : Dream O&#39;Clock,
+                28 min.</p>
+                <p>Pourquoi au moins 500 m entre les zones ? Sans cette règle, les trois meilleurs bars sont en médiane à 96 m les uns des
+                autres, et deux d&#39;entre eux sont dans la même zone dans 25 cas sur 30. Proposer trois bars de la même place, ce n&#39;est
+                pas proposer trois choix vraiment différents.</p>
+                <p>Pourquoi 5 bars au plus par zone, et lesquels ? Dans une grande zone, les bars les plus proches du représentant
+                donneraient à peu près les mêmes temps que lui. On les choisit donc
+                <a href="https://en.wikipedia.org/wiki/Farthest-first_traversal" target="_blank" rel="noopener noreferrer">le plus loin possible les uns des autres</a> : à chaque fois, le
+                bar le plus éloigné de ceux déjà choisis. C&#39;est là, pas autour du barycentre, que cette règle a fait ses preuves. Les
+                autres bars de la zone restent proposés, et leurs temps sont calculés si on clique dessus. C&#39;est la même logique que pour l&#39;étape précédente, mais à un niveau en dessous.</p>
+                <p>Les bars d&#39;une même zone sont-ils vraiment équivalents ? Mesuré sur les 30 groupes, en regardant pour chaque zone le
+                bar le plus éloigné du représentant en score : à vélo, l&#39;écart est de 0,4 min en médiane (1 min pour 9 zones sur 10) ;
+                en transports en commun, 1 min en médiane, 3 min pour 9 zones sur 10, et jusqu&#39;à 14 min. Souvent oui, donc, pas
+                toujours en transports en commun : un bar à 3 min de marche de plus peut faire rater une correspondance. C&#39;est pour ça
+                qu&#39;on ne s&#39;arrête pas au représentant et qu&#39;on calcule aussi des bars à l&#39;intérieur des zones retenues.</p>
+                <p>Les résultats montrent le meilleur bar et sa zone, qui parle souvent autant que le bar (« place de la Trinité ») et
+                laisse au groupe le choix sur place.</p>
+                <p>Ce que les zones apportent, c&#39;est donc surtout un gain de temps et de pertinence des résultats proposés, mais elles ne trouvent pas un meilleur bar que l&#39;algorithme sans zones. Elles
+                divisent par deux le travail de l&#39;estimation, la partie la plus lente, et réduisent les calculs exacts dans les cas
+                difficiles. Et elles donnent à la réponse la forme qu&#39;on voulait : des quartiers où on a le choix, plutôt qu&#39;une adresse
+                unique.</p>
+                <p>Comme on n&#39;évalue pas tous les bars, rien ne garantit mathématiquement que le meilleur soit parmi les trois proposés.
+                Reste à mesurer à quel point on s&#39;en éloigne.</p>
+                <h2 id="comparer-les-methodes">Comparer les méthodes</h2>
+                <p>On compare les méthodes sur deux critères :</p>
+                <ul>
+                <li><strong>le temps de réponse</strong>, entre le clic et l&#39;affichage des propositions : c&#39;est ce qui rend l&#39;outil agréable ou
+                pénible ;</li>
+                <li><strong>l&#39;écart au meilleur bar</strong> : la différence de score entre le bar proposé en premier et le meilleur bar de toute la
+                ville, en minutes et en pourcentage.</li>
+                </ul>
+                <p>Pour connaître le meilleur bar, on fait tourner MOTIS sur un PC et on calcule, avec un peu de patience, les temps
+                exacts de chaque participant vers chacun des 316 bars. Cet « oracle » sert de référence.</p>
+                <p>Les groupes de test : 30 groupes de trois personnes tirés au hasard dans l&#39;agglomération, une fois tous à vélo, une
+                fois tous en transports en commun, un mardi à 19h. Les méthodes comparées :</p>
+                <ol>
+                <li>le bar le plus proche de la médiane géométrique (Weiszfeld) ;</li>
+                <li>le barycentre et 8 bars espacés de 700 m (la première version de l&#39;outil) ;</li>
+                <li>la force brute, tous les bars en exact ;</li>
+                <li>la méthode hiérarchique avec les zones (l&#39;outil aujourd&#39;hui).</li>
+                </ol>
+                <p><img src="assets/img/comment-ca-marche/kesako-comparaison-ecarts.webp" alt="Écart au meilleur bar" width="1600" height="736" loading="lazy"></p>
+                <p>Attention, l&#39;échelle des temps est logarithmique : chaque graduation vaut dix fois la précédente, et une barre
+                à peine plus haute qu&#39;une autre peut cacher un calcul dix fois plus long.</p>
+                <p><img src="assets/img/comment-ca-marche/kesako-comparaison-temps.webp" alt="Temps de calcul" width="1760" height="736" loading="lazy"></p>
+                <p>Ce qu&#39;on en retient :</p>
+                <ul>
+                <li><strong>la médiane géométrique</strong> est la plus rapide (un seul bar à calculer) et de loin la moins bonne : 2 min de trop en
+                médiane à vélo, 5,5 min en transports en commun, jusqu&#39;à 30 min. Elle ne regarde ni les modes, ni le réseau, ni le
+                plus long trajet ;</li>
+                <li><strong>le barycentre et ses 8 bars</strong> s&#39;en sortent très bien à vélo, où la géométrie dit à peu près la vérité. En
+                transports en commun, c&#39;est bien en médiane (0,5 min) mais parfois raté de 13 min. Et sa rapidité ici est trompeuse :
+                sur notre MOTIS, 0,24 s ; avec les services qu&#39;il utilisait vraiment, mesurés le même jour sur 3 groupes, 69 s avec
+                Transitous et 3 s avec l&#39;API Tisséo ;</li>
+                <li><strong>la force brute</strong> est parfaite par définition, et rapide à vélo. En transports en commun, 9,5 s ;</li>
+                <li><strong>la méthode hiérarchique avec les zones</strong> trouve le meilleur bar de la ville dans 28 groupes sur 30 en transports en commun (au
+                pire 1,5 min de trop), et 26 sur 30 à vélo (au pire 0,2 min), en moins d&#39;une seconde. Sur le serveur, qui a moins de
+                cœurs que le PC des mesures, c&#39;est 1,2 s en médiane pour des bars.</li>
+                </ul>
+                <p>Bref, on garde presque toute la qualité de la force brute pour un dixième de son temps. Ce qui reste à gagner se joue
+                maintenant sur la vitesse, pas sur la qualité.</p>
+                <p>Une précision sur l&#39;honnêteté de la comparaison : la médiane géométrique ne calcule qu&#39;un bar, le barycentre 8, et il
+                garde le meilleur des 8. Les mesures portent sur des bars, un mardi à 19h, et sur des groupes dont les points de
+                départ sont tirés parmi les lieux d&#39;OpenStreetMap, donc plus souvent en ville qu&#39;en grande périphérie.</p>
+                <h2 id="a-cote-pourquoi-donner-une-heure-de-rendez-vous">À côté : pourquoi donner une heure de rendez-vous ?</h2>
+                <p>À pied ou à vélo, le temps de trajet ne dépend presque pas de l&#39;heure. En transports en commun, si : le métro A passe
+                toutes les 2 min vers 17h, toutes les 7 min à 21h et toutes les 8 min après 23h, et certains bus pas du tout le soir. En voiture aussi, à cause des
+                bouchons… mais notre modèle les ignore : il roule à la vitesse limite, à toute heure. Une piste d&#39;amélioration à part
+                entière.</p>
+                <p>Pourquoi une heure ronde, au quart d&#39;heure, et pas 19h23 ? D&#39;abord parce qu&#39;on ne se donne pas rendez-vous à 19h23
+                (sauf si on est le genre de personne à écorcher des chats). Ensuite parce que les horaires créent des effets de bord. Pour un rendez-vous à 19h
+                pile, le bus qui arrive à 19h01 ne compte pas, il faut prendre celui d&#39;avant. D&#39;Aeroscopia, à Beauzelle, au Brennans&#39; Snug, à
+                Seilh : le bus 71 qui part à 18h48 arrive à 19h04, 16 min de trajet. Pour être là à 19h pile, il faut celui de 18h18,
+                qui arrive à 18h37 : 42 min, dont 23 à attendre devant le bar.</p>
+                <p>On accepte donc <strong>jusqu&#39;à 10 min de retard</strong> : un trajet qui arrive entre 19h et 19h10 est valable. Arriver en avance
+                est permis aussi, mais l&#39;attente jusqu&#39;à 19h compte dans le temps de trajet (sinon un bus qui arrive à 18h15 aurait
+                l&#39;air aussi bon qu&#39;un bus qui arrive à 18h55). Mesuré : entre 5 et 15 min de tolérance, les propositions changent peu.
+                À 0 min, le premier bar proposé change dans quatre cas sur cinq.</p>
+                <h2 id="pistes-d-39-amelioration">Pistes d&#39;amélioration</h2>
+                <p>On peut toujours faire mieux, le diable se cache dans les détails.</p>
+                <ul>
+                <li><strong>Un moteur fait maison.</strong> MOTIS n&#39;est pas fait pour notre calcul : chaque estimation repart de zéro, sans réutiliser
+                ce qui a déjà été calculé. Il fait aussi bien plus que ce dont on a besoin (recherche d&#39;adresses, tuiles de carte,
+                calcul sur carte graphique…). Un moteur de transports en commun écrit pour ce seul usage, par exemple en Rust (pour
+                l&#39;intérêt pédagogique, plus que pour la vitesse : MOTIS est déjà en C++), serait plus léger et pourrait évaluer chaque
+                bar exactement.</li>
+                <li><strong>Calculer pendant qu&#39;on remplit le formulaire.</strong> Plutôt que d&#39;attendre le clic, envoyer chaque position dès qu&#39;elle
+                est saisie : l&#39;estimation, la partie la plus longue, serait prête avant le clic. Pour des bars, elle pèse
+                à peu près la moitié du calcul.</li>
+                <li><strong>La voiture aux heures de pointe</strong>, avec des temps qui dépendent de l&#39;heure.</li>
+                </ul>
+            </div>
+        </div>
+    </main>
+
+    <!-- ======= FOOTER ======= -->
+    <footer class="footer">
+        <div class="footer-inner">
+            <span class="footer-text">© 2026 <a href="https://gresset-bourgeois.fr">Nicolas Gresset-Bourgeois</a></span>
+            <span class="footer-text">Toulouse, France &middot; <a href="comment-ca-marche">comment ça marche</a> &middot; <a href="legal">mentions légales et confidentialité</a></span>
+        </div>
+    </footer>
+
+</body>
+
+</html>

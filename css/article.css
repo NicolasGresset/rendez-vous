@@ -1,0 +1,86 @@
+/* article.css - Long-form text: the legal notice (legal.html) and how the tool works (comment-ca-marche.html) */
+
+.article-content {
+    font-family: var(--font-sans);
+    font-size: var(--text-2xl);
+    line-height: 1.65;
+    color: var(--color-text-secondary);
+    max-width: 680px;
+}
+
+.article-content h2 {
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: var(--color-text-primary);
+    margin: 2.5rem 0 1rem;
+}
+
+.article-content p { margin-bottom: 1.25rem; }
+
+.article-content a {
+    color: var(--color-accent);
+    text-decoration: underline;
+    text-decoration-color: rgba(74, 144, 217, 0.4);
+}
+.article-content a:hover { color: var(--color-accent-light); }
+
+.article-content code {
+    font-family: ui-monospace, monospace;
+    font-size: 0.85em;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    padding: 0.1em 0.35em;
+    border-radius: 3px;
+    color: var(--color-accent-light);
+}
+
+.article-content ul {
+    padding-left: 1.5rem;
+    margin-bottom: 1.25rem;
+}
+
+.article-content h3 {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--color-text-primary);
+    margin: 2rem 0 0.75rem;
+}
+.article-content h4 {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--color-text-primary);
+    margin: 1.75rem 0 0.5rem;
+}
+/* A long article in parts (comment-ca-marche.html): its parts stand out from their sections */
+.article-content--parts h2 { font-size: 1.5rem; margin-top: 3.5rem; }
+.article-content--parts h3 { font-size: 1.2rem; }
+
+/* A heading reached by its link is not hidden under the fixed navigation */
+.article-content :is(h2, h3, h4) { scroll-margin-top: calc(var(--nav-height) + 1rem); }
+
+.article-content ol {
+    padding-left: 1.5rem;
+    margin-bottom: 1.25rem;
+}
+.article-content li { margin-bottom: 0.35rem; }
+.article-content strong { color: var(--color-text-primary); }
+
+/* Figures: as wide as the text, never wider; their size is in the page (no shift while they load) */
+.article-content img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin: 1.5rem auto;
+    border-radius: 6px;
+}
+.article-content p:has(> img:only-child) { margin-bottom: 0; }
+
+/* Two figures side by side (Markdown tables with an empty header) */
+.article-content table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 1.5rem 0;
+}
+.article-content thead { display: none; }
+.article-content td { width: 50%; padding: 0.25rem; vertical-align: top; }
+.article-content td img { margin: 0; }
