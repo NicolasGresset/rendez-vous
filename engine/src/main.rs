@@ -10,6 +10,9 @@
 //! - `engine profile <osm.pbf> <gtfs-dir> <places.json> <YYYYMMDD> <HH:MM> <lat,lon> [category]`:
 //!   one participant on foot and transit, a meeting at that time: the best time to every place
 //!   (the profile scan), the best places of a category, and the trip to the first one.
+//! - `engine oracle <osm.pbf> <gtfs-dir> <places.json> <groups.json> <oracle-dir> <YYYYMMDD> <HH:MM>`:
+//!   for the groups of `scripts/eval/kesako.js` (`drawGroups`, as JSON), each person's transit and
+//!   walking times to every bar of its oracle, beside MOTIS's; tab-separated, for comparison.
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
@@ -27,7 +30,8 @@ const USAGE: &str = "usage:
   engine stats <gtfs-dir> <YYYYMMDD> [HH:MM HH:MM]
   engine walks <osm.pbf> <gtfs-dir> <places.json> [<stop name or id> <stop name or id>]
   engine route <osm.pbf> <gtfs-dir> <YYYYMMDD> <HH:MM> <lat,lon> <lat,lon>
-  engine profile <osm.pbf> <gtfs-dir> <places.json> <YYYYMMDD> <HH:MM> <lat,lon> [category]";
+  engine profile <osm.pbf> <gtfs-dir> <places.json> <YYYYMMDD> <HH:MM> <lat,lon> [category]
+  engine oracle <osm.pbf> <gtfs-dir> <places.json> <groups.json> <oracle-dir> <YYYYMMDD> <HH:MM>";
 
 /// Walks between stops, and between a place and a stop (stated by the user 2026-12-09).
 const MAX_TRANSFER: u32 = 10 * 60;
@@ -50,6 +54,9 @@ fn main() -> ExitCode {
         }
         ["profile", osm, gtfs, places, date, time, from, category] => {
             profile(osm, gtfs, places, date, time, from, category)
+        }
+        ["oracle", osm, gtfs, places, groups, dir, date, time] => {
+            oracle(osm, gtfs, places, groups, dir, date, time)
         }
         _ => Err(USAGE.to_string()),
     };
@@ -527,7 +534,7 @@ fn profile(
     );
 
     let mut ranked: Vec<(Time, usize)> = (0..targets.len())
-        .filter(|&i| targets[i].category == category)
+        .filter(|&i| targets[i].category == category || targets[i].id == category)
         .filter_map(|i| best[i].map(|(time, _)| (time, i)))
         .collect();
     ranked.sort_unstable();
@@ -598,4 +605,107 @@ fn profile(
 
 fn ms(start: Instant) -> f64 {
     start.elapsed().as_secs_f64() * 1000.0
+}
+
+fn oracle(
+    osm_path: &str,
+    gtfs: &str,
+    places_path: &str,
+    groups_path: &str,
+    dir: &str,
+    date: &str,
+    time: &str,
+) -> Result<(), String> {
+    let date = Date::parse(date).ok_or(format!("not a date: {date}\n{USAGE}"))?;
+    let meeting = clock(time).ok_or(format!("not a time: {time}\n{USAGE}"))?;
+    let read_json = |path: &Path| -> Result<serde_json::Value, String> {
+        let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
+    };
+    let groups = read_json(Path::new(groups_path))?;
+    let network = load_network(osm_path, gtfs)?;
+    let Network {
+        graph,
+        feed,
+        stops,
+        transfers,
+    } = &network;
+    let targets = places::load_targets(Path::new(places_path)).map_err(|e| e.to_string())?;
+    let index: std::collections::HashMap<&str, usize> = targets
+        .iter()
+        .enumerate()
+        .map(|(i, t)| (t.id.as_str(), i))
+        .collect();
+    let (connections, runs) = feed.connections(date, meeting - LONGEST, meeting + TOLERANCE);
+    let sorted = csa::by_arrival(&connections);
+    let longest_walk = walk::reach(3 * 3600);
+    let mut search = Search::default();
+
+    println!("group\tperson\tbar\tours_transit\tmotis_transit\tours_walk\tmotis_walk");
+    for group in groups.as_array().ok_or("groups: not a list")? {
+        let id = group["id"].as_str().ok_or("group without id")?;
+        let oracle = read_json(&Path::new(dir).join(format!("oracle-{id}.json")))?;
+        let bars: Vec<usize> = oracle["bars"]
+            .as_array()
+            .ok_or("oracle without bars")?
+            .iter()
+            .map(|b| {
+                index
+                    .get(b.as_str().unwrap_or(""))
+                    .copied()
+                    .ok_or(format!("{id}: unknown bar {b}"))
+            })
+            .collect::<Result<_, _>>()?;
+        let placed: Vec<_> = bars
+            .iter()
+            .map(|&i| {
+                (
+                    targets[i].lat,
+                    targets[i].lon,
+                    graph.snap(targets[i].lat, targets[i].lon),
+                )
+            })
+            .collect();
+        let egress = walk::walks_between(graph, &placed, stops, MAX_ACCESS, false);
+        for (person, point) in group["points"]
+            .as_array()
+            .ok_or("group without points")?
+            .iter()
+            .enumerate()
+        {
+            let (lat, lon) = (
+                point["lat"].as_f64().unwrap(),
+                point["lon"].as_f64().unwrap(),
+            );
+            let Some(snap) = graph.snap(lat, lon) else {
+                eprintln!("{id} person {person}: not placed");
+                continue;
+            };
+            let access =
+                walk::walks_between(graph, &[(lat, lon, Some(snap))], stops, MAX_ACCESS, false)
+                    .remove(0);
+            let profiles = csa::profiles(&sorted, runs.len(), feed.stops.len(), transfers, &access);
+            graph.walk(&mut search, &snap, longest_walk);
+            let times = &oracle["times"][person];
+            for (j, bar) in placed.iter().enumerate() {
+                let ours_transit = profiles
+                    .best(&egress[j], meeting, TOLERANCE)
+                    .map(|b| b.time);
+                let ours_walk = bar
+                    .2
+                    .and_then(|to| graph.distance(&search, &snap, &to, longest_walk))
+                    .map(walk::seconds);
+                let show = |v: Option<i64>| v.map_or(String::new(), |v| v.to_string());
+                println!(
+                    "{id}\t{person}\t{}\t{}\t{}\t{}\t{}",
+                    targets[bars[j]].id,
+                    show(ours_transit.map(i64::from)),
+                    show(times["transit"][j].as_f64().map(|v| v.round() as i64)),
+                    show(ours_walk.map(i64::from)),
+                    show(times["walk"][j].as_f64().map(|v| v.round() as i64)),
+                );
+            }
+        }
+    }
+    Ok(())
 }
