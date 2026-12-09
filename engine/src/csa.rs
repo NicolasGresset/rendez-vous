@@ -13,16 +13,71 @@
 //! connection improves the arrival at its next stop, then readiness there and at the stops
 //! within a walk.
 
-use crate::gtfs::{Connection, Time};
+use std::collections::BTreeMap;
+
+use crate::gtfs::{Connection, Time, Transfer, TransferKind};
 
 /// Time to change vehicles at the same stop: 2 min, as MOTIS's `default_transfer_time`
 /// (decided by the user 2026-12-09).
 pub const CHANGE: Time = 120;
 
-/// The time a change on foot takes: the walk, but at least `CHANGE` (decided by the user
-/// 2026-12-09: a walk of 1 min between the metro A and B at Jean Jaurès is not a change of 1 min).
-fn change_on_foot(seconds: u32) -> Time {
-    (seconds as Time).max(CHANGE)
+/// How long changing vehicles takes, between two stops or at the same one. Tisséo's
+/// `transfers.txt` first, where it gives a time or forbids a change (the operator's data, which
+/// knows how deep a metro station is; decided by the user 2026-12-09); otherwise `CHANGE` at the
+/// same stop, and the walks between stops, counted at least `CHANGE` (a walk of 1 min between the
+/// metro A and B at Jean Jaurès is not a change of 1 min).
+pub struct Changes {
+    /// At each stop, the time to change vehicles there, `None` when one may not.
+    same_stop: Vec<Option<Time>>,
+    /// From each stop, the stops one may change to on foot, with the time.
+    outgoing: Vec<Vec<(u32, Time)>>,
+    /// Toward each stop, the stops one may change from, with the time (`transfers.txt` has a
+    /// direction: A to B need not be B to A).
+    incoming: Vec<Vec<(u32, Time)>>,
+}
+
+impl Changes {
+    /// From the walks between stops (`walks[s]`: stops and seconds, from `walk::walks_between`)
+    /// and the rows of `transfers.txt`.
+    pub fn new(stops: usize, walks: &[Vec<(u32, u32)>], transfers: &[Transfer]) -> Changes {
+        let mut same_stop = vec![Some(CHANGE); stops];
+        let mut between: BTreeMap<(u32, u32), Option<Time>> = BTreeMap::new();
+        for (from, list) in walks.iter().enumerate() {
+            for &(to, seconds) in list {
+                between.insert((from as u32, to), Some((seconds as Time).max(CHANGE)));
+            }
+        }
+        for t in transfers {
+            let time = match t.kind {
+                TransferKind::Possible => continue,
+                TransferKind::AtLeast(seconds) => Some(seconds),
+                TransferKind::Forbidden => None,
+            };
+            if t.from == t.to {
+                same_stop[t.from as usize] = time;
+            } else {
+                between.insert((t.from, t.to), time);
+            }
+        }
+        let mut outgoing = vec![Vec::new(); stops];
+        let mut incoming = vec![Vec::new(); stops];
+        for (&(from, to), time) in &between {
+            if let Some(time) = *time {
+                outgoing[from as usize].push((to, time));
+                incoming[to as usize].push((from, time));
+            }
+        }
+        Changes {
+            same_stop,
+            outgoing,
+            incoming,
+        }
+    }
+
+    /// The changes on foot from a stop to another, with their time.
+    pub fn from(&self, stop: u32) -> &[(u32, Time)] {
+        &self.outgoing[stop as usize]
+    }
 }
 
 const NEVER: Time = Time::MAX;
@@ -67,13 +122,13 @@ pub struct EarliestArrival {
 }
 
 /// Scans `connections` (sorted by departure, from `Feed::connections`, whose runs number `runs`)
-/// over `stops` stops. `walks[s]` lists the stops within a walk of stop `s` and its time in
-/// seconds; `access` the stops reached on foot from the origin, with the time one is there.
+/// over `stops` stops, with how long changes take; `access` the stops reached on foot from the
+/// origin, with the time one is there.
 pub fn earliest_arrival(
     connections: &[Connection],
     runs: usize,
     stops: usize,
-    walks: &[Vec<(u32, u32)>],
+    changes: &Changes,
     access: &[(u32, Time)],
 ) -> EarliestArrival {
     let mut result = EarliestArrival {
@@ -103,9 +158,11 @@ pub fn earliest_arrival(
         }
         result.arrival[c.to as usize] = c.arrival;
         result.ride[c.to as usize] = (boarded[run], i as u32);
-        result.improve(c.to, c.to, c.arrival + CHANGE);
-        for &(next, seconds) in &walks[c.to as usize] {
-            result.improve(next, c.to, c.arrival + change_on_foot(seconds));
+        if let Some(time) = changes.same_stop[c.to as usize] {
+            result.improve(c.to, c.to, c.arrival + time);
+        }
+        for &(next, time) in &changes.outgoing[c.to as usize] {
+            result.improve(next, c.to, c.arrival + time);
         }
     }
     result
@@ -178,23 +235,42 @@ pub fn by_arrival(connections: &[Connection]) -> Vec<Connection> {
 /// Scans `connections` sorted by arrival (`by_arrival`). For each connection, the latest
 /// departure from the origin that catches it: walking straight to its stop (`access`: stops and
 /// seconds on foot, leaving just in time), staying in its vehicle, or a trip already known to its
-/// stop (or to a stop within a walk) that arrives early enough to change. Since the scan goes by
-/// increasing arrival, a stop's pairs only grow at their end.
+/// stop (or to a stop it may be changed from) that arrives early enough to change. Since the
+/// scan goes by increasing arrival, a stop's pairs only grow at their end.
 pub fn profiles(
     connections: &[Connection],
     runs: usize,
     stops: usize,
-    walks: &[Vec<(u32, u32)>],
+    changes: &Changes,
     access: &[(u32, u32)],
 ) -> Profiles {
+    profiles_of_group(connections, runs, stops, changes, &[access.to_vec()]).remove(0)
+}
+
+/// `profiles` for several participants in one pass: each connection is read once and looked at
+/// for every participant. A participant's labels sit beside the others' (index `stop * k + p`,
+/// `run * k + p`), so the k values a connection needs are next to each other in memory.
+pub fn profiles_of_group(
+    connections: &[Connection],
+    runs: usize,
+    stops: usize,
+    changes: &Changes,
+    accesses: &[Vec<(u32, u32)>],
+) -> Vec<Profiles> {
     const NO: Time = Time::MIN;
-    let mut on_foot = vec![None; stops];
-    for &(stop, seconds) in access {
-        on_foot[stop as usize] = Some(seconds as Time);
+    let k = accesses.len();
+    let mut on_foot: Vec<Option<Time>> = vec![None; stops * k];
+    for (p, access) in accesses.iter().enumerate() {
+        for &(stop, seconds) in access {
+            on_foot[stop as usize * k + p] = Some(seconds as Time);
+        }
     }
-    let mut pairs: Vec<Vec<(Time, Time)>> = vec![Vec::new(); stops];
-    // The latest departure from the origin at which one is in each run so far.
-    let mut in_run = vec![NO; runs];
+    let mut pairs: Vec<Vec<(Time, Time)>> = vec![Vec::new(); stops * k];
+    // Whether any participant has a pair at a stop yet: most changes are skipped early on.
+    let mut reached = vec![false; stops];
+    // The latest departure from the origin at which each participant is in each run so far.
+    let mut in_run = vec![NO; runs * k];
+    let mut departure = vec![NO; k];
     let latest = |pairs: &[(Time, Time)], by: Time| -> Time {
         let i = pairs.partition_point(|&(_, arrival)| arrival <= by);
         if i == 0 {
@@ -204,34 +280,61 @@ pub fn profiles(
         }
     };
     for c in connections {
-        let mut departure = in_run[c.run as usize];
+        let (from, to, run) = (c.from as usize, c.to as usize, c.run as usize);
+        departure.copy_from_slice(&in_run[run * k..run * k + k]);
         if c.boarding {
-            if let Some(seconds) = on_foot[c.from as usize] {
-                departure = departure.max(c.departure - seconds);
+            for p in 0..k {
+                if let Some(seconds) = on_foot[from * k + p] {
+                    departure[p] = departure[p].max(c.departure - seconds);
+                }
             }
-            departure = departure.max(latest(&pairs[c.from as usize], c.departure - CHANGE));
-            for &(other, seconds) in &walks[c.from as usize] {
-                let by = c.departure - change_on_foot(seconds);
-                departure = departure.max(latest(&pairs[other as usize], by));
+            if let (Some(time), true) = (changes.same_stop[from], reached[from]) {
+                for p in 0..k {
+                    let found = latest(&pairs[from * k + p], c.departure - time);
+                    departure[p] = departure[p].max(found);
+                }
+            }
+            for &(other, time) in &changes.incoming[from] {
+                let other = other as usize;
+                if !reached[other] {
+                    continue;
+                }
+                for p in 0..k {
+                    let found = latest(&pairs[other * k + p], c.departure - time);
+                    departure[p] = departure[p].max(found);
+                }
             }
         }
-        if departure == NO {
-            continue;
-        }
-        in_run[c.run as usize] = departure;
-        if !c.alighting {
-            continue;
-        }
-        let list = &mut pairs[c.to as usize];
-        match list.last() {
-            Some(&(last_departure, _)) if last_departure >= departure => {} // no better
-            Some(&(_, last_arrival)) if last_arrival == c.arrival => {
-                *list.last_mut().unwrap() = (departure, c.arrival)
+        for p in 0..k {
+            let d = departure[p];
+            if d == NO {
+                continue;
             }
-            _ => list.push((departure, c.arrival)),
+            in_run[run * k + p] = d;
+            if !c.alighting {
+                continue;
+            }
+            let list = &mut pairs[to * k + p];
+            match list.last() {
+                Some(&(last_departure, _)) if last_departure >= d => {} // no better
+                Some(&(_, last_arrival)) if last_arrival == c.arrival => {
+                    *list.last_mut().unwrap() = (d, c.arrival)
+                }
+                _ => list.push((d, c.arrival)),
+            }
+            reached[to] = true;
         }
     }
-    Profiles { pairs }
+    // One `Profiles` per participant.
+    let mut result: Vec<Profiles> = (0..k)
+        .map(|_| Profiles {
+            pairs: Vec::with_capacity(stops),
+        })
+        .collect();
+    for (i, list) in pairs.into_iter().enumerate() {
+        result[i % k].pairs.push(list);
+    }
+    result
 }
 
 impl Profiles {
@@ -308,6 +411,10 @@ mod tests {
         ]
     }
 
+    fn changes(walks: &[Vec<(u32, u32)>]) -> Changes {
+        Changes::new(walks.len(), walks, &[])
+    }
+
     fn walks() -> Vec<Vec<(u32, u32)>> {
         vec![vec![], vec![(4, 180)], vec![], vec![], vec![(1, 180)]]
     }
@@ -315,7 +422,7 @@ mod tests {
     #[test]
     fn riding_and_changing() {
         let connections = network();
-        let scan = earliest_arrival(&connections, 5, 5, &walks(), &[(0, hm(7, 58))]);
+        let scan = earliest_arrival(&connections, 5, 5, &changes(&walks()), &[(0, hm(7, 58))]);
         assert_eq!(scan.arrival[1], hm(8, 4));
         assert_eq!(scan.arrival[2], hm(8, 9), "staying in run 0");
         // At stop 1 at 08:04: run 1 (08:05) leaves within the 2 min of a change, run 2 (08:06)
@@ -339,11 +446,87 @@ mod tests {
     }
 
     #[test]
+    fn transfers_over_walks() {
+        // Walks: 0–1 1 min (counted 2), 1–2 5 min. transfers.txt: 3 min at stop 0, no change at
+        // stop 2, 0 → 1 in 4 min (1 → 0 stays a walk), 1 → 2 forbidden, 2 → 3 in 1 min.
+        let walks = vec![
+            vec![(1, 60)],
+            vec![(0, 60), (2, 300)],
+            vec![(1, 300)],
+            vec![],
+        ];
+        let at = |from, to, kind| Transfer { from, to, kind };
+        let changes = Changes::new(
+            4,
+            &walks,
+            &[
+                at(0, 0, TransferKind::AtLeast(180)),
+                at(2, 2, TransferKind::Forbidden),
+                at(0, 1, TransferKind::AtLeast(240)),
+                at(1, 2, TransferKind::Forbidden),
+                at(2, 3, TransferKind::AtLeast(60)),
+                at(3, 2, TransferKind::Possible),
+            ],
+        );
+        assert_eq!(
+            changes.same_stop,
+            [Some(180), Some(CHANGE), None, Some(CHANGE)]
+        );
+        assert_eq!(changes.from(0), [(1, 240)]);
+        assert_eq!(changes.from(1), [(0, CHANGE)]);
+        assert_eq!(changes.from(2), [(1, 300), (3, 60)]);
+        assert!(
+            changes.from(3).is_empty(),
+            "possible, but no walk known: no change"
+        );
+        assert_eq!(changes.incoming[1], [(0, 240), (2, 300)]);
+        assert!(changes.incoming[2].is_empty());
+    }
+
+    #[test]
+    fn the_time_to_change_at_a_stop_decides() {
+        // Run 0 reaches stop 1 at 08:04; run 1 leaves it at 08:06, run 2 at 08:08, both to 2.
+        let connections = vec![
+            hop(0, 1, hm(8, 0), hm(8, 4), 0),
+            hop(1, 2, hm(8, 6), hm(8, 10), 1),
+            hop(1, 2, hm(8, 8), hm(8, 20), 2),
+        ];
+        let walks = vec![vec![]; 3];
+        let at_stop_1 = |kind| {
+            Changes::new(
+                3,
+                &walks,
+                &[Transfer {
+                    from: 1,
+                    to: 1,
+                    kind,
+                }],
+            )
+        };
+        for (changes, arrival) in [
+            (changes(&walks), Some(hm(8, 10))), // 2 min: run 1
+            (at_stop_1(TransferKind::AtLeast(180)), Some(hm(8, 20))), // 3 min: run 2
+            (at_stop_1(TransferKind::Forbidden), None),
+        ] {
+            let scan = earliest_arrival(&connections, 3, 3, &changes, &[(0, hm(8, 0))]);
+            assert_eq!(Some(scan.arrival[2]).filter(|&a| a != NEVER), arrival);
+            let result = profiles(&by_arrival(&connections), 3, 3, &changes, &[(0, 0)]);
+            let best = result
+                .best(&[(2, 0)], hm(8, 0), 3600)
+                .map(|b| b.departure + b.time);
+            assert_eq!(
+                best, arrival,
+                "profile: departure + time = arrival after 08:00"
+            );
+        }
+    }
+
+    #[test]
     fn a_short_walk_still_takes_a_change() {
         let connections = network();
         let mut walks = walks();
         walks[1] = vec![(4, 60)];
-        let scan = earliest_arrival(&connections, 5, 5, &walks, &[(0, hm(7, 58))]);
+        let scan = earliest_arrival(&connections, 5, 5, &changes(&walks), &[(0, hm(7, 58))]);
         assert_eq!(scan.ready[4], hm(8, 6), "08:04 + 2 min, not + 1 min");
         assert_eq!(scan.arrival[3], hm(8, 11));
     }
@@ -351,7 +534,7 @@ mod tests {
     #[test]
     fn too_late_for_the_first_vehicle() {
         let connections = network();
-        let scan = earliest_arrival(&connections, 5, 5, &walks(), &[(0, hm(8, 1))]);
+        let scan = earliest_arrival(&connections, 5, 5, &changes(&walks()), &[(0, hm(8, 1))]);
         assert_eq!(scan.arrival[1], NEVER);
         assert_eq!(scan.journey(&connections, 3, hm(8, 0)), None);
     }
@@ -360,14 +543,14 @@ mod tests {
     fn boarding_and_getting_off_forbidden() {
         let mut connections = network();
         connections[0].alighting = false; // run 0 does not let anyone off at stop 1
-        let scan = earliest_arrival(&connections, 5, 5, &walks(), &[(0, hm(7, 58))]);
+        let scan = earliest_arrival(&connections, 5, 5, &changes(&walks()), &[(0, hm(7, 58))]);
         assert_eq!(scan.arrival[1], NEVER);
         assert_eq!(scan.arrival[2], hm(8, 9), "still riding through stop 1");
         assert_eq!(scan.arrival[3], NEVER);
 
         let mut connections = network();
         connections[5].boarding = false; // run 4 does not take anyone at stop 4
-        let scan = earliest_arrival(&connections, 5, 5, &walks(), &[(4, hm(8, 0))]);
+        let scan = earliest_arrival(&connections, 5, 5, &changes(&walks()), &[(4, hm(8, 0))]);
         assert_eq!(scan.arrival[3], hm(8, 12), "run 3 instead");
     }
 
@@ -379,7 +562,7 @@ mod tests {
             &connections,
             5,
             5,
-            &walks(),
+            &changes(&walks()),
             &[(0, hm(7, 58)), (4, hm(8, 5))],
         );
         assert_eq!(scan.arrival[3], hm(8, 11));
@@ -403,7 +586,7 @@ mod tests {
             &by_arrival(&connections),
             4,
             5,
-            &walks,
+            &changes(&walks),
             &[(0, 120), (4, 60)],
         );
         assert_eq!(result.pairs[1], [(hm(7, 58), hm(8, 4))]);
@@ -465,6 +648,30 @@ mod tests {
                     walks[b as usize].push((a, seconds));
                 }
             }
+            // Some rows of a `transfers.txt`: times at a stop or between two (one way), and
+            // forbidden changes, over the walks.
+            let mut transfers = Vec::new();
+            for _ in 0..6 {
+                let (from, to) = (rng.below(stops), rng.below(stops));
+                let kind = match rng.below(3) {
+                    0 => TransferKind::Forbidden,
+                    _ => TransferKind::AtLeast(60 * rng.below(6) as Time),
+                };
+                transfers.push(Transfer { from, to, kind });
+            }
+            for _ in 0..4 {
+                let stop = rng.below(stops);
+                let kind = match rng.below(4) {
+                    0 => TransferKind::Forbidden,
+                    _ => TransferKind::AtLeast(60 * rng.below(6) as Time),
+                };
+                transfers.push(Transfer {
+                    from: stop,
+                    to: stop,
+                    kind,
+                });
+            }
+            let changes = Changes::new(stops as usize, &walks, &transfers);
             let access: Vec<(u32, u32)> = (0..3)
                 .map(|_| (rng.below(stops), 60 * rng.below(10)))
                 .collect();
@@ -488,7 +695,7 @@ mod tests {
                 &by_arrival(&connections),
                 runs as usize,
                 stops as usize,
-                &walks,
+                &changes,
                 &access_dedup,
             );
             let mut brute: Vec<Option<Time>> = vec![None; targets.len()];
@@ -497,8 +704,13 @@ mod tests {
                     .iter()
                     .map(|&(s, t)| (s, departure + t as Time))
                     .collect();
-                let scan =
-                    earliest_arrival(&connections, runs as usize, stops as usize, &walks, &ready);
+                let scan = earliest_arrival(
+                    &connections,
+                    runs as usize,
+                    stops as usize,
+                    &changes,
+                    &ready,
+                );
                 for (t, egress) in targets.iter().enumerate() {
                     for &(stop, walk) in egress {
                         let arrival = scan.arrival[stop as usize];
@@ -511,6 +723,29 @@ mod tests {
                         }
                     }
                 }
+            }
+            // The same pass for a group: the first participant as above, two others.
+            let others: Vec<Vec<(u32, u32)>> = (0..2)
+                .map(|_| vec![(rng.below(stops), 60 * rng.below(10))])
+                .collect();
+            let mut accesses = vec![access_dedup.clone()];
+            accesses.extend(others.iter().cloned());
+            let group = profiles_of_group(
+                &by_arrival(&connections),
+                runs as usize,
+                stops as usize,
+                &changes,
+                &accesses,
+            );
+            for (p, access) in accesses.iter().enumerate() {
+                let alone = super::profiles(
+                    &by_arrival(&connections),
+                    runs as usize,
+                    stops as usize,
+                    &changes,
+                    access,
+                );
+                assert_eq!(group[p].pairs, alone.pairs, "participant {p}");
             }
             for (t, egress) in targets.iter().enumerate() {
                 let fast = profiles.best(egress, meeting, tolerance).map(|b| b.time);

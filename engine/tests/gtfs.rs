@@ -206,3 +206,30 @@ fn hops_within_the_same_minute_keep_their_order() {
         .collect();
     assert_eq!(from, (0..39).collect::<Vec<u32>>());
 }
+
+#[test]
+fn transfers() {
+    use engine::gtfs::{Transfer, TransferKind};
+    let feed = mini();
+    // The row from the station S is left out: only stops where vehicles stop.
+    assert_eq!(
+        feed.transfers,
+        [
+            Transfer {
+                from: 1,
+                to: 1,
+                kind: TransferKind::AtLeast(180)
+            },
+            Transfer {
+                from: 0,
+                to: 2,
+                kind: TransferKind::Forbidden
+            },
+            Transfer {
+                from: 1,
+                to: 2,
+                kind: TransferKind::Possible
+            },
+        ]
+    );
+}

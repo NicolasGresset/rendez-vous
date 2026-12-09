@@ -77,12 +77,33 @@ pub struct Connection {
     pub alighting: bool,
 }
 
+/// A row of `transfers.txt`: how one may change from a stop to another (or at the same stop).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Transfer {
+    pub from: u32,
+    pub to: u32,
+    pub kind: TransferKind,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransferKind {
+    /// `transfer_type` 0 or 1: possible, no time given (recommended, or timed by the operator).
+    Possible,
+    /// `transfer_type` 2: possible in at least this many seconds (`min_transfer_time`).
+    AtLeast(Time),
+    /// `transfer_type` 3: not possible.
+    Forbidden,
+}
+
 #[derive(Debug)]
 pub struct Feed {
     pub stops: Vec<Stop>,
     pub trips: Vec<Trip>,
     /// Short names of the routes (`route_short_name`, such as `A` or `L4`) by `route_id`.
     pub route_names: HashMap<String, String>,
+    /// The rows of `transfers.txt` between stops of `stops` (rows about stations, or of types
+    /// other than 0 to 3, are left out).
+    pub transfers: Vec<Transfer>,
     pub stop_times: Vec<StopTime>,
     /// For each service, the days it runs.
     services: Vec<HashSet<Date>>,
@@ -170,8 +191,27 @@ impl Feed {
             }
         }
 
+        let mut transfers = Vec::new();
+        read_table(dir, "transfers.txt", false, |row| {
+            let (Some(&from), Some(&to)) = (
+                stop_index.get(row.get("from_stop_id")?),
+                stop_index.get(row.get("to_stop_id")?),
+            ) else {
+                return Ok(());
+            };
+            let kind = match row.optional("transfer_type") {
+                "" | "0" | "1" => TransferKind::Possible,
+                "2" => TransferKind::AtLeast(row.number("min_transfer_time")?),
+                "3" => TransferKind::Forbidden,
+                _ => return Ok(()),
+            };
+            transfers.push(Transfer { from, to, kind });
+            Ok(())
+        })?;
+
         Ok(Feed {
             route_names,
+            transfers,
             stops,
             trips,
             stop_times,

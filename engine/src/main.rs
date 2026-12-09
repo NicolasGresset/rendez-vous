@@ -13,13 +13,16 @@
 //! - `engine oracle <osm.pbf> <gtfs-dir> <places.json> <groups.json> <oracle-dir> <YYYYMMDD> <HH:MM>`:
 //!   for the groups of `scripts/eval/kesako.js` (`drawGroups`, as JSON), each person's transit and
 //!   walking times to every bar of its oracle, beside MOTIS's; tab-separated, for comparison.
+//! - `engine bench <osm.pbf> <gtfs-dir> <places.json> <groups.json> <YYYYMMDD> <HH:MM> <category> <k>`:
+//!   the work of a request for k participants on foot and transit (the people of the groups taken
+//!   k at a time), each participant scanned alone, then all in one pass.
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 use std::process::ExitCode;
 use std::time::Instant;
 
-use engine::csa::{self, Step};
+use engine::csa::{self, Changes, Step};
 use engine::date::Date;
 use engine::gtfs::{Feed, Time};
 use engine::osm;
@@ -31,7 +34,8 @@ const USAGE: &str = "usage:
   engine walks <osm.pbf> <gtfs-dir> <places.json> [<stop name or id> <stop name or id>]
   engine route <osm.pbf> <gtfs-dir> <YYYYMMDD> <HH:MM> <lat,lon> <lat,lon>
   engine profile <osm.pbf> <gtfs-dir> <places.json> <YYYYMMDD> <HH:MM> <lat,lon> [category]
-  engine oracle <osm.pbf> <gtfs-dir> <places.json> <groups.json> <oracle-dir> <YYYYMMDD> <HH:MM>";
+  engine oracle <osm.pbf> <gtfs-dir> <places.json> <groups.json> <oracle-dir> <YYYYMMDD> <HH:MM>
+  engine bench <osm.pbf> <gtfs-dir> <places.json> <groups.json> <YYYYMMDD> <HH:MM> <category> <k>";
 
 /// Walks between stops, and between a place and a stop (stated by the user 2026-12-09).
 const MAX_TRANSFER: u32 = 10 * 60;
@@ -57,6 +61,9 @@ fn main() -> ExitCode {
         }
         ["oracle", osm, gtfs, places, groups, dir, date, time] => {
             oracle(osm, gtfs, places, groups, dir, date, time)
+        }
+        ["bench", osm, gtfs, places, groups, date, time, category, k] => {
+            bench(osm, gtfs, places, groups, date, time, category, k)
         }
         _ => Err(USAGE.to_string()),
     };
@@ -280,12 +287,13 @@ fn hhmm(time: Time) -> String {
     format!("{:02}:{:02}", time / 3600, time % 3600 / 60)
 }
 
-/// The walking graph, the feed, the stops placed on the graph and the walks between them.
+/// The walking graph, the feed, the stops placed on the graph, the walks between them, and how
+/// long changes take (Tisséo's `transfers.txt` over the walks).
 struct Network {
     graph: Graph,
     feed: Feed,
     stops: Vec<(f64, f64, Option<Snap>)>,
-    transfers: Vec<Vec<(u32, u32)>>,
+    changes: Changes,
 }
 
 fn load_network(osm_path: &str, gtfs: &str) -> Result<Network, String> {
@@ -299,16 +307,17 @@ fn load_network(osm_path: &str, gtfs: &str) -> Result<Network, String> {
         .iter()
         .map(|s| (s.lat, s.lon, graph.snap(s.lat, s.lon)))
         .collect();
-    let transfers = walk::walks_between(&graph, &stops, &stops, MAX_TRANSFER, true);
+    let walks = walk::walks_between(&graph, &stops, &stops, MAX_TRANSFER, true);
+    let changes = Changes::new(feed.stops.len(), &walks, &feed.transfers);
     println!(
-        "graph, feed and walks between stops ready in {:.1} s",
+        "graph, feed, walks between stops and changes ready in {:.1} s",
         start.elapsed().as_secs_f64()
     );
     Ok(Network {
         graph,
         feed,
         stops,
-        transfers,
+        changes,
     })
 }
 
@@ -331,7 +340,7 @@ fn route(
         graph,
         feed,
         stops,
-        transfers,
+        changes,
     } = &network;
     let place = |(lat, lon): (f64, f64)| -> Result<(f64, f64, Option<Snap>), String> {
         match graph.snap(lat, lon) {
@@ -354,13 +363,7 @@ fn route(
         .map(|&(stop, seconds)| (stop, departure + seconds as Time))
         .collect();
     let start = Instant::now();
-    let scan = csa::earliest_arrival(
-        &connections,
-        runs.len(),
-        feed.stops.len(),
-        transfers,
-        &ready,
-    );
+    let scan = csa::earliest_arrival(&connections, runs.len(), feed.stops.len(), changes, &ready);
     let scan_ms = start.elapsed().as_secs_f64() * 1000.0;
     println!(
         "{} stops within {} min on foot of the origin, {} of the destination (walks {walks_ms:.1} ms); \
@@ -419,12 +422,13 @@ fn route(
             }
             Step::Change { from, to } if from == to => println!("  change at {}", name(to)),
             Step::Change { from, to } => println!(
-                "  walk {} from {} to {}",
+                "  change of {} from {} to {}",
                 minutes(
-                    transfers[from as usize]
+                    changes
+                        .from(from)
                         .iter()
                         .find(|w| w.0 == to)
-                        .map_or(0, |w| w.1) as Time
+                        .map_or(0, |w| w.1)
                 ),
                 name(from),
                 name(to)
@@ -466,7 +470,7 @@ fn profile(
         graph,
         feed,
         stops,
-        transfers,
+        changes,
     } = &network;
     let targets = places::load_targets(Path::new(places_path)).map_err(|e| e.to_string())?;
     let start = Instant::now();
@@ -497,7 +501,7 @@ fn profile(
     let sorted = csa::by_arrival(&connections);
     let sort_ms = ms(start);
     let start = Instant::now();
-    let profiles = csa::profiles(&sorted, runs.len(), feed.stops.len(), transfers, &access);
+    let profiles = csa::profiles(&sorted, runs.len(), feed.stops.len(), changes, &access);
     let scan_ms = ms(start);
     let start = Instant::now();
     let mut best: Vec<Option<(Time, Option<csa::Best>)>> = egress
@@ -558,13 +562,8 @@ fn profile(
                 .iter()
                 .map(|&(stop, seconds)| (stop, b.departure + seconds as Time))
                 .collect();
-            let scan = csa::earliest_arrival(
-                &connections,
-                runs.len(),
-                feed.stops.len(),
-                transfers,
-                &ready,
-            );
+            let scan =
+                csa::earliest_arrival(&connections, runs.len(), feed.stops.len(), changes, &ready);
             let name = |stop: u32| feed.stops[stop as usize].name.as_str();
             println!(
                 "{}: leave {}, {} counted (waiting included):",
@@ -628,7 +627,7 @@ fn oracle(
         graph,
         feed,
         stops,
-        transfers,
+        changes,
     } = &network;
     let targets = places::load_targets(Path::new(places_path)).map_err(|e| e.to_string())?;
     let index: std::collections::HashMap<&str, usize> = targets
@@ -684,7 +683,7 @@ fn oracle(
             let access =
                 walk::walks_between(graph, &[(lat, lon, Some(snap))], stops, MAX_ACCESS, false)
                     .remove(0);
-            let profiles = csa::profiles(&sorted, runs.len(), feed.stops.len(), transfers, &access);
+            let profiles = csa::profiles(&sorted, runs.len(), feed.stops.len(), changes, &access);
             graph.walk(&mut search, &snap, longest_walk);
             let times = &oracle["times"][person];
             for (j, bar) in placed.iter().enumerate() {
@@ -707,5 +706,120 @@ fn oracle(
             }
         }
     }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn bench(
+    osm_path: &str,
+    gtfs: &str,
+    places_path: &str,
+    groups_path: &str,
+    date: &str,
+    time: &str,
+    category: &str,
+    k: &str,
+) -> Result<(), String> {
+    let date = Date::parse(date).ok_or(format!("not a date: {date}\n{USAGE}"))?;
+    let meeting = clock(time).ok_or(format!("not a time: {time}\n{USAGE}"))?;
+    let k: usize = k.parse().map_err(|_| format!("not a number: {k}"))?;
+    let text = std::fs::read_to_string(groups_path).map_err(|e| format!("{groups_path}: {e}"))?;
+    let groups: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    let people: Vec<(f64, f64)> = groups
+        .as_array()
+        .ok_or("groups: not a list")?
+        .iter()
+        .flat_map(|g| g["points"].as_array().cloned().unwrap_or_default())
+        .map(|p| (p["lat"].as_f64().unwrap(), p["lon"].as_f64().unwrap()))
+        .collect();
+    let network = load_network(osm_path, gtfs)?;
+    let Network {
+        graph,
+        feed,
+        stops,
+        changes,
+    } = &network;
+    let targets = places::load_targets(Path::new(places_path)).map_err(|e| e.to_string())?;
+    let chosen: Vec<usize> = (0..targets.len())
+        .filter(|&i| targets[i].category == category)
+        .collect();
+    let placed: Vec<_> = chosen
+        .iter()
+        .map(|&i| {
+            (
+                targets[i].lat,
+                targets[i].lon,
+                graph.snap(targets[i].lat, targets[i].lon),
+            )
+        })
+        .collect();
+    let egress = walk::walks_between(graph, &placed, stops, MAX_ACCESS, false);
+
+    // Per date and meeting time, the same for every request: could be kept from one to the next.
+    let start = Instant::now();
+    let (connections, runs) = feed.connections(date, meeting - LONGEST, meeting + TOLERANCE);
+    let sorted = csa::by_arrival(&connections);
+    let window_ms = ms(start);
+
+    let (mut walks, mut alone, mut group, mut best) = (vec![], vec![], vec![], vec![]);
+    for chunk in people.chunks(k).filter(|c| c.len() == k) {
+        let start = Instant::now();
+        let accesses: Vec<Vec<(u32, u32)>> = chunk
+            .iter()
+            .map(|&(lat, lon)| {
+                let origin = (lat, lon, graph.snap(lat, lon));
+                walk::walks_between(graph, &[origin], stops, MAX_ACCESS, false).remove(0)
+            })
+            .collect();
+        walks.push(ms(start));
+        let start = Instant::now();
+        let separate: Vec<_> = accesses
+            .iter()
+            .map(|a| csa::profiles(&sorted, runs.len(), feed.stops.len(), changes, a))
+            .collect();
+        alone.push(ms(start));
+        let start = Instant::now();
+        let shared =
+            csa::profiles_of_group(&sorted, runs.len(), feed.stops.len(), changes, &accesses);
+        group.push(ms(start));
+        let start = Instant::now();
+        let times: Vec<Vec<Option<Time>>> = shared
+            .iter()
+            .map(|p| {
+                egress
+                    .iter()
+                    .map(|e| p.best(e, meeting, TOLERANCE).map(|b| b.time))
+                    .collect()
+            })
+            .collect();
+        best.push(ms(start));
+        for (a, b) in separate.iter().zip(&shared) {
+            assert_eq!(
+                a.pairs, b.pairs,
+                "the shared pass differs from a pass alone"
+            );
+        }
+        std::hint::black_box(times);
+    }
+    let median = |v: &mut Vec<f64>| {
+        v.sort_by(f64::total_cmp);
+        v[v.len() / 2]
+    };
+    let (w, a, g, b) = (
+        median(&mut walks),
+        median(&mut alone),
+        median(&mut group),
+        median(&mut best),
+    );
+    println!(
+        "{} requests of {k} people, {} {category} places, {}: window ({} connections) {window_ms:.1} ms \
+         once; per request (median): walks to stops {w:.1} ms, profiles alone {a:.1} ms, in one pass \
+         {g:.1} ms, best times {b:.1} ms; total with one pass {:.1} ms",
+        walks.len(),
+        chosen.len(),
+        hhmm(meeting),
+        connections.len(),
+        w + g + b
+    );
     Ok(())
 }
