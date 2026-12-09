@@ -73,6 +73,29 @@ Each entry: what was decided, the options considered, and why.
   out by the author, who does not master it; rewriting also lets `scripts/eval` measure the deployed API.
 - A home-made routing engine, if one is written, is a separate service in the language that suits it.
 
+### A home-made engine, in Rust (decided by the user 2026-12-09; algorithm not chosen yet)
+
+- **Why an engine**: MOTIS bounds everything (load test: ~60 computations a minute, ~3 cores per computation), and the
+  estimate dominates the time, ~3.9 ms per destination because MOTIS routes each destination's walk to its stops at every
+  call (`docs/evaluation.md` § Cost of the estimate), although that walk does not depend on the time. The expected gain is
+  mostly algorithmic (fixed targets indexed once, several participants toward the same targets), not from the language.
+- **Language**, options: Go (already the middleware's: one language, possibly a package of the middleware), Rust, C++
+  (MOTIS's language; no memory safety), Python (too slow for a timetable scan without extra libraries). Chosen: **Rust**,
+  for learning it; two server languages are acceptable since the services only meet through a defined interface. Go
+  would likely have been fast enough: at the times expected, Rust's edge over Go would not be visible.
+- **First scope**: walking and transit in the engine (transit needs walking: to the stops, from them, between them); bike,
+  car and the drawing of street paths stay with MOTIS for now. Any engine with transit needs the timetable imported again
+  as it changes (nightly today); the engine can swap a new snapshot in while running, without the restart MOTIS needs.
+- **Interface**: HTTP/1.1 and JSON on the `backend` network, as with MOTIS today: the middleware's client, timeouts,
+  cancellation and bound on calls in flight carry over, and it is readable with `curl`. Not encrypted, like the calls to
+  MOTIS: that network is reachable only by the services. Options set aside: gRPC / protobuf (code generation in two
+  languages, more tools), a binary format (only if a measure shows JSON weighs: a few hundred KB at most here).
+- **Simultaneous requests**: the engine serves them itself (data immutable after loading, shared without locks, each request
+  its own working memory, at most one worker per core); the policy (per-client limits, computations at once, deadlines)
+  stays in the middleware.
+- **Responsibilities** (proposed, not decided): the engine knows the network (times from origins to an indexed set of targets, a trip for one
+  pair); the middleware keeps the product's rules (candidates, zones, score, diversity, answer).
+
 ### Zones stay precomputed offline
 
 `scripts/build-zones.js` builds them once (walking times from MOTIS) into the places file. The middleware
