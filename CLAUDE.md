@@ -18,14 +18,15 @@ This file is excluded from the deployment (`.vercelignore`) but versioned on Git
   service's in `docs/architecture.md` (public: no IP address, nothing on the machine's defences), the machine's in the
   private repository `~/repos/home-server` (`docs/decisions.md`, `docs/runbook.md`, copies of its configuration; **in French**,
   the user being its only reader, stated 2026-11-07).
-- Keep API usage conservative.
+- Keep the tool minimal, for teaching (stated by the user 2026-12-09): import the least it needs to work and depend on
+  as few external tools and services as possible, without reinventing the wheel.
 - UI rules (stated by the user, 2026-11-02): a click anywhere on a card folds or unfolds it, on every
-  card of the project. Practical view: straight to the point, the default map and no display option.
-  Debug view: more is available, but not all shown at once.
+  card of the project. The page: straight to the point, the default map and no display option. No debug view for now
+  (stated by the user 2026-12-09).
 
 ## Layout
 
-- `middleware/` (2026-11-07): the server side in Go, being written (`docs/architecture.md`); `gofmt`, `go vet`, `go test` and,
+- `middleware/` (2026-11-07): the server side in Go, which the page calls (`docs/architecture.md`); `gofmt`, `go vet`, `go test` and,
   on `main`, an image pushed to GHCR tagged with the commit (`.github/workflows/middleware.yml`, not a Vercel check); excluded
   from Vercel (`.vercelignore`). No Docker in this WSL: images are built by the CI. Go 1.22 here, 1.27.3 in CI and the image.
   `go test -tags integration -run Integration -v ./...` (not in CI) measures the method and the answers on a real MOTIS (`~/motis`:
@@ -53,7 +54,7 @@ This file is excluded from the deployment (`.vercelignore`) but versioned on Git
   commit). Vercel's Deployment Checks (set by the user, tried 2026-11-03: a failing test kept production as it was, then a passing commit reached it about 2 min after the push) require the jobs
   `lint-and-unit` and `browser-tests`: renaming a job means updating them in Vercel's settings. A push on `main` is thus live only once they pass; Force Promote on the deployment's page bypasses them. `package.json` is for development tools only (`dependencies` stays empty, a test checks it), kept out of the deployment
   (`.vercelignore`). **A bug fixed or a behaviour added comes with a test; check a new test can fail by breaking the code once.** MOTIS features and
-  `scripts/eval` are not in CI (they need local data). `npm audit`: 5 moderate, all from `minimatch` inside ESLint (a tool, not deployed; `--force` would downgrade ESLint to 4).
+  `scripts/eval` are not in CI (they need local data). `npm audit` (2026-12-09): 3 moderate and 1 critical, all inside ESLint (`minimatch`; `cross-spawn`, Windows only), a tool, not deployed.
 - Ad hoc browser scenarios and screenshots: headless Firefox (`/snap/bin/firefox`) against the dev server, driven through
   WebDriver BiDi by `scripts/firefox-bidi.js` (`withFirefox(async ({ send, context, evaluate,
   screenshot, errors }) => …)`: navigation, in-page scenarios, console errors, screenshots under
@@ -97,7 +98,7 @@ Proposes 3 meeting places for a meeting time with a fixed late tolerance (10 min
   2 from 8 (Damerau, start of a word), quality 1 only where the place has no exact / prefix match,
   places found without typos always first; no phonetic matching (declined). Sorted word index built in the browser after
   loading (~16 ms), ~0.4 ms per keystroke on a PC (scan fallback for very common prefixes).
-- Declined by the user: Photon, a service worker, Tisséo API (key refused), Strasbourg/CTS.
+- Declined by the user: Photon, a service worker, Strasbourg/CTS.
 
 ## What the tool is for (stated by the user, 2026-10-30)
 
@@ -123,7 +124,7 @@ Target architecture (stated by the user, 2026-11-03): Transitous and Tisséo go 
    running every service in Docker, isolated from the LAN by the Proxmox firewall; admin access from outside by WireGuard only;
    `api.rendez-vous.gresset-bourgeois.fr` (CNAME to `home.gresset-bourgeois.fr`, OVH DynHost kept current from `vm`) served
    by Caddy, Let's Encrypt, only TCP 443 opened; measured from 4G: ~35 ms a round trip, ~150 ms a new HTTPS connection.
-   Next: MOTIS 2.11.4 in Docker (not exposed), then the middleware. Decided by the user (2026-11-07): no map tiles on the
+   Decided by the user (2026-11-07): no map tiles on the
    server (the browser keeps loading OSM's); the API never trusts a string from the user (structured, validated input).
    To do: measure MOTIS geocoding (OSM addresses) against IGN Géoplateforme on real addresses, to drop IGN if good enough;
    for other cities, the places file may grow too big for the browser (load per city, or search on the server).
@@ -139,11 +140,11 @@ Target architecture (stated by the user, 2026-11-03): Transitous and Tisséo go 
    Middleware (decided by the user 2026-11-07): all the intelligence leaves the browser; one POST from the page, the
    middleware (validation, candidates, use of the precomputed zones, calls to MOTIS, score) answers the proposals. Written
    in **Go**, new to the user (who knows Python well, C and C++ fairly, Rust a little), so explain Go as it comes; not
-   JavaScript (not mastered), the logic of `engine.js` / `debug-motis.js` is rewritten, `scripts/eval` should then go
+   JavaScript (not mastered), the former page's engines were rewritten there, and `scripts/eval` goes
    through the API. Zones stay built offline (`scripts/build-zones.js`), the middleware loads the data file. A home-made
    engine, if any, is a separate service in its own language. Precomputation while positions are entered: later, needs a
    session id (and consent, `legal.html`).
-   API contract (decided by the user 2026-11-07, to be written in `docs/pipeline.md` once complete): `POST /v1/proposals`
+   API contract (decided by the user 2026-11-07, documented in `docs/pipeline.md`): `POST /v1/proposals`
    {meetingTime "YYYY-MM-DDTHH:MM" Toulouse time, quarter hours, within the imported timetable; placeType station | bar |
    cafe | restaurant; participants 2–10 of {lat, lon in the Tisséo area, modes ⊆ walk, bike, car, transit, non-empty,
    people 1–15}}; unknown fields refused, body ≤ 16 KB, errors as a fixed code, never echoing the input. **No score in
@@ -168,14 +169,9 @@ Target architecture (stated by the user, 2026-11-03): Transitous and Tisséo go 
 3. **Once the home server runs** (stated by the user, 2026-11-02): decide which results can be cached;
    try the tool as it is on Paris, to see how it behaves on a more complex city it was not built for.
 
-Tisséo API (key obtained 2026-10-28, `TISSEO_API_KEY` in `.env` for tests only): now an optional
-transit engine picked in the page (`js/tisseo.js`), called from the browser with the visitor's
-own key like openrouteservice (Tisséo accepts public keys, doc § 2.7). CORS headers only on XML answers,
-so `journeys.xml` + `DOMParser`; departure time only, so 2 calls per trip (4 journeys an hour before the
-end of the slot, then 4 leaving shortest travel time + 10 min before it); 6 in parallel. Measured: 20
-journeys in 2.0 s vs 27.7 s for Transitous at 3 in parallel; a full computation (2 participants, 8
-stations) in 3.9 s with 32 calls. Tisséo network only (no TER / liO); no count of stops travelled.
-Quotas: monitored per key, possibly paid beyond thresholds one day (doc § 2.3).
+Tisséo API (key obtained 2026-10-28, `TISSEO_API_KEY` in `.env`, for tests only): an optional engine of the former page,
+removed with the switch to the middleware (2026-11-08). Measured then: 20 journeys in 2.0 s vs 27.7 s for Transitous;
+Tisséo network only (no TER / liO), departure time only.
 
 ## Open topics (update when they move)
 
@@ -188,8 +184,8 @@ Quotas: monitored per key, possibly paid beyond thresholds one day (doc § 2.3).
   16 px on phones, a step count, and trip cards as blocks tinted with the participant's color (10 % of it on the page's
   background, darker muted text inside) (no border, no left stripe: the
   user chose it among three variants, 2026-12-08).
-- Inviting people widely: only once the home server is received and set up (stated by the user 2026-11-05); the tool is online, but the shared
-  openrouteservice quota (50 matrix calls/day) would not hold.
+- Inviting people widely: not yet (stated by the user 2026-12-09): a feedback service first (the report mode below), and a domain
+  name of its own.
 - Later, a big piece the user will take up after that (stated 2026-11-05, nothing decided or coded): a report mode. After the results, a button sends the user the
   debug details (participants' positions and modes, deployed version, results) with a way to flag a result as odd; also feedback on the interface. The user's idea: an email,
   details in the body and an attachment that can be replayed and inspected in the tool. Points raised: the browser cannot attach files (`mailto:`), so a function and a sending
@@ -207,29 +203,20 @@ Quotas: monitored per key, possibly paid beyond thresholds one day (doc § 2.3).
   and DNS done, live at `rendez-vous.gresset-bourgeois.fr` (stated 2026-11-02). The portfolio (`~/repos/personal_web_page`) has
   dropped the tool, redirects `/rendez-vous` and `/location` here and presents it on a projects page (checked 2026-11-03). A new origin: keys and
   settings in localStorage must be entered again once.
-- Transitous: `maxItineraries=5&detailedTransfers=false` kept (decided by the user 2026-11-03), knowing that the map then draws nothing
-  on walks between two lines (doc § Transitous answer size). The 720 calls / 24 h shared counter is deferred to the home server.
 - Make sure the repository holds no dead code (stated by the user, 2026-10-28). Audited 2026-11-03 (ESLint and a search of the uses of
-  every export, id, CSS class and script), the debug view's experimental features being kept on purpose by the user for now.
+  every export, id, CSS class and script).
 - Local search: scoring implemented 2026-10-28 with starting weights; the user tunes them after testing.
   Sorted index: built in the browser on purpose (shipping it: +103 KB brotli, slower below ~16 Mbit/s).
   Speed satisfying on the user's phone (Galaxy A33, stated 2026-11-03). Since 2026-10-29, at equal rounded score the
   category (metro > others > bus) wins over distance ("jean jau": the metro station before a nearer
   hairdresser). Reference queries to compare rankings: `node scripts/search-queries.js [query…]`.
-- Later, once the page's purpose is settled (personal service, debug view…): cache of
-  openrouteservice times and paths (they do not depend on the time of day; changing the slot
-  re-calls the matrix today), favourite addresses with custom names in the autocompletion.
+- Later: favourite addresses with custom names in the autocompletion.
 - Local street routing measured 2026-10-28 (not decided): the OSM extract's highways in the Tisséo box
   give 199,000 graph nodes (intersections) and 268,000 edges; naive binary 4.5 MB, 1.9 MB brotli
   (without the shapes needed to draw paths); one full walking Dijkstra 77 ms on a PC. Would replace the
   openrouteservice matrix (50/day) by one Dijkstra per participant and mode.
-- Known bug left as is (audit of 2026-11-03, the user's choice since Transitous is going away): for a short trip Transitous answers only a walk in
-  `direct` (0 itineraries at ~150 m and ~600 m from the Capitole), which `transitous.js` ignores, so a place near a bus/metro-only participant (the
-  default without a key) counts as unreachable. Keep it in mind for the home server's API: a short walk must be a valid answer.
-- Transit robustness (2026-10-28, after a walk-instead-of-metro report from Viveris, Ramonville, not
-  reproduced; most likely a failed Transitous call silently replaced by walking): 1 retry after 2 s,
-  failures counted in the progress, failed candidates marked incomplete and chosen only if nothing
-  complete is reachable. Arriving before the slot is accepted, the wait counted in the time.
+- A short walk must be a valid answer (the former page's Transitous answered only `direct` for short trips and counted
+  nearby places unreachable). Arriving before the slot is accepted, the wait counted in the time.
 - Placing on the map (2026-10-29): a click places the *active* participant (last card focused or
   touched, then the next one to fill; none during and after a computation), a double click only
   zooms, points draggable on computers only (the user feared it would misbehave on phones). Doc § 2.
@@ -244,7 +231,7 @@ Quotas: monitored per key, possibly paid beyond thresholds one day (doc § 2.3).
 - Later (stated by the user 2026-11-02): on the home server, maybe an engine of one's own instead of MOTIS, doing only what is
   needed; the user has ideas on the transit times.
   Confirmed by the middleware's writing (stated 2026-11-08): MOTIS does not natively do the exact computation wanted (the estimate
-  costs ~1.5 ms per place, its own queue of calls is out of reach), nor serve parallel users as the user wishes; an excellent start.
+  costs ~3.5–4 ms per destination, `docs/evaluation.md`; its own queue of calls is out of reach), nor serve parallel users as the user wishes; an excellent start.
   The many limits set for safety (calls, computations, quotas, deadlines) may over-constrain: the load test is to set them.
 - Tuned on Toulouse's bars, to do again elsewhere (stated by the user, 2026-11-02): the 5 min on foot of
   the zones, the 500 m between zones, the 20 exact zones and the 700 m between candidates are measures on this data. For
@@ -269,13 +256,10 @@ Quotas: monitored per key, possibly paid beyond thresholds one day (doc § 2.3).
   computing time, not brute force, so that the service scales): every zone's representative estimated (MOTIS one-to-many,
   one forward search per participant, leaving 60 min before the meeting time; no center nor radius), the 20 best exact, the best 3 zones at least 500 m apart, then at most 5 places of each of these 3
   exact. Cafés and restaurants get zones the same way. The geometric median was measured worse on the
-  équitable score, not adopted. Practical view (2026-11-02, MOTIS engine only, so not visible online until the home server): proposes each zone's best
-  place, its zone as context, no address (stated by the user), the zone's other places folded and selectable, also as small grey pins for the zone of the chosen place only, whose proposal stays pressed (`evaluateByZones`); with stations (no
-  zones) the former method. Done: `zone` + `zones` table
-  in the data file (`scripts/build-zones.js`), "Zones de bars" layer of the debug view,
-  measured by `scripts/eval/zones.js`, the method in the debug view (MOTIS only; `js/debug-motis.js`
-  `scoreZones`). The debug view shows more without showing everything at once (stated by the user
-  2026-11-02): the enumeration is a map layer, off by default, trips are folded.
+  équitable score, not adopted. The page proposes each zone's best place, its zone as context, no address (stated by
+  the user), the zone's other places folded and selectable, also as small grey pins for the zone of the chosen place
+  only, whose proposal stays pressed. `zone` + `zones` table in the data file (`scripts/build-zones.js`), measured by
+  `scripts/eval/zones.js`; the method runs in the middleware.
 - Place types (decided 2026-11-02): 4 chips, stations, bars (`amenity=bar`, `pub`, `biergarten`: the Black
   Lion, a pub, was missing), cafés (`amenity=cafe`, apart after seeing Starbucks proposed at 19:00),
   restaurants. No opening hours: incomplete data, a misleading filter. No restaurants open late, even if
@@ -295,8 +279,6 @@ Quotas: monitored per key, possibly paid beyond thresholds one day (doc § 2.3).
 - Routing engines (2026-10-30): no Valhalla (MOTIS also gives walk, bike and car times); a
   home-made CSA later, possibly **run in the browser** (a day of Tisséo connections is a few MB),
   to investigate another day.
-- Transitous is the slow step: (A) cache and pruning, or (C) local Connection Scan Algorithm on Tisséo
-  GTFS (~2.6 MB/day of connections, estimated 600–900 lines). Waiting for the user's decision.
 - Comparison with togather (meettogather.com), studied 2026-10-29: Astro + React page, Google Maps JS
   (map, Places autocomplete, key in the page), one backend call `POST api.togather.fr/compute-location`
   {venueType (free text), locations [{address, transport: walking|bicycling|transit|driving, position}]}
@@ -305,27 +287,12 @@ Quotas: monitored per key, possibly paid beyond thresholds one day (doc § 2.3).
   (inferred from mode names, fields and error messages; the backend is not visible). Score: average
   time + gap longest-shortest, weighted equally (their page). No arrival time, share link where
   others add their start, GA4 + PostHog analytics.
-- Size of the API answers (measured 2026-10-30, Capitole -> avenue de l'URSS; no change decided):
-  Transitous `/plan` ~210 KB raw, ~31 KB gzip (a computation, 3 participants x 8 places: ~750 KB
-  downloaded, ~5 MB of JSON parsed); 45 % alerts (no parameter to drop them in the MOTIS spec), 24 %
-  walking `steps`; `detailedLegs=false` gives 130 KB raw / 14 KB gzip (scores intact, coarse paths).
-  Tisséo `journeys.xml` 89 KB, not compressed (a computation: ~4.3 MB); mostly walking streets and
-  WKT; no slimming parameter known (their developer documentation not checked). openrouteservice not
-  measured (no key here); `instructions: false` would drop the unused turn-by-turn steps. Possible
-  work: `detailedLegs=false` for the scoring calls, then a detailed call per participant for the shown
-  place only (+P calls on the shared Transitous quota); ORS `instructions: false`. The user's view:
-  little to gain in practice; the real limit is that Transitous and Tisséo seem not to offer selecting
-  the fields needed (not checked in detail). The home server would return only those, compressed.
-- Transitous `/api/experimental/one-to-many-intermodal` (MOTIS) works: `arriveBy=true` gives many ->
-  one transit durations (and transfers) for an arrival time, so one call per candidate for all
-  participants (C calls instead of P x C); 4.6 s per call (2 calls measured), durations only (no legs:
-  /plan still needed for the chosen place). Not used: estimated ~15 s instead of ~22 s, the real
-  speed-up is the home server.
+- Answer sizes of the former engines (Transitous, Tisséo, measured 2026-10-30): `docs/architecture.md` § Former engines.
+- MOTIS `/api/experimental/one-to-many-intermodal` gives durations only (no legs); the middleware uses it forward, one
+  search per participant, for the zones' estimate (`middleware/motis.go`); exact trips by `/plan`.
 - Decided 2026-10-29 after the togather study (the user values open source and open data, no Google
-  API): score picked in the settings (now équitable or égalitaire, see above), 3 proposals,
-  links to OpenStreetMap / Google Maps and a share button (no share link to the tool itself),
-  practical (default) and debug views, no name field (the user may change their mind).
-  Settings kept in localStorage (`location.settings`, in `legal.html`).
+  API): 3 proposals, links to OpenStreetMap / Google Maps and a share button (no share link to the
+  tool itself), no name field (the user may change their mind).
 - Next for the Rendez-vous tool (stated by the user 2026-10-29, for a new session):
   - Diversity of the candidates: done 2026-11-02, 8 candidates at least 700 m apart (the user's
     pick, 800 m felt too much), still at most 3 proposals; `docs/evaluation.md` § Diversity.
