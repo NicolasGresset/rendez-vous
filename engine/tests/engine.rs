@@ -153,7 +153,17 @@ fn a_trip_and_its_legs() {
         "B's colour `red` is not valid"
     );
     assert_eq!(ride.stops, 2, "Esquirol passed, Saint-Cyprien");
-    assert_eq!(ride.path.len(), 3, "through the three stops");
+    assert_eq!(
+        ride.path,
+        [
+            (43.5978, 1.4457),
+            (43.5990, 1.4455),
+            (43.6000, 1.4442),
+            (43.5995, 1.4380),
+            (43.5979, 1.4318)
+        ],
+        "along the tram's shape, from stop to stop"
+    );
     assert_eq!(trip.legs[0].to, "Carmes, quai 1");
     assert_eq!(trip.legs[0].path[0], ORIGIN);
     let access = &trip.legs[0].path;

@@ -120,8 +120,8 @@ pub struct Leg {
     pub to: String,
     pub departure: Time,
     pub arrival: Time,
-    /// The points drawn: walks along the streets (straight where the graph cannot), the stops
-    /// passed for rides.
+    /// The points drawn: walks along the streets (straight where the graph cannot), rides along
+    /// their shape (through the stops passed when the feed gives none).
     pub path: Vec<(f64, f64)>,
     pub line: String,
     pub headsign: String,
@@ -705,13 +705,19 @@ impl Engine {
             to: name(b.to),
             departure: a.departure - meeting,
             arrival: b.arrival - meeting,
-            path: stop_times[first..=last]
-                .iter()
-                .map(|s| {
-                    let stop = &self.feed.stops[s.stop as usize];
-                    (stop.lat, stop.lon)
-                })
-                .collect(),
+            // The vehicle's line; through the stops passed when the feed gives none.
+            path: self
+                .feed
+                .shape_between(trip, first, last)
+                .unwrap_or_else(|| {
+                    stop_times[first..=last]
+                        .iter()
+                        .map(|s| {
+                            let stop = &self.feed.stops[s.stop as usize];
+                            (stop.lat, stop.lon)
+                        })
+                        .collect()
+                }),
             line: route.map_or(String::new(), |r| r.name.clone()),
             headsign: trip.headsign.clone(),
             color: route

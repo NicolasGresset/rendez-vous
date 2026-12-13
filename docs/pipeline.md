@@ -256,7 +256,7 @@ sequenceDiagram
 | Géoplateforme reverse | 1 per "ma position actuelle", map click or drag of a point | 50 a second per IP address, with search (IGN, 2026) |
 
 A computation's answer weighs 8 to 220 KB raw, 3 to 19 KB compressed (measured 2026-11-08). The engine's trips draw the
-walks along the streets, the rides through the stops passed (`shapes.txt` not read yet); the engine draws the street paths
+walks along the streets, the rides along their line (`shapes.txt`, cut between the two stops); the engine draws the street paths
 of walk, bike and car too.
 
 Links of the chosen place (no call until followed): its OpenStreetMap page (`openstreetmap.org/node/…`

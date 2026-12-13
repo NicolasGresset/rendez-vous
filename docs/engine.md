@@ -258,6 +258,14 @@ The paths drawn on the map, MOTIS's last part in the service (one `/plan` per pa
   (integration test, groups T1 and Q3): walk + transit 8 to 73 KB raw, 1 to 5 KB gzip (with MOTIS's straight walks 7 to
   67 KB, 1 to 4); mixed 5 to 86 KB, 2 to 7 KB gzip (with MOTIS's paths 7 to 117 KB, 2 to 11: precision 7 there).
   Computation then paths: 74 to 110 ms.
+- **The rides along their lines** (stated by the user 2026-12-13: the metro looked rigid, MOTIS drew it smoothly): the
+  feed's `shapes.txt` is read (325 shapes, 190,000 points in Tisséo's; every trip has one), each ride cut between its two
+  stops by `shape_dist_traveled` (given by `stop_times.txt` and `shapes.txt`): the first stop, the shape's points between,
+  the last stop (`Feed::shape_between`); every point kept (decided by the user; Douglas-Peucker at ~2 m if the answers grow
+  too much). A trip without a shape or the distances stays drawn through its stops. Measured: a metro A ride from Basso
+  Cambo 1.2 KB encoded; an answer of three participants (two by metro, one by bike) 53 KB raw, 5.6 KB gzip; live memory
+  unchanged (253 MB with large allocations returned at once; 389 MB resident at start on the PC's 16 threads, the
+  predecessors of the paths' searches kept by the allocator, as without the shapes).
 
 ## The HTTP API (2026-12-10)
 
@@ -288,7 +296,8 @@ listens (127.0.0.1:8091 by default). Contract validated by the user on 2026-12-0
   `departure`, `arrival`, `path` as an encoded polyline with its `precision`, `line`, `headsign`, `color`, `stops`), empty
   fields left out. **Times are seconds from the meeting time** (negative before it): the middleware has the time zone
   (`time/tzdata`), the engine needs none. **The trace is simple** (decided by the user 2026-12-09, to improve later):
-  straight lines for walks, the stops passed for rides (`shapes.txt` not read). Stateless: the profiles are computed again
+  straight lines for walks, the stops passed for rides (`shapes.txt` not read; both drawn better since, § Street
+  paths). Stateless: the profiles are computed again
   (one pass for the distinct origins), then one scan per origin and departure.
 - Refused as the middleware's API does: unknown fields, a body over 64 KB (413), errors as a fixed code (`bad_json`,
   `unknown_field`, `bad_meeting_time`, `outside_timetable`, `bad_place_type`, `bad_participants`, `bad_position`,

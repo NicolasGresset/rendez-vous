@@ -252,3 +252,29 @@ fn transfers() {
         ]
     );
 }
+
+#[test]
+fn shapes_cut_between_two_stops() {
+    let feed = mini();
+    let trip = |id: &str| feed.trips.iter().find(|t| t.id == id).unwrap();
+    // T1 along SB (its rows out of order): from Carmes to Esquirol, its first bend only.
+    assert_eq!(
+        feed.shape_between(trip("T1"), 0, 1),
+        Some(vec![
+            (43.5978, 1.4457),
+            (43.5990, 1.4455),
+            (43.6000, 1.4442)
+        ])
+    );
+    // From Esquirol on: the second bend, Esquirol's own point not repeated.
+    assert_eq!(
+        feed.shape_between(trip("T1"), 1, 2),
+        Some(vec![
+            (43.6000, 1.4442),
+            (43.5995, 1.4380),
+            (43.5979, 1.4318)
+        ])
+    );
+    assert_eq!(feed.shape_between(trip("T2"), 0, 1), None, "no shape");
+    assert_eq!(feed.shape_between(trip("T3"), 0, 2), None, "no distances");
+}

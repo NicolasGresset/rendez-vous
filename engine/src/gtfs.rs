@@ -1,5 +1,5 @@
-//! Loading a GTFS feed (an unzipped directory): stops, trips, their stop times and the days
-//! each trip runs; then the connections of a time window, the input of a timetable scan.
+//! Loading a GTFS feed (an unzipped directory): stops, trips, their stop times, their shapes and
+//! the days each trip runs; then the connections of a time window, the input of a timetable scan.
 //!
 //! A connection is a vehicle going from one stop to the next one of its trip: the timetable as
 //! a list of such hops, sorted by departure, is what Connection Scan (CSA) reads, and RAPTOR's
@@ -51,6 +51,8 @@ pub struct Trip {
     pub headsign: String,
     /// Index into `Feed::services`.
     service: usize,
+    /// Index into `Feed::shapes`, if the trip has a known shape.
+    shape: Option<u32>,
     /// Its stop times, in order, as a range of `Feed::stop_times`.
     stop_times: Range<usize>,
 }
@@ -65,6 +67,16 @@ pub struct StopTime {
     pub pickup: bool,
     /// Passengers may get off here (`drop_off_type` other than 1).
     pub drop_off: bool,
+    /// How far along the trip's shape (`shape_dist_traveled`), NaN when not given.
+    pub distance: f32,
+}
+
+/// The line a vehicle follows (`shapes.txt`): its points in order and, when the feed gives
+/// them all, the distance travelled at each (empty otherwise).
+#[derive(Debug, Default)]
+pub struct Shape {
+    pub points: Vec<(f64, f64)>,
+    distances: Vec<f32>,
 }
 
 /// One run of a trip: the trip on one service day (a trip of the day before, running after
@@ -118,13 +130,15 @@ pub struct Feed {
     /// other than 0 to 3, are left out).
     pub transfers: Vec<Transfer>,
     pub stop_times: Vec<StopTime>,
+    pub shapes: Vec<Shape>,
     /// For each service, the days it runs.
     services: Vec<HashSet<Date>>,
 }
 
 impl Feed {
-    /// Reads `stops.txt`, `trips.txt`, `stop_times.txt` and the calendars (`calendar.txt`,
-    /// `calendar_dates.txt`, either may be missing) of an unzipped feed.
+    /// Reads `stops.txt`, `trips.txt`, `stop_times.txt`, the calendars (`calendar.txt`,
+    /// `calendar_dates.txt`, either may be missing) and `shapes.txt` (may be missing) of an
+    /// unzipped feed.
     pub fn load(dir: &Path) -> Result<Feed> {
         let mut services = Services::load(dir)?;
 
@@ -160,6 +174,39 @@ impl Feed {
             Ok(())
         })?;
 
+        // The rows of a shape need not be together nor in order either: gather, then sort.
+        let mut shape_rows: HashMap<String, Vec<(u32, f64, f64, f32)>> = HashMap::new();
+        read_table(dir, "shapes.txt", false, |row| {
+            let distance = row
+                .optional("shape_dist_traveled")
+                .parse()
+                .unwrap_or(f32::NAN);
+            shape_rows
+                .entry(row.get("shape_id")?.to_string())
+                .or_default()
+                .push((
+                    row.number("shape_pt_sequence")?,
+                    row.number("shape_pt_lat")?,
+                    row.number("shape_pt_lon")?,
+                    distance,
+                ));
+            Ok(())
+        })?;
+        let mut shapes = Vec::with_capacity(shape_rows.len());
+        let mut shape_index = HashMap::new();
+        for (id, mut rows) in shape_rows {
+            rows.sort_unstable_by_key(|r| r.0);
+            let mut distances: Vec<f32> = rows.iter().map(|r| r.3).collect();
+            if distances.iter().any(|d| d.is_nan()) {
+                distances.clear();
+            }
+            shape_index.insert(id, shapes.len() as u32);
+            shapes.push(Shape {
+                points: rows.iter().map(|r| (r.1, r.2)).collect(),
+                distances,
+            });
+        }
+
         let mut trips = Vec::new();
         let mut trip_index = HashMap::new();
         read_table(dir, "trips.txt", true, |row| {
@@ -172,6 +219,7 @@ impl Feed {
                 // A service without any day (absent from the calendars) never runs.
                 service: services.index(row.get("service_id")?),
                 stop_times: 0..0,
+                shape: shape_index.get(row.optional("shape_id")).copied(),
             });
             Ok(())
         })?;
@@ -195,6 +243,10 @@ impl Feed {
                     departure: row.time("departure_time")?,
                     pickup: row.optional("pickup_type") != "1",
                     drop_off: row.optional("drop_off_type") != "1",
+                    distance: row
+                        .optional("shape_dist_traveled")
+                        .parse()
+                        .unwrap_or(f32::NAN),
                 },
             ));
             Ok(())
@@ -235,6 +287,7 @@ impl Feed {
             stops,
             trips,
             stop_times,
+            shapes,
             services: services.days,
         })
     }
@@ -248,6 +301,33 @@ impl Feed {
     /// Whether a trip runs on a service day.
     pub fn runs(&self, trip: &Trip, day: Date) -> bool {
         self.services[trip.service].contains(&day)
+    }
+
+    /// The line a trip follows from its stop time `first` to `last` (indices in its stop times):
+    /// the first stop, the points of its shape between the two, the last stop. `None` when the
+    /// trip has no shape or the feed does not give the distances along it.
+    pub fn shape_between(&self, trip: &Trip, first: usize, last: usize) -> Option<Vec<(f64, f64)>> {
+        let shape = &self.shapes[trip.shape? as usize];
+        let times = self.stop_times_of(trip);
+        let (from, to) = (times[first].distance, times[last].distance);
+        if shape.distances.is_empty() || from.is_nan() || to.is_nan() || from > to {
+            return None;
+        }
+        let position = |i: usize| {
+            let stop = &self.stops[times[i].stop as usize];
+            (stop.lat, stop.lon)
+        };
+        let mut path = vec![position(first)];
+        path.extend(
+            shape
+                .points
+                .iter()
+                .zip(&shape.distances)
+                .filter(|&(_, &d)| from < d && d < to)
+                .map(|(&p, _)| p),
+        );
+        path.push(position(last));
+        Some(path)
     }
 
     /// The stop times of a trip, in order.
