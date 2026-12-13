@@ -113,7 +113,7 @@ Each entry: what was decided, the options considered, and why.
 - **Method**, options: (a) keep the method by zones (first round, 20 exact, 3 zones 500 m apart, their places) and only
   replace the calls; (b) score every place exactly, the zones serving only diversity and grouping, which would need
   MOTIS's bike and car times to every place. Chosen: **(a)**, the smallest change, results comparable with the
-  evaluation; (b) to measure later. One `POST /v1/times` gives every participant's walk and transit times to every
+  evaluation; (b) to measure later (done the same day, below: (b) adopted). One `POST /v1/times` gives every participant's walk and transit times to every
   candidate of the type (so the first round is exact, no longer an estimate); `POST /v1/trips` the trips shown, in one call
   for all the pairs (500 at most); MOTIS keeps bike and car times. The short walk of a transit participant without
   walking (15 min) is bounded by the engine and checked again by the middleware, which keeps the product's rules.
@@ -417,7 +417,29 @@ shown does not), then the équitable score; a place someone cannot reach is left
 Between two modes of equal time, the page's choice depends on the order its answers arrive; the middleware takes the
 first of walk, bike, car, transit: same score, only the mode shown may differ.
 
-### The method by zones (2026-11-08)
+### Every place scored, the zones for diversity (decided by the user 2026-12-13)
+
+With the engine, every place's walk and transit times are exact and come in one call: the first round of the method by
+zones no longer estimates anything, and judging a zone by its representative only loses (K27 of `kesako.js`: the
+representative 14 s past the T + 10 min limit, its zone dropped though another of its bars was the best of the city;
+`docs/evaluation.md` § Every place scored). Options: (a) keep the method; (b) judge each zone by its best place; (c)
+score every place and keep the zones only for the diversity of the proposals and their presentation. Chosen by the
+user: **(c)**. `middleware/zones.go`:
+
+- every place of the type scored: walk and transit from the engine (one call), bike and car from MOTIS (one
+  one-to-many call per participant and mode, to every place: up to 1,779 for stations);
+- the proposals: down the ranking, a place is kept if its zone has none yet and it is at least 500 m from those
+  kept; a zone is judged by its best place only (left out, its other places are too: a proposal is always its
+  zone's best place);
+- each proposed zone shows its 5 best places (instead of the representative and 4 places farthest first), the others
+  listed; the trips of those places asked in one `POST /v1/trips`. The order stays the times' (the trips have the same
+  times; a place whose trip is not found leaves its zone).
+
+The zones' representative is gone from the middleware. The answer's format does not change. Measured on the 30 groups:
+the method loses nothing against every place scored (30 of 30), 60–75 ms a computation in walk and transit, 0.18–0.28
+s with bike or car (16-core PC).
+
+### The method by zones (2026-11-08, replaced 2026-12-13)
 
 `middleware/zones.go`, as `debug-motis.js` `scoreZones`: every zone's representative estimated (street times, one
 call per participant and mode; the transit estimate, one forward search per transit participant leaving 60 min before

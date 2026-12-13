@@ -489,3 +489,22 @@ Bike, still on MOTIS, unchanged (0.0 / 0.0 / 0.2). The gap split in two (scratch
   dropped, though Le Dauphin, 150 m away, is the engine's best bar. The other way, Roseraie → Foyer: 5.3 min on foot at
   5 km/h in the engine (19:09:38, accepted), 8 min at 1.2 m/s in MOTIS (19:12, refused): Foyer is proposed, 17.8 min worse
   by MOTIS's times.
+
+### Every place scored (decided by the user 2026-12-13)
+
+The engine makes every place's walk and transit times exact and cheap: the zones' first round no longer estimates. The
+user's reading: the oracle serves to judge the method's heuristics (does it keep its precision, for what time gained);
+MOTIS is a reference, and both engines agree but for edge cases at the T + 10 min limit. Method (c) adopted
+(`docs/architecture.md` § Every place scored): every place scored, the zones kept for diversity and presentation. Same
+30 groups and oracle as above:
+
+| on foot + transit | gap median / mean / max | groups exact | time median |
+|---|---|---|---|
+| zones by representatives, on the engine | 0.0 / 0.9 / 17.8 min | 19 / 30 | 0.09 s |
+| every place scored, on the engine | 0.0 / 0.3 / 2.7 min | 17 / 30 | 0.07 s |
+
+- Judged by the engine's own times, the method now loses nothing (30 of 30, against 26 by representatives); what remains
+  against the MOTIS oracle is the difference between the engines (the engine's best bar judged by MOTIS: same numbers).
+- Bike (MOTIS): 0.0 / 0.0 / 0.0 (0.2 max by representatives), 0.12 s.
+- One computation at 7.4 s in the script's timing was 67 ms in the middleware's log: a pause of the script's side (a
+  7.4 s pause also hit another method in the previous run).

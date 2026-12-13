@@ -51,8 +51,8 @@ func TestIntegrationZonesTiming(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			t.Logf("%-10s group %d: %4d estimated, %3d exact, %4d journeys, %d zones, %v", kind, g, result.Estimated,
-				result.Exact, result.Journeys, len(result.Zones), time.Since(start).Round(10*time.Millisecond))
+			t.Logf("%-10s group %d: %4d scored, %4d journeys, %d zones, %v", kind, g, result.Scored,
+				result.Journeys, len(result.Zones), time.Since(start).Round(10*time.Millisecond))
 		}
 	}
 }

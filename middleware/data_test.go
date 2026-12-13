@@ -22,15 +22,9 @@ func TestRepositoryFileLoads(t *testing.T) {
 		t.Errorf("version %+v", data.Version)
 	}
 	for i, zone := range data.Zones {
-		rep := data.Places[zone.Representative]
-		if rep.Zone != i {
-			t.Fatalf("zone %d: representative %s is in zone %d", i, rep.ID, rep.Zone)
-		}
-		// The representative is the closest member to the zone's position
-		d := haversine(zone.Lat, zone.Lon, rep.Lat, rep.Lon)
 		for _, m := range zone.Members {
-			if haversine(zone.Lat, zone.Lon, data.Places[m].Lat, data.Places[m].Lon) < d {
-				t.Fatalf("zone %d: %s is closer than its representative", i, data.Places[m].ID)
+			if data.Places[m].Zone != i || data.Places[m].Category == "" {
+				t.Fatalf("zone %d: member %s is in zone %d", i, data.Places[m].ID, data.Places[m].Zone)
 			}
 		}
 	}

@@ -1,13 +1,11 @@
 package main
 
-// The method by zones, coarse then finer (docs/evaluation.md § Zones): every
-// zone's representative estimated (one search per participant, not per zone), the best ones exact, the best zones far
-// enough apart kept, then a few other places of each kept zone exact. Stations have no zones: each station is a zone
-// of its own (decided by the user 2026-11-08), so there is no second round for them.
-//
-// Since the home-made engine (2026-12-13, docs/architecture.md): the walk and transit times of the first round are
-// already exact (one call for every candidate of the type), and "exact" means asking the engine the trips shown; bike
-// and car times still come from MOTIS.
+// The method (decided by the user 2026-12-13, docs/evaluation.md § Every place scored): every place of the type
+// scored with exact times (walk and transit from the home-made engine in one call, bike and car from MOTIS), then the
+// 3 best places in distinct zones far enough apart proposed, each with its zone's best places. The zones no longer
+// serve to estimate (until 2026-12-13 only their representatives were scored first, docs/evaluation.md § Zones): they
+// keep the proposals diverse and present each one with its neighbours. Stations have no zones: each station is a zone
+// of its own (decided by the user 2026-11-08).
 
 import (
 	"context"
@@ -19,9 +17,8 @@ import (
 
 // The method's constants, measured on Toulouse's bars, to measure again on other data.
 const (
-	zoneShortlist     = 20     // representatives scored exactly, then more by this step while too few zones are kept
-	zoneSpacingM      = 500    // between the zones kept
-	zoneExactPlaces   = 5      // places of a kept zone scored exactly, its representative included
+	zoneSpacingM      = 500    // between the places proposed
+	zoneShownPlaces   = 5      // places of a proposed zone shown with their trips, the proposal included
 	proposalCount     = 3      // zones proposed
 	carParkingSeconds = 5 * 60 // added to every car trip
 	// A participant with transit but without walking may still walk this long: a short walk is a valid way to go
@@ -29,26 +26,18 @@ const (
 	shortWalkMaxSeconds = 15 * 60
 )
 
-// group is a zone as the method sees it: a representative and its members. A station is a group of one.
-type group struct {
-	zone           int // index in Data.Zones, -1 for a station
-	representative int // index in Data.Places
-	members        []int
-}
-
-// ZoneResult is a kept zone: its places scored, best first, and those left without times.
+// ZoneResult is a proposed zone: its places shown, best first (the proposal first), and its other places.
 type ZoneResult struct {
 	Zone     int // index in Data.Zones, -1 for a station
 	Places   []*Candidate
-	Unscored []int // indices in Data.Places
+	Unscored []int // indices in Data.Places: the zone's other places, without trips in the answer
 }
 
 // Result is a computation's outcome, the zones best first, and what it cost.
 type Result struct {
-	Zones     []ZoneResult
-	Estimated int // representatives estimated
-	Exact     int // representatives whose trips were asked
-	Journeys  int // transit trips asked
+	Zones    []ZoneResult
+	Scored   int // places scored
+	Journeys int // transit trips asked
 }
 
 // computation holds what one question needs.
@@ -69,92 +58,92 @@ func newComputation(q Question, data *Data, motis *MotisClient, engine *EngineCl
 	return &computation{question: q, data: data, motis: motis, engine: engine, slotStart: q.MeetingTime}
 }
 
-// propose runs the method by zones for a validated question.
+// propose runs the method for a validated question.
 func propose(ctx context.Context, q Question, data *Data, motis *MotisClient, engine *EngineClient) (*Result, error) {
 	c := newComputation(q, data, motis, engine)
 	for _, p := range q.Participants {
 		c.people = append(c.people, p.People)
 	}
-	groups := c.groups()
-	result := &Result{Estimated: len(groups)}
-	if len(groups) == 0 {
+	places := data.ByType[q.PlaceType]
+	result := &Result{Scored: len(places)}
+	if len(places) == 0 {
 		return result, nil
 	}
 
-	// First round: every representative estimated
-	reps := make([]*Candidate, len(groups))
-	for g, gr := range groups {
-		reps[g] = newCandidate(gr.representative, len(q.Participants))
+	// Every place scored
+	all := make([]*Candidate, len(places))
+	for j, p := range places {
+		all[j] = newCandidate(p, len(q.Participants))
 	}
-	if err := c.streetTimes(ctx, reps); err != nil {
+	if err := c.streetTimes(ctx, all); err != nil {
 		return nil, err
 	}
-	if err := c.transitTimes(ctx, reps); err != nil {
+	if err := c.transitTimes(ctx, all); err != nil {
 		return nil, err
 	}
-	order := rank(reps, c.people)
+	order := rank(all, c.people)
 
-	// The best representatives exact, ZONE_SHORTLIST more at a time while fewer than 3 zones far enough apart are kept
-	var shortlist, kept []int // indices in groups
-	for len(kept) < proposalCount && len(shortlist) < len(order) {
-		next := order[len(shortlist):min(len(shortlist)+zoneShortlist, len(order))]
-		if err := c.exactTransit(ctx, pick(reps, next)); err != nil {
-			return nil, err
+	// The proposals: the best places, each in another zone and far enough from those before. A zone is judged by its
+	// best place: left out, its other places are too (a proposal is its zone's best place).
+	var proposals []int // indices in all
+	judged := map[int]bool{}
+	for _, j := range order {
+		if len(proposals) == proposalCount {
+			break
 		}
-		result.Journeys += len(next) * c.transitParticipants()
-		shortlist = append(shortlist, next...)
-		kept = kept[:0]
-		for _, j := range rank(pick(reps, shortlist), c.people) {
-			g := shortlist[j]
-			if len(kept) < proposalCount && c.farFromAll(groups[g], groups, kept) {
-				kept = append(kept, g)
+		if zone := data.Places[all[j].Place].Zone; zone >= 0 {
+			if judged[zone] {
+				continue
 			}
+			judged[zone] = true
+		}
+		if c.distinct(all[j].Place, all, proposals) {
+			proposals = append(proposals, j)
 		}
 	}
-	result.Exact = len(shortlist)
 
-	// Second round: other places of the zones kept, spread farthest first around their representative
-	scored := pick(reps, kept)
-	var others []*Candidate
-	for _, g := range kept {
-		gr := groups[g]
-		var rest []int
-		for _, m := range gr.members {
-			if m != gr.representative {
-				rest = append(rest, m)
+	// Each proposal's zone: its best places shown, with their trips; the others listed
+	var shown []*Candidate
+	zones := make([][]*Candidate, len(proposals))
+	for k, j := range proposals {
+		zone := data.Places[all[j].Place].Zone
+		for _, m := range order {
+			if len(zones[k]) == zoneShownPlaces {
+				break
+			}
+			if m == j || zone >= 0 && data.Places[all[m].Place].Zone == zone {
+				zones[k] = append(zones[k], all[m])
 			}
 		}
-		for _, p := range c.farthestFirst(gr.representative, rest, zoneExactPlaces-1) {
-			others = append(others, newCandidate(p, len(q.Participants)))
-		}
+		shown = append(shown, zones[k]...)
 	}
-	if len(others) > 0 {
-		if err := c.streetTimes(ctx, others); err != nil {
-			return nil, err
-		}
-		if err := c.exactTransit(ctx, others); err != nil {
-			return nil, err
-		}
-		result.Journeys += len(others) * c.transitParticipants()
+	if err := c.exactTransit(ctx, shown); err != nil {
+		return nil, err
 	}
-	scored = append(scored, others...)
+	result.Journeys = len(shown) * c.transitParticipants()
 
-	ranking := rank(scored, c.people)
-	for _, g := range kept {
-		gr := groups[g]
-		zr := ZoneResult{Zone: gr.zone}
-		isScored := map[int]bool{}
-		for _, cand := range scored {
-			isScored[cand.Place] = true
-		}
-		for _, j := range ranking {
-			if c.groupOf(scored[j].Place, gr) {
-				zr.Places = append(zr.Places, scored[j])
+	// The order stays the times' (the engine's trips have the same times); the trips give the scores shown and the
+	// legs. A place whose trip was not found leaves its zone.
+	rank(shown, c.people)
+	for k, j := range proposals {
+		zr := ZoneResult{Zone: data.Places[all[j].Place].Zone}
+		for _, cand := range zones[k] {
+			if cand.Reachable {
+				zr.Places = append(zr.Places, cand)
 			}
 		}
-		for _, m := range gr.members {
-			if !isScored[m] {
-				zr.Unscored = append(zr.Unscored, m)
+		if len(zr.Places) == 0 {
+			continue // no one could still reach any of its places
+		}
+		if zr.Zone >= 0 {
+			isShown := map[int]bool{}
+			for _, cand := range zr.Places {
+				isShown[cand.Place] = true
+			}
+			for _, m := range data.Zones[zr.Zone].Members {
+				if !isShown[m] {
+					zr.Unscored = append(zr.Unscored, m)
+				}
 			}
 		}
 		result.Zones = append(result.Zones, zr)
@@ -165,34 +154,12 @@ func propose(ctx context.Context, q Question, data *Data, motis *MotisClient, en
 	return result, nil
 }
 
-// groups are the zones of the place type asked, or one group per station.
-func (c *computation) groups() []group {
-	var groups []group
-	if c.question.PlaceType == "station" {
-		for _, p := range c.data.ByType["station"] {
-			groups = append(groups, group{zone: -1, representative: p, members: []int{p}})
-		}
-		return groups
-	}
-	for z, zone := range c.data.Zones {
-		if zone.Kind == c.question.PlaceType {
-			groups = append(groups, group{zone: z, representative: zone.Representative, members: zone.Members})
-		}
-	}
-	return groups
-}
-
-func (c *computation) groupOf(place int, gr group) bool {
-	if gr.zone == -1 {
-		return place == gr.representative
-	}
-	return c.data.Places[place].Zone == gr.zone
-}
-
-// farFromAll: the group's representative is at least zoneSpacingM from those of the groups kept.
-func (c *computation) farFromAll(gr group, groups []group, kept []int) bool {
-	for _, k := range kept {
-		if c.distance(gr.representative, groups[k].representative) < zoneSpacingM {
+// distinct: the place is in none of the proposals' zones and at least zoneSpacingM from each of them.
+func (c *computation) distinct(place int, all []*Candidate, proposals []int) bool {
+	zone := c.data.Places[place].Zone
+	for _, j := range proposals {
+		other := all[j].Place
+		if zone >= 0 && c.data.Places[other].Zone == zone || c.distance(place, other) < zoneSpacingM {
 			return false
 		}
 	}
@@ -202,33 +169,6 @@ func (c *computation) farFromAll(gr group, groups []group, kept []int) bool {
 func (c *computation) distance(a, b int) float64 {
 	pa, pb := c.data.Places[a], c.data.Places[b]
 	return haversine(pa.Lat, pa.Lon, pb.Lat, pb.Lon)
-}
-
-// farthestFirst picks at most count of the places, each time the one farthest, as the crow flies, from those picked
-// (the representative first), the distance to a set being the one to its closest member; ties: the first in order.
-func (c *computation) farthestFirst(representative int, places []int, count int) []int {
-	left := append([]int(nil), places...)
-	distance := make([]float64, len(left))
-	for k, p := range left {
-		distance[k] = c.distance(representative, p)
-	}
-	var picked []int
-	for len(picked) < count && len(left) > 0 {
-		far := 0
-		for k := range left {
-			if distance[k] > distance[far] {
-				far = k
-			}
-		}
-		next := left[far]
-		picked = append(picked, next)
-		left = append(left[:far], left[far+1:]...)
-		distance = append(distance[:far], distance[far+1:]...)
-		for k, p := range left {
-			distance[k] = math.Min(distance[k], c.distance(next, p))
-		}
-	}
-	return picked
 }
 
 func (c *computation) point(i int) Point {
@@ -422,12 +362,4 @@ func runAll(ctx context.Context, tasks []func(context.Context) error) error {
 	}
 	wg.Wait()
 	return first
-}
-
-func pick(candidates []*Candidate, indices []int) []*Candidate {
-	picked := make([]*Candidate, len(indices))
-	for k, j := range indices {
-		picked[k] = candidates[j]
-	}
-	return picked
 }

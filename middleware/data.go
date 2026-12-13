@@ -61,11 +61,10 @@ type Address struct {
 
 // Zone is a group of places within a short walk of each other (docs/evaluation.md § Zones).
 type Zone struct {
-	Kind           PlaceType
-	Name           string
-	Lat, Lon       float64
-	Members        []int // indices in Data.Places
-	Representative int   // the member closest to the zone's position: estimated for the whole zone
+	Kind     PlaceType
+	Name     string
+	Lat, Lon float64
+	Members  []int // indices in Data.Places
 }
 
 // Data is what the middleware knows of the places, loaded once at start-up and never changed afterwards (so
@@ -113,7 +112,7 @@ func loadData(path string) (*Data, error) {
 		if !validPlaceTypes[kind] || kind == "station" || !finitePosition(z.Lat, z.Lon) {
 			return nil, fmt.Errorf("zone %d: kind %q or position invalid", i, z.Kind)
 		}
-		data.Zones = append(data.Zones, Zone{Kind: kind, Name: z.Name, Lat: z.Lat, Lon: z.Lon, Representative: -1})
+		data.Zones = append(data.Zones, Zone{Kind: kind, Name: z.Name, Lat: z.Lat, Lon: z.Lon})
 	}
 
 	for _, p := range file.Places {
@@ -148,13 +147,6 @@ func loadData(path string) (*Data, error) {
 		zone := &data.Zones[i]
 		if len(zone.Members) == 0 {
 			return nil, fmt.Errorf("zone %d (%s) has no place", i, zone.Name)
-		}
-		// The first of the closest, in the file's order
-		best := math.Inf(1)
-		for _, m := range zone.Members {
-			if d := haversine(zone.Lat, zone.Lon, data.Places[m].Lat, data.Places[m].Lon); d < best {
-				best, zone.Representative = d, m
-			}
 		}
 	}
 	return data, nil

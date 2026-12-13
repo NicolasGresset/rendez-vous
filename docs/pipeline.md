@@ -191,20 +191,18 @@ flowchart TB
     classDef algo fill:#FFEDD5,stroke:#EA580C,color:#0C1A2E
 
     START(["Question: participants, place type, meeting time T"]) --> VALID["Validation (validate.go): types, bounds,<br/>Tisséo area, quarter hours; then the limits<br/>per client and for the service (limits.go)"]:::algo
-    VALID --> GROUPS["Groups: the zones of the place type<br/>(each with its representative), or every station alone"]:::algo
+    VALID --> GROUPS["Candidates: every place of the type,<br/>each in its zone (a station alone)"]:::algo
     DATA[("pois-toulouse.json<br/>loaded at start-up")]:::local --> GROUPS
 
-    subgraph FIRST["First round: every representative scored"]
+    subgraph FIRST["Every place scored, exactly"]
         STREET[("Engine /v1/times, once: every participant's walk<br/>(90 min at most; 15 min for transit without walk)<br/>and transit to every candidate of the type, exact")]:::api
         EST[("MOTIS one-to-many: bike and car times,<br/>1 call per participant and mode;<br/>car + 5 min to park")]:::api
     end
     GROUPS --> FIRST
     FIRST --> RANK1["Each participant's fastest mode,<br/>score, ranking"]:::algo
 
-    RANK1 --> EXACT[("Transit trips: engine /v1/trips for the 20 best<br/>(the trip of the time counted: arriving by T + 10 min,<br/>shortest time from leaving to T or arrival)")]:::api
-    EXACT --> KEEP["Keep the 3 best groups at least 500 m apart;<br/>fewer: 20 more exact, again"]:::algo
-
-    KEEP --> SECOND[("Second round: up to 4 other places per kept zone,<br/>farthest first; bike and car times, transit trips")]:::api
+    RANK1 --> KEEP["Proposals: down the ranking, a zone's best place<br/>if no proposal is in its zone nor within 500 m"]:::algo
+    KEEP --> SECOND[("Each proposed zone: its 5 best places;<br/>their transit trips, engine /v1/trips in one call<br/>(arriving by T + 10 min, shortest time from leaving to T or arrival)")]:::api
     SECOND --> FINAL["Score = (mean per person + longest) / 2;<br/>zones best first by their best place"]:::algo
     FINAL --> PATHS[("Street paths of every scored place:<br/>/plan with a street mode, 1 per participant on foot, bike or car")]:::api
     PATHS --> ANSWER["Answer: proposals, zones (their places,<br/>the others without times), each trip with its legs"]:::algo
@@ -213,7 +211,8 @@ flowchart TB
 ```
 
 Times of the whole computation, measured on a 16-core PC with the engine and MOTIS local (3 or 4 participants, walk +
-transit, 2026-12-13): 70 to 100 ms whatever the place type; with bike and car participants ~0.3 s (MOTIS's street times).
+transit, 2026-12-13, every place scored): 60 to 75 ms whatever the place type; with bike and car participants 0.18 to
+0.28 s (MOTIS's street times to every place).
 Before the engine (MOTIS alone): bars ~1 s, restaurants ~2 s, stations ~3.3 s, the estimate being most of it
 (`docs/architecture.md` § The method by zones); from outside on the server: 1.6 to 3.5 s with the network.
 
@@ -237,11 +236,7 @@ sequenceDiagram
     B->>C: POST /v1/proposals
     C->>E: /v1/times (walk and transit, every candidate of the type)
     C->>M: bike and car times x S (one-to-many)
-    loop 20 representatives at a time, until 3 zones 500 m apart
-        C->>E: /v1/trips, T per representative, in one call
-    end
-    C->>M: second round: bike and car times x S
-    C->>E: /v1/trips, T per other place (up to 12), in one call
+    C->>E: /v1/trips, T per place shown (up to 15), in one call
     C->>M: street paths, /plan x (participants on foot, bike or car) per scored place
     C-->>B: proposals, zones, trips (zstd or gzip)
     B-->>U: proposals, trips, paths on the map
@@ -355,7 +350,6 @@ to the representative; several zones on one stop: the closest to it keeps the na
 take their most represented street not taken yet (ties in alphabetical order), else the stop and a number.
 161 zones of bars (36 of 3 places or more, 21 of 2, 104 of 1; largest 12), 109 of cafés (31, 17, 61; 15),
 581 of restaurants (153, 124, 304; 31). Used by the service (`middleware/zones.go`, § 3): the middleware loads the file
-at start-up, keeps the candidates, and refuses to start on an inconsistent one. Within a zone kept, 5 places get exact
-times: the representative, then each time the place farthest from those picked, as the crow flies (the distance to a
-set being the one to its closest member; `docs/evaluation.md` § A maximum of places). The others are listed without a
-time: choosing one asks `POST /v1/place`, without changing the proposals.
+at start-up, keeps the candidates, and refuses to start on an inconsistent one. Every place is scored; a proposed zone shows its 5 best places
+with their trips (until 2026-12-13: the representative and 4 places farthest first, `docs/evaluation.md` § A maximum
+of places). The others are listed without a trip: choosing one asks `POST /v1/place`, without changing the proposals.

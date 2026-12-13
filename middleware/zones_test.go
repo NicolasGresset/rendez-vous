@@ -61,33 +61,46 @@ func TestZonesFollowTheMethodsRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, kind := range []PlaceType{"bar", "cafe", "restaurant"} {
-		result, err := propose(context.Background(), question(kind, ModeWalk, ModeTransit), data, distanceMotis(t), distanceEngine(t))
+		q := question(kind, ModeWalk, ModeTransit)
+		motis, engine := distanceMotis(t), distanceEngine(t)
+		result, err := propose(context.Background(), q, data, motis, engine)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(result.Zones) != proposalCount || result.Exact < zoneShortlist || result.Estimated != countZones(data, kind) {
-			t.Fatalf("%s: %d zones, %d exact, %d estimated", kind, len(result.Zones), result.Exact, result.Estimated)
+		if len(result.Zones) != proposalCount || result.Scored != len(data.ByType[kind]) {
+			t.Fatalf("%s: %d zones, %d scored", kind, len(result.Zones), result.Scored)
+		}
+		// Every place scored apart, to check the proposals against
+		all := scoreEveryPlace(t, q, data, motis, engine)
+		if best := all[0]; result.Zones[0].Places[0].Place != best.Place {
+			t.Errorf("%s: proposed %d first, the best place is %d", kind, result.Zones[0].Places[0].Place, best.Place)
 		}
 		for z, zr := range result.Zones {
 			zone := data.Zones[zr.Zone]
-			if zone.Kind != kind || len(zr.Places) == 0 || len(zr.Places) > zoneExactPlaces {
-				t.Fatalf("%s zone %d: kind %s, %d places", kind, z, zone.Kind, len(zr.Places))
+			if zone.Kind != kind {
+				t.Fatalf("%s zone %d: kind %s", kind, z, zone.Kind)
 			}
-			if want := min(zoneExactPlaces, len(zone.Members)); len(zr.Places) != want || len(zr.Places)+len(zr.Unscored) != len(zone.Members) {
-				t.Errorf("%s zone %d: %d scored, %d unscored, %d members", kind, z, len(zr.Places), len(zr.Unscored), len(zone.Members))
-			}
-			for k := 1; k < len(zr.Places); k++ {
-				if zr.Places[k].Score < zr.Places[k-1].Score {
-					t.Errorf("%s zone %d: places not best first", kind, z)
+			// The zone's best places, best first
+			var want []int
+			for _, cand := range all {
+				if data.Places[cand.Place].Zone == zr.Zone && len(want) < zoneShownPlaces {
+					want = append(want, cand.Place)
 				}
+			}
+			var got []int
+			for _, p := range zr.Places {
+				got = append(got, p.Place)
+			}
+			if fmt.Sprint(got) != fmt.Sprint(want) || len(zr.Places)+len(zr.Unscored) != len(zone.Members) {
+				t.Errorf("%s zone %d: shown %v, want %v; %d others, %d members", kind, z, got, want, len(zr.Unscored), len(zone.Members))
 			}
 			if z > 0 && zr.Places[0].Score < result.Zones[z-1].Places[0].Score {
 				t.Errorf("%s: zones not best first", kind)
 			}
 			for _, other := range result.Zones[:z] {
-				a, b := data.Places[zone.Representative], data.Places[data.Zones[other.Zone].Representative]
-				if haversine(a.Lat, a.Lon, b.Lat, b.Lon) < zoneSpacingM {
-					t.Errorf("%s: two zones kept closer than %d m", kind, zoneSpacingM)
+				a, b := data.Places[zr.Places[0].Place], data.Places[other.Places[0].Place]
+				if other.Zone == zr.Zone || haversine(a.Lat, a.Lon, b.Lat, b.Lon) < zoneSpacingM {
+					t.Errorf("%s: two proposals in one zone or closer than %d m: zones %d %d, %.0f m", kind, zoneSpacingM, zr.Zone, other.Zone, haversine(a.Lat, a.Lon, b.Lat, b.Lon))
 				}
 			}
 			for _, p := range zr.Places {
@@ -99,14 +112,28 @@ func TestZonesFollowTheMethodsRules(t *testing.T) {
 	}
 }
 
-func countZones(data *Data, kind PlaceType) int {
-	n := 0
-	for _, z := range data.Zones {
-		if z.Kind == kind {
-			n++
-		}
+// scoreEveryPlace: every place of the question's type with its times, those everyone reaches, best first.
+func scoreEveryPlace(t *testing.T, q Question, data *Data, motis *MotisClient, engine *EngineClient) []*Candidate {
+	t.Helper()
+	c := newComputation(q, data, motis, engine)
+	for _, p := range q.Participants {
+		c.people = append(c.people, p.People)
 	}
-	return n
+	var all []*Candidate
+	for _, p := range data.ByType[q.PlaceType] {
+		all = append(all, newCandidate(p, len(q.Participants)))
+	}
+	if err := c.streetTimes(context.Background(), all); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.transitTimes(context.Background(), all); err != nil {
+		t.Fatal(err)
+	}
+	var ranked []*Candidate
+	for _, j := range rank(all, c.people) {
+		ranked = append(ranked, all[j])
+	}
+	return ranked
 }
 
 func TestStationsAreZonesOfTheirOwn(t *testing.T) {
@@ -118,8 +145,8 @@ func TestStationsAreZonesOfTheirOwn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Estimated != len(data.ByType["station"]) || len(result.Zones) != proposalCount || result.Journeys != 0 {
-		t.Fatalf("%d estimated, %d zones, %d journeys (no transit participant)", result.Estimated, len(result.Zones), result.Journeys)
+	if result.Scored != len(data.ByType["station"]) || len(result.Zones) != proposalCount || result.Journeys != 0 {
+		t.Fatalf("%d scored, %d zones, %d journeys (no transit participant)", result.Scored, len(result.Zones), result.Journeys)
 	}
 	for _, zr := range result.Zones {
 		if zr.Zone != -1 || len(zr.Places) != 1 || len(zr.Unscored) != 0 || data.Places[zr.Places[0].Place].Zone != -1 {
@@ -133,19 +160,34 @@ func TestStationsAreZonesOfTheirOwn(t *testing.T) {
 	}
 }
 
-func TestFarthestFirst(t *testing.T) {
-	// On a line, from the representative at 0: 300 m first, then 0 is covered and 100 m is 100 m from both, 200 m
-	// 100 m from 300 m: the first of the ties, 100 m
+func TestDistinctProposals(t *testing.T) {
+	// On a line: 0 and 100 m in zone 0, 600 m in zone 1, 900 m in zone 2, 1,200 m a station
 	data := &Data{}
-	for _, metres := range []float64{0, 100, 200, 300} {
-		data.Places = append(data.Places, Place{Lat: 43.6, Lon: 1.44 + metres/80600})
+	for _, p := range []struct {
+		metres float64
+		zone   int
+	}{{0, 0}, {100, 0}, {600, 1}, {900, 2}, {1200, -1}} {
+		data.Places = append(data.Places, Place{Lat: 43.6, Lon: 1.44 + p.metres/80600, Zone: p.zone})
 	}
 	c := &computation{data: data}
-	if got := c.farthestFirst(0, []int{1, 2, 3}, 2); len(got) != 2 || got[0] != 3 || got[1] != 1 {
-		t.Errorf("picked %v, want [3 1]", got)
+	var all []*Candidate
+	for p := range data.Places {
+		all = append(all, newCandidate(p, 1))
 	}
-	if got := c.farthestFirst(0, []int{1, 2, 3}, 5); len(got) != 3 {
-		t.Errorf("more asked than there are: %v", got)
+	for _, tc := range []struct {
+		place     int
+		proposals []int
+		want      bool
+	}{
+		{1, []int{0}, false}, // the same zone
+		{2, []int{0}, true},  // another zone, 600 m
+		{3, []int{2}, false}, // another zone, 300 m
+		{4, []int{3}, false}, // a station 300 m away
+		{4, []int{0, 2}, true},
+	} {
+		if got := c.distinct(tc.place, all, tc.proposals); got != tc.want {
+			t.Errorf("place %d after %v: %v, want %v", tc.place, tc.proposals, got, tc.want)
+		}
 	}
 }
 

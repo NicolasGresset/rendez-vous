@@ -255,6 +255,7 @@ Tisséo network only (no TER / liO), departure time only.
   (decided by the user 2026-11-03, measured by `scripts/eval/zone-cap.js`): the representative + 4 places picked farthest first (each
   time the place farthest from those picked, the distance to a set being the one to its closest member), not the closest ones, which would
   mostly repeat the same destination. The zone's other places stay listed, their times computed when chosen; the proposals do not change then.
+  Since 2026-12-13 (every place scored): a proposed zone shows its 5 best places; a zone is judged by its best place only.
 - Later (stated by the user 2026-11-02): on the home server, maybe an engine of one's own instead of MOTIS, doing only what is
   needed; the user has ideas on the transit times.
   Confirmed by the middleware's writing (stated 2026-11-08): MOTIS does not natively do the exact computation wanted (the estimate
@@ -280,7 +281,9 @@ Tisséo network only (no TER / liO), departure time only.
   by the user: at most 5 min on foot between two bars (MOTIS times, trusted even when odd), arbitrary cuts
   accepted, lone bars are zones, no bonus for richer zones, names 100 % automatic (closest metro / bus stop,
   then street). The method, coarse then finer (the user likes this hierarchy: geographic and in
-  computing time, not brute force, so that the service scales): every zone's representative estimated (MOTIS one-to-many,
+  computing time, not brute force, so that the service scales; **replaced 2026-12-13** by every place scored exactly, the zones kept
+  only for the proposals' diversity and presentation, decided by the user once the engine made every time exact and cheap, `docs/architecture.md`
+  § Every place scored; the history follows): every zone's representative estimated (MOTIS one-to-many,
   one forward search per participant, leaving 60 min before the meeting time; no center nor radius), the 20 best exact, the best 3 zones at least 500 m apart, then at most 5 places of each of these 3
   exact. Cafés and restaurants get zones the same way. The geometric median was measured worse on the
   équitable score, not adopted. The page proposes each zone's best place, its zone as context, no address (stated by

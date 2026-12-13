@@ -30,7 +30,7 @@ func postPlace(handler http.Handler, body, client string) *http.Response {
 // aBarOfABigZone is a bar of a zone of more than 5 places: one that may be left without times by the proposals.
 func aBarOfABigZone(t *testing.T, data *Data) Place {
 	for _, zone := range data.Zones {
-		if zone.Kind == "bar" && len(zone.Members) > zoneExactPlaces {
+		if zone.Kind == "bar" && len(zone.Members) > zoneShownPlaces {
 			return data.Places[zone.Members[len(zone.Members)-1]]
 		}
 	}

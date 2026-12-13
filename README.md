@@ -16,9 +16,9 @@ interface, Toulouse area only). A project by [Nicolas Gresset-Bourgeois](https:/
 1. **Zones**: the places of a kind (bars, cafés, restaurants) are grouped beforehand into zones within a 5 min walk; a
    station is a zone of its own. The places come from a local file of about 17,400 Toulouse places built from
    OpenStreetMap and the Tisséo GTFS feed.
-2. **Coarse, then finer**: every zone is estimated, the 20 best are computed exactly, the 3 best at least 500 m apart are
-   kept, then a few places of each. Travel times come from a self-hosted [MOTIS](https://github.com/motis-project/motis)
-   server: walking, cycling, driving, public transport. A journey may arrive up to 10 min after the meeting
+2. **Every place scored**: every place of the kind gets exact times, then the 3 best in distinct zones at least 500 m
+   apart are proposed, each with the best places of its zone. Walking and public transport times come from a home-made
+   engine (`engine/`), cycling and driving from a self-hosted [MOTIS](https://github.com/motis-project/motis) server. A journey may arrive up to 10 min after the meeting
    time; arriving before it counts as waiting.
 3. **Score**: the mean time per person plus half the excess of the longest trip over the mean, so that the one coming
    from far is not penalized much. The 3 best places are shown with each person's journey, step by step.
