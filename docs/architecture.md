@@ -45,7 +45,7 @@ flowchart LR
   forwards `/v1/*` to the middleware.
 - **Middleware**: validates the request, applies the limits, picks candidates with the precomputed zones,
   calls the engine and MOTIS, computes the score, answers; keeps the visitors' feedback in files.
-- **Engine** (`engine/`, Rust, since 2026-12-13 in the middleware, not deployed yet): walk and transit times to every
+- **Engine** (`engine/`, Rust, in the middleware and deployed since 2026-12-13): walk and transit times to every
   candidate, transit trips; reachable only by the middleware.
 - **MOTIS**: bike and car times, street paths, geocoding; reachable only by the middleware.
 
@@ -367,6 +367,10 @@ network (~150 ms more for a new connection).
   seconds without engine; a hot reload, more code; chosen: the restart). Details in the private repository of the
   machine.
 - Not encrypted, no port published: only the middleware reaches it (network `backend`).
+- **Deployed 2026-12-13** with the middleware calling it. The nightly update's check, a metro trip tomorrow and three
+  weeks ahead, was brought to 10 days ahead the same day (decided by the user): that day's feed had the metro only
+  until 31 December (trams and buses until 7 January), and the check blocked the update. Updated every night, 10 days
+  ahead is enough.
 
 ### The MOTIS client (2026-11-07)
 
@@ -539,7 +543,7 @@ page sent with it, so that the author can replay what they saw. The first piece 
   at least weekly. A nightly timer (05:00, run at the next start when the server was off) downloads the feed, checks
   it (zip, files, at least 14 days of timetable), and imports it when it changed or the last import is over 7 days
   old, into a `next` copy of `current` (only the timetable part is redone, ~1 min) while the server keeps running.
-  A temporary MOTIS on `next` must find a metro trip Capitole → Ramonville tomorrow and 21 days ahead; only then
+  A temporary MOTIS on `next` must find a metro trip Capitole → Ramonville tomorrow and 10 days ahead (21 until 2026-12-13); only then
   `current` becomes `previous` (the only older generation kept: past timetables are useless) and `next` becomes
   `current`, MOTIS restarts (a few seconds without service), and the same test on the service rolls back if it
   fails. Failures and silences (no successful run for 3 days) are e-mailed by an external monitoring service, which
