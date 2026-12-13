@@ -22,4 +22,4 @@ COPY data/pois-toulouse.json /places.json
 USER nonroot:nonroot
 EXPOSE 8091
 ENTRYPOINT ["/engine"]
-CMD ["serve", "/data/current/engine/toulouse.osm.pbf", "/data/current/engine/gtfs", "/places.json", "0.0.0.0:8091"]
+CMD ["serve", "/data/current/toulouse.osm.pbf", "/data/current/gtfs", "/places.json", "0.0.0.0:8091"]

@@ -611,7 +611,14 @@ page sent with it, so that the author can replay what they saw. The first piece 
   Strangers' files: shape checked, text printed without control characters, names escaped as for any answer. Later:
   "recompute and compare" (the same question on the same weekday to come, the differences shown).
 
-### MOTIS on the server (2026-11-07)
+### MOTIS on the server (2026-11-07, removed 2026-12-13)
+
+Once the engine computed every time, trip and path (2026-12-13), MOTIS left the server; it stays on the author's PC as
+the oracle of the measures. The nightly update keeps the same steps for the engine alone: download, check, unzip
+into a `next` generation, a temporary engine on `next` must find a metro trip Capitole → Ramonville tomorrow and 10
+days ahead, then `next` becomes `current` (and `current` `previous`), the engine restarts and must report healthy,
+else it rolls back; no import any more (seconds instead of minutes). The history follows.
+
 
 - Image `ghcr.io/motis-project/motis:2.11.4`, the version of the local evaluation, so results stay comparable.
 - Configuration of `docs/evaluation.md` (Tisséo GTFS, OpenStreetMap extract of the Tisséo area, 40 days,
