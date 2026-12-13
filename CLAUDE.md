@@ -196,6 +196,9 @@ Tisséo network only (no TER / liO), departure time only.
 
 ## Open topics (update when they move)
 
+- Later (stated by the user 2026-12-13, after the engine's street paths, the cleanup and a new load test): a meeting time
+  already past today means tomorrow (planning tomorrow's evening at 22:00 for 21:30 fails today: the API refuses a past
+  time), with the next day's timetable; and the TER's GTFS beside Tisséo's, so that trips may use regional trains.
 - Interface (decided by the user 2026-12-08, done): Atkinson Hyperlegible Next, one font (no monospace: Space Mono, `// prototype`
   and the repeated title made it look "vibe-coded"); a one-line header, no beta badge; phones (≤ 768 px): modes as icons (names on
   computers), the people chip kept, a welcome then three screens (participants, place and time, proposals then map; no card
