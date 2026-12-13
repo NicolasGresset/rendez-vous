@@ -215,7 +215,8 @@ The car was MOTIS's last time computed for the service; with it in the engine, M
   links 50, tertiary 50, unclassified, residential and road 30, living street, service and track 20. No traffic: a free
   flow, as MOTIS's.
 - **One-way streets** with no exception; a roundabout and a motorway are one-way unless `oneway=no`. **Turn
-  restrictions ignored** (914 in the extract, 652 `no_…`, 253 `only_…`, 14 through a way), their effect to measure.
+  restrictions ignored** (914 in the extract, 652 `no_…`, 253 `only_…`, 14 through a way): the engine picks a bar, it is
+  not a GPS (decided by the user, not measured).
 - **Door to door**: from a point to its closest drivable street and from the street to the place, the straight line
   **at walking speed** (5 km/h, stated by the user), the 5 min of parking added by the middleware as before.
 - **60 min at most** (`LONGEST_DRIVE`; stated by the user: nobody drives 90 min for a drink).
@@ -229,7 +230,7 @@ The car was MOTIS's last time computed for the service; with it in the engine, M
   1,081 only the engine): ratio engine / MOTIS median 0.94 (p5 0.79, p95 1.08); 53 % within 1 min, 85 % within 3 min.
   By MOTIS's time: under 5 min 1.08 (the walk to the street at 5 km/h), 5–10 min 1.02, 10–20 min 0.93, 20–30 min 0.87,
   30–60 min 0.83: the engine is faster on fast roads (`maxspeed`, default speeds), the extremes 10 min faster on 30–40
-  min trips. Neither models traffic. A computation with a car participant: 86–99 ms (with MOTIS's car times
+  min trips. Neither models traffic; speeds kept as they are (decided by the user). A computation with a car participant: 86–99 ms (with MOTIS's car times
   0.16–0.26 s).
 - MOTIS still draws the car's street path: it may differ from the route timed.
 

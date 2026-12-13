@@ -460,7 +460,9 @@ proposals are known (a path MOTIS cannot give is left out, as before), so **MOTI
 A computation with a car participant: 86–99 ms (0.16–0.26 s with MOTIS's car). The engine's car graph keeps only its
 largest strongly connected part (114 places of the hypercentre were otherwise out of reach by car). Against MOTIS's car
 times, the engine is 6 % faster at the median, up to 17 % on trips over 20 min (fast roads); neither models
-traffic. Whether to calibrate is open.
+traffic. Options: (a) keep the speeds, (b) lower the fast roads' to match MOTIS, (c) a delay at traffic signals. Chosen
+by the user: **(a)** for now. Turn restrictions stay ignored (decided by the user): the engine picks a bar, it is not
+a GPS, and implementing them (a graph whose nodes are the segments) to measure their effect is not worth it.
 
 ### Every place scored, the zones for diversity (decided by the user 2026-12-13)
 
