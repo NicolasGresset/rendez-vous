@@ -1,4 +1,5 @@
-//! Reading the ways a pedestrian or a cyclist may use from an OpenStreetMap extract (`.osm.pbf`).
+//! Reading the ways a pedestrian, a cyclist or a driver may use from an OpenStreetMap extract
+//! (`.osm.pbf`).
 //!
 //! OSM has three kinds of elements: nodes (a point: id, latitude, longitude, tags), ways (an
 //! ordered list of node ids, with tags such as `highway=footway`) and relations (not used here).
@@ -135,27 +136,128 @@ pub fn cyclable<'a>(tags: impl IntoIterator<Item = (&'a str, &'a str)>) -> Optio
     })
 }
 
+/// The roads a car may use, and their speed when OSM gives none, in km/h (decided by the user
+/// 2026-12-13: speed limits, as MOTIS; links below their road's speed).
+const CAR_ROADS: [(&str, f64); 16] = [
+    ("motorway", 130.0),
+    ("motorway_link", 90.0),
+    ("trunk", 110.0),
+    ("trunk_link", 70.0),
+    ("primary", 80.0),
+    ("primary_link", 50.0),
+    ("secondary", 70.0),
+    ("secondary_link", 50.0),
+    ("tertiary", 50.0),
+    ("tertiary_link", 50.0),
+    ("unclassified", 30.0),
+    ("residential", 30.0),
+    ("road", 30.0),
+    ("living_street", 20.0),
+    ("service", 20.0),
+    ("track", 20.0),
+];
+
+/// A way a car may use: its speed in km/h, and in which directions.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CarWay {
+    pub speed: f64,
+    pub forward: bool,
+    pub backward: bool,
+}
+
+/// Whether and how a way may be driven, from its tags: the roads above (a `track` only where cars
+/// are allowed), unless `motorcar`, `motor_vehicle`, `vehicle` or `access` (the first given, in
+/// this order) says `no`, `private`, `agricultural` or `forestry`; at `maxspeed` when readable,
+/// else the road's default. One-way: `oneway`, a roundabout, a motorway (and its links) unless
+/// `oneway=no`. No turn restrictions (decided by the user 2026-12-13, to measure).
+pub fn drivable<'a>(tags: impl IntoIterator<Item = (&'a str, &'a str)>) -> Option<CarWay> {
+    let (mut highway, mut maxspeed, mut oneway, mut roundabout) = (None, None, None, false);
+    let (mut motorcar, mut motor_vehicle, mut vehicle, mut access) = (None, None, None, None);
+    for (key, value) in tags {
+        match key {
+            "highway" => highway = Some(value),
+            "maxspeed" => maxspeed = Some(value),
+            "oneway" => oneway = Some(value),
+            "junction" => roundabout = matches!(value, "roundabout" | "circular"),
+            "motorcar" => motorcar = Some(value),
+            "motor_vehicle" => motor_vehicle = Some(value),
+            "vehicle" => vehicle = Some(value),
+            "access" => access = Some(value),
+            _ => {}
+        }
+    }
+    let highway = highway?;
+    let &(_, default) = CAR_ROADS.iter().find(|(road, _)| *road == highway)?;
+    match motorcar.or(motor_vehicle).or(vehicle).or(access) {
+        Some("no" | "private" | "agricultural" | "forestry") => return None,
+        Some("yes" | "permissive" | "designated" | "destination") => {}
+        _ if highway == "track" => return None,
+        _ => {}
+    }
+    let speed = maxspeed.and_then(speed_limit).unwrap_or(default);
+    let one_way_road = roundabout || highway.starts_with("motorway");
+    let (forward, backward) = match oneway {
+        Some("yes" | "true" | "1") => (true, false),
+        Some("-1" | "reverse") => (false, true),
+        Some("no" | "false" | "0") => (true, true),
+        _ => (true, !one_way_road),
+    };
+    Some(CarWay {
+        speed,
+        forward,
+        backward,
+    })
+}
+
+/// A `maxspeed` value in km/h: a number (`50`, `30;50`: the first), in mph, or a French zone
+/// (`FR:urban`, `FR:zone30`…); `None` for anything else (`signals`, `none`…).
+fn speed_limit(value: &str) -> Option<f64> {
+    let value = value.split(';').next()?.trim();
+    match value {
+        "FR:urban" => return Some(50.0),
+        "FR:rural" => return Some(80.0),
+        "FR:motorway" => return Some(130.0),
+        "FR:zone30" => return Some(30.0),
+        "FR:zone20" | "FR:living_street" => return Some(20.0),
+        "FR:walk" => return Some(6.0),
+        _ => {}
+    }
+    let (number, factor) = match value.strip_suffix("mph") {
+        Some(number) => (number.trim(), 1.609_344),
+        None => (value, 1.0),
+    };
+    let speed = number.parse::<f64>().ok()? * factor;
+    (speed > 0.0).then_some(speed)
+}
+
 /// The network as read: points (latitude, longitude), the walkable segments (one per pair of
-/// consecutive nodes of a walkable way) and the cyclable ones, each with its way's rules.
+/// consecutive nodes of a walkable way), the cyclable and the drivable ones, each with its way's
+/// rules.
 pub struct Network {
     pub points: Vec<(f64, f64)>,
     pub segments: Vec<(u32, u32)>,
     pub bike: Vec<(u32, u32, BikeWay)>,
+    pub car: Vec<(u32, u32, CarWay)>,
 }
 
-/// Reads the walkable and cyclable ways in one go (two passes over the file).
+/// Reads the walkable, cyclable and drivable ways in one go (two passes over the file).
 pub fn read(path: &Path) -> Result<Network> {
     let osm_error = |e: osmpbf::Error| Error(format!("{}: {}", path.display(), e));
 
     // First pass: the ways, as lists of node ids, with what they allow.
-    let mut ways: Vec<(Vec<i64>, bool, Option<BikeWay>)> = Vec::new();
+    type Way = (Vec<i64>, bool, Option<BikeWay>, Option<CarWay>);
+    let mut ways: Vec<Way> = Vec::new();
     ElementReader::from_path(path)
         .map_err(osm_error)?
         .for_each(|element| {
             if let Element::Way(way) = element {
-                let (walk, bike) = (walkable(way.tags()), cyclable(way.tags()));
-                if walk || bike.is_some() {
-                    ways.push((way.refs().collect(), walk, bike));
+                let (walk, bike, car) = (
+                    walkable(way.tags()),
+                    cyclable(way.tags()),
+                    drivable(way.tags()),
+                );
+                if walk || bike.is_some() || car.is_some() {
+                    ways.push((way.refs().collect(), walk, bike, car));
                 }
             }
         })
@@ -163,7 +265,7 @@ pub fn read(path: &Path) -> Result<Network> {
 
     // Each needed node gets an index, in the order first met; its coordinates come next.
     let mut index: HashMap<i64, u32> = HashMap::new();
-    for &id in ways.iter().flat_map(|(refs, _, _)| refs) {
+    for &id in ways.iter().flat_map(|(refs, ..)| refs) {
         let next = index.len() as u32;
         index.entry(id).or_insert(next);
     }
@@ -184,8 +286,8 @@ pub fn read(path: &Path) -> Result<Network> {
 
     // A way may cross the border of the extract: its nodes outside have no coordinates.
     let known = |id: &i64| !points[index[id] as usize].0.is_nan();
-    let (mut segments, mut bike) = (Vec::new(), Vec::new());
-    for (refs, walk, cycle) in &ways {
+    let (mut segments, mut bike, mut car) = (Vec::new(), Vec::new(), Vec::new());
+    for (refs, walk, cycle, drive) in &ways {
         for pair in refs.windows(2) {
             if known(&pair[0]) && known(&pair[1]) && pair[0] != pair[1] {
                 let (a, b) = (index[&pair[0]], index[&pair[1]]);
@@ -195,6 +297,9 @@ pub fn read(path: &Path) -> Result<Network> {
                 if let Some(way) = cycle {
                     bike.push((a, b, *way));
                 }
+                if let Some(way) = drive {
+                    car.push((a, b, *way));
+                }
             }
         }
     }
@@ -202,12 +307,13 @@ pub fn read(path: &Path) -> Result<Network> {
         points,
         segments,
         bike,
+        car,
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{cyclable, walkable, BikeWay};
+    use super::{cyclable, drivable, speed_limit, walkable, BikeWay, CarWay};
 
     #[test]
     fn walkable_ways() {
@@ -325,5 +431,108 @@ mod tests {
             cyclable([("highway", "residential"), ("oneway:bicycle", "yes")]),
             way(false, true, false)
         );
+    }
+
+    #[test]
+    fn drivable_ways() {
+        let way = |speed, forward, backward| {
+            Some(CarWay {
+                speed,
+                forward,
+                backward,
+            })
+        };
+        // The road's default speed, else maxspeed
+        assert_eq!(
+            drivable([("highway", "residential")]),
+            way(30.0, true, true)
+        );
+        assert_eq!(drivable([("highway", "primary")]), way(80.0, true, true));
+        assert_eq!(
+            drivable([("highway", "primary"), ("maxspeed", "50")]),
+            way(50.0, true, true)
+        );
+        assert_eq!(
+            drivable([("highway", "tertiary"), ("maxspeed", "FR:zone30")]),
+            way(30.0, true, true)
+        );
+        assert_eq!(
+            drivable([("highway", "tertiary"), ("maxspeed", "signals")]),
+            way(50.0, true, true)
+        );
+        // Not for cars
+        for highway in [
+            "footway",
+            "pedestrian",
+            "cycleway",
+            "path",
+            "steps",
+            "busway",
+            "construction",
+        ] {
+            assert_eq!(drivable([("highway", highway)]), None, "{highway}");
+        }
+        assert_eq!(drivable([("building", "yes")]), None);
+        assert_eq!(drivable([("highway", "track")]), None);
+        assert_eq!(
+            drivable([("highway", "track"), ("motor_vehicle", "yes")]),
+            way(20.0, true, true)
+        );
+        assert_eq!(
+            drivable([("highway", "service"), ("access", "private")]),
+            None
+        );
+        assert_eq!(
+            drivable([
+                ("highway", "residential"),
+                ("motor_vehicle", "agricultural")
+            ]),
+            None
+        );
+        assert_eq!(
+            drivable([
+                ("highway", "service"),
+                ("access", "no"),
+                ("motorcar", "yes")
+            ]),
+            way(20.0, true, true)
+        );
+        assert_eq!(
+            drivable([("highway", "residential"), ("access", "destination")]),
+            way(30.0, true, true)
+        );
+        // One-way streets, no exception for cars
+        assert_eq!(
+            drivable([
+                ("highway", "residential"),
+                ("oneway", "yes"),
+                ("oneway:bicycle", "no")
+            ]),
+            way(30.0, true, false)
+        );
+        assert_eq!(
+            drivable([("highway", "residential"), ("oneway", "-1")]),
+            way(30.0, false, true)
+        );
+        assert_eq!(drivable([("highway", "motorway")]), way(130.0, true, false));
+        assert_eq!(
+            drivable([("highway", "motorway"), ("oneway", "no")]),
+            way(130.0, true, true)
+        );
+        assert_eq!(
+            drivable([("highway", "primary"), ("junction", "roundabout")]),
+            way(80.0, true, false)
+        );
+    }
+
+    #[test]
+    fn speed_limits() {
+        assert_eq!(speed_limit("30"), Some(30.0));
+        assert_eq!(speed_limit("30;50"), Some(30.0));
+        assert_eq!(speed_limit("FR:urban"), Some(50.0));
+        assert_eq!(speed_limit("FR:rural"), Some(80.0));
+        assert!((speed_limit("20 mph").unwrap() - 32.19).abs() < 0.01);
+        assert_eq!(speed_limit("none"), None);
+        assert_eq!(speed_limit("0"), None);
     }
 }

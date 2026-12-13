@@ -29,13 +29,3 @@ pub fn graph(network: &Network) -> Graph {
         .collect();
     Graph::with_links(&network.points, &links, SLOW_SPEED)
 }
-
-/// Seconds for a cost in milliseconds, rounded up.
-pub fn seconds(milliseconds: u32) -> u32 {
-    milliseconds.div_ceil(1000)
-}
-
-/// Milliseconds in a number of seconds.
-pub fn reach(seconds: u32) -> u32 {
-    seconds * 1000
-}

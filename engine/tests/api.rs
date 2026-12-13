@@ -31,6 +31,7 @@ fn times_request() -> Value {
             {"lat": 43.5978, "lon": 1.4455, "walk": false, "transit": true},
             {"lat": 43.6000, "lon": 1.4442, "walk": false, "transit": true},
             {"lat": 43.5978, "lon": 1.4455, "walk": false, "transit": false, "bike": true},
+            {"lat": 43.5978, "lon": 1.4455, "walk": false, "transit": false, "car": true},
         ],
     })
 }
@@ -72,6 +73,12 @@ fn times() {
     assert!(rides["bike"][0].as_u64().unwrap() > 200, "{rides}");
     assert_eq!(
         (&rides["walk"], &rides["transit"]),
+        (&Value::Null, &Value::Null)
+    );
+    let drives = &answer["times"][4];
+    assert!(drives["car"][0].as_u64().unwrap() > 60, "{drives}");
+    assert_eq!(
+        (&rides["car"], &drives["bike"]),
         (&Value::Null, &Value::Null)
     );
     let mut bad = times_request();

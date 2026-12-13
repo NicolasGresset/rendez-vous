@@ -3,8 +3,8 @@
 //! - A graph: OSM's walkable (or cyclable) segments, only its largest connected part (a fragment
 //!   cut from the rest, such as a private courtyard, would trap a stop placed on it).
 //! - Each segment has a cost each way, or is closed that way (a one-way street for a bike). The
-//!   walking graph's cost is the length in millimetres, both ways; the cycling graph's, the time
-//!   in milliseconds (`bike.rs`).
+//!   walking graph's cost is the length in millimetres, both ways; the cycling and driving
+//!   graphs', the time in milliseconds (`bike.rs`, `car.rs`).
 //! - A point (a stop, a place, a participant) is placed on the closest point of the closest
 //!   segment; the straight line to it is walked too.
 //! - A bounded Dijkstra from such a point gives the walking distance to every node within reach,
@@ -40,6 +40,16 @@ pub fn seconds(millimetres: u32) -> u32 {
 /// Millimetres walked in a number of seconds.
 pub fn reach(seconds: u32) -> u32 {
     (seconds as f64 * WALK_SPEED) as u32
+}
+
+/// Seconds for a cost in milliseconds (the cycling and driving graphs), rounded up.
+pub fn seconds_of(milliseconds: u32) -> u32 {
+    milliseconds.div_ceil(1000)
+}
+
+/// Milliseconds in a number of seconds.
+pub fn milliseconds(seconds: u32) -> u32 {
+    seconds * 1000
 }
 
 /// A plane around a centre: metres east (x) and north (y).
@@ -160,11 +170,20 @@ impl Graph {
         Graph::with_links(points, &links, 1.0)
     }
 
-    /// A graph of points joined by links, reduced to its largest connected part (ignoring the
-    /// directions); `connector`: the speed off the graph, in millimetres per unit of cost.
+    /// A graph of points joined by links, reduced to its largest strongly connected part (every
+    /// node of it reaches every other, following the directions: a one-way street out of a
+    /// closed area cannot be entered, nor one into it left); `connector`: the speed off the graph, in millimetres per unit of cost.
     pub fn with_links(points: &[(f64, f64)], links: &[Link], connector: f64) -> Graph {
-        let pairs: Vec<(u32, u32)> = links.iter().map(|l| (l.a, l.b)).collect();
-        let keep = largest_component(points.len(), &pairs);
+        let mut arcs = Vec::new();
+        for l in links {
+            if l.forward.is_some() {
+                arcs.push((l.a, l.b));
+            }
+            if l.backward.is_some() {
+                arcs.push((l.b, l.a));
+            }
+        }
+        let keep = largest_component(points.len(), &arcs);
         // New indices for the nodes kept.
         let mut renumber = vec![u32::MAX; points.len()];
         let mut kept_points = Vec::new();
@@ -475,39 +494,88 @@ pub fn in_parallel<T: Sync, R: Send>(
     })
 }
 
-/// Which nodes belong to the largest connected part (union-find, with path halving).
-fn largest_component(n: usize, segments: &[(u32, u32)]) -> Vec<bool> {
-    let mut parent: Vec<u32> = (0..n as u32).collect();
-    fn root(parent: &mut [u32], mut i: u32) -> u32 {
-        while parent[i as usize] != i {
-            parent[i as usize] = parent[parent[i as usize] as usize];
-            i = parent[i as usize];
+/// Which nodes belong to the largest strongly connected part of the directed graph of `arcs`.
+fn largest_component(n: usize, arcs: &[(u32, u32)]) -> Vec<bool> {
+    // Kosaraju: a depth-first search orders the nodes by the end of their visit; then, taken in
+    // the reverse of that order, the nodes reached backwards and not yet placed form a component.
+    let adjacency = |reverse: bool| {
+        let mut first = vec![0u32; n + 1];
+        for &(a, b) in arcs {
+            let from = if reverse { b } else { a };
+            first[from as usize + 1] += 1;
         }
-        i
-    }
-    for &(a, b) in segments {
-        let (ra, rb) = (root(&mut parent, a), root(&mut parent, b));
-        if ra != rb {
-            parent[ra as usize] = rb;
+        for i in 0..n {
+            first[i + 1] += first[i];
         }
-    }
-    let mut size = vec![0u32; n];
-    let mut has_segment = vec![false; n];
-    for &(a, b) in segments {
-        has_segment[a as usize] = true;
-        has_segment[b as usize] = true;
-    }
-    for i in 0..n as u32 {
-        if has_segment[i as usize] {
-            let r = root(&mut parent, i);
-            size[r as usize] += 1;
+        let mut fill = first.clone();
+        let mut next = vec![0u32; arcs.len()];
+        for &(a, b) in arcs {
+            let (from, to) = if reverse { (b, a) } else { (a, b) };
+            next[fill[from as usize] as usize] = to;
+            fill[from as usize] += 1;
         }
-    }
-    let Some(largest) = (0..n).max_by_key(|&i| size[i]) else {
-        return Vec::new();
+        (first, next)
     };
-    (0..n as u32)
-        .map(|i| has_segment[i as usize] && root(&mut parent, i) == largest as u32)
+    let (first, next) = adjacency(false);
+    let mut finished = Vec::with_capacity(n);
+    let mut seen = vec![false; n];
+    // The stack holds a node and the position of its next neighbour to look at (no recursion: a
+    // path can be thousands of nodes long).
+    let mut stack: Vec<(u32, u32)> = Vec::new();
+    for start in 0..n as u32 {
+        if seen[start as usize] {
+            continue;
+        }
+        seen[start as usize] = true;
+        stack.push((start, first[start as usize]));
+        while let Some(top) = stack.last_mut() {
+            let (node, position) = *top;
+            if position < first[node as usize + 1] {
+                top.1 += 1;
+                let to = next[position as usize];
+                if !seen[to as usize] {
+                    seen[to as usize] = true;
+                    stack.push((to, first[to as usize]));
+                }
+            } else {
+                finished.push(node);
+                stack.pop();
+            }
+        }
+    }
+    let (first, next) = adjacency(true);
+    let mut component = vec![u32::MAX; n];
+    let mut size = Vec::new();
+    let mut todo = Vec::new();
+    for &root in finished.iter().rev() {
+        if component[root as usize] != u32::MAX {
+            continue;
+        }
+        let id = size.len() as u32;
+        size.push(0u32);
+        component[root as usize] = id;
+        todo.push(root);
+        while let Some(node) = todo.pop() {
+            size[id as usize] += 1;
+            for &to in &next[first[node as usize] as usize..first[node as usize + 1] as usize] {
+                if component[to as usize] == u32::MAX {
+                    component[to as usize] = id;
+                    todo.push(to);
+                }
+            }
+        }
+    }
+    let mut has_arc = vec![false; n];
+    for &(a, b) in arcs {
+        has_arc[a as usize] = true;
+        has_arc[b as usize] = true;
+    }
+    let largest = (0..n)
+        .filter(|&i| has_arc[i])
+        .max_by_key(|&i| size[component[i] as usize])
+        .map(|i| component[i]);
+    (0..n)
+        .map(|i| has_arc[i] && Some(component[i]) == largest)
         .collect()
 }
 
@@ -680,12 +748,14 @@ mod tests {
     #[test]
     fn one_way_segments_and_costs() {
         // 0 —— 1 —— 2 eastwards, 100 m each: 0-1 both ways at 2 mm per unit, 1-2 eastwards only
-        // at 1 mm per unit; off the graph at 0.5 mm per unit.
+        // at 1 mm per unit, then back by 3, 300 m south of 1, one way at 1 mm per unit (316 m
+        // each way); off the graph at 0.5 mm per unit.
         let (lat, lon) = (43.6, 1.44);
         let points = [
             (lat, lon),
             (lat, lon + east(100.0)),
             (lat, lon + east(200.0)),
+            (lat - north(300.0), lon + east(100.0)),
         ];
         let links = [
             Link {
@@ -697,6 +767,18 @@ mod tests {
             Link {
                 a: 1,
                 b: 2,
+                forward: Some(1.0),
+                backward: None,
+            },
+            Link {
+                a: 2,
+                b: 3,
+                forward: Some(1.0),
+                backward: None,
+            },
+            Link {
+                a: 3,
+                b: 0,
                 forward: Some(1.0),
                 backward: None,
             },
@@ -717,10 +799,11 @@ mod tests {
         let to = at(150.0, 0.0);
         let d = graph.distance(&search, &from, &to, u32::MAX - 1).unwrap();
         assert!(near(d, 20_000 + 25_000 + 50_000), "{d}");
-        // Back from 150 m against the one-way street: nothing west of it.
+        // Back from 150 m: not against the one-way street, the way round by 3 (632,456 units).
         graph.walk(&mut search, &to, u32::MAX - 1);
-        assert_eq!(graph.distance(&search, &to, &from, u32::MAX - 1), None);
-        // Along one segment, without reaching its ends: east yes, west no.
+        let d = graph.distance(&search, &to, &from, u32::MAX - 1).unwrap();
+        assert!(near(d, 50_000 + 632_456 + 25_000 + 20_000), "{d}");
+        // Along one segment, without reaching its ends: east directly, west the way round.
         let (p, q) = (at(120.0, 0.0), at(180.0, 0.0));
         graph.walk(&mut search, &p, u32::MAX - 1);
         assert!(near(
@@ -728,6 +811,29 @@ mod tests {
             60_000
         ));
         graph.walk(&mut search, &q, u32::MAX - 1);
-        assert_eq!(graph.distance(&search, &q, &p, u32::MAX - 1), None);
+        let d = graph.distance(&search, &q, &p, u32::MAX - 1).unwrap();
+        assert!(near(d, 20_000 + 632_456 + 50_000 + 20_000), "{d}");
+    }
+
+    #[test]
+    fn one_way_dead_ends_left_out() {
+        // 0 —— 1 both ways, then 1 → 2 one way: 2 cannot be left, it is not kept (nor its
+        // segment); 2 → 0 back joins it again.
+        let points = [
+            (43.6, 1.44),
+            (43.6, 1.44 + east(100.0)),
+            (43.6, 1.44 + east(200.0)),
+        ];
+        let link = |a, b, backward| Link {
+            a,
+            b,
+            forward: Some(1.0),
+            backward,
+        };
+        let graph = Graph::with_links(&points, &[link(0, 1, Some(1.0)), link(1, 2, None)], 1.0);
+        assert_eq!((graph.node_count(), graph.segment_count()), (2, 1));
+        let links = [link(0, 1, Some(1.0)), link(1, 2, None), link(2, 0, None)];
+        let graph = Graph::with_links(&points, &links, 1.0);
+        assert_eq!((graph.node_count(), graph.segment_count()), (3, 3));
     }
 }

@@ -5,37 +5,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
-	"strconv"
-	"strings"
 	"testing"
 	"time"
 )
 
-// A fake MOTIS whose street times grow with the distance as the crow flies (1.2 m/s whatever the mode), and its
-// street paths. Enough for the method's rules, not for its results.
+// A fake MOTIS giving a street path of 10 min to every question. Enough for the method's rules.
 func distanceMotis(t *testing.T) *MotisClient {
-	parse := func(s, sep string) Point {
-		parts := strings.Split(s, sep)
-		lat, _ := strconv.ParseFloat(parts[0], 64)
-		lon, _ := strconv.ParseFloat(parts[1], 64)
-		return Point{lat, lon}
-	}
-	far := func(a, b Point) float64 { return haversine(a.Lat, a.Lon, b.Lat, b.Lon) }
 	return fakeMotis(t, 6, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/api/v1/one-to-many":
-			var q struct {
-				One  string   `json:"one"`
-				Many []string `json:"many"`
-			}
-			_ = json.NewDecoder(r.Body).Decode(&q)
-			var out []map[string]float64
-			for _, m := range q.Many {
-				out = append(out, map[string]float64{"duration": far(parse(q.One, ";"), parse(m, ";")) / 1.2})
-			}
-			_ = json.NewEncoder(w).Encode(out)
 		case "/api/v6/plan":
 			query, _ := url.ParseQuery(r.URL.RawQuery)
 			fmt.Fprintf(w, `{"direct": [{"startTime": "2026-11-10T17:00:00Z", "endTime": "2026-11-10T17:10:00Z", "legs": [
@@ -62,8 +42,8 @@ func TestZonesFollowTheMethodsRules(t *testing.T) {
 	}
 	for _, kind := range []PlaceType{"bar", "cafe", "restaurant"} {
 		q := question(kind, ModeWalk, ModeTransit)
-		motis, engine := distanceMotis(t), distanceEngine(t)
-		result, err := propose(context.Background(), q, data, motis, engine)
+		engine := distanceEngine(t)
+		result, err := propose(context.Background(), q, data, engine)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -71,7 +51,7 @@ func TestZonesFollowTheMethodsRules(t *testing.T) {
 			t.Fatalf("%s: %d zones, %d scored", kind, len(result.Zones), result.Scored)
 		}
 		// Every place scored apart, to check the proposals against
-		all := scoreEveryPlace(t, q, data, motis, engine)
+		all := scoreEveryPlace(t, q, data, engine)
 		if best := all[0]; result.Zones[0].Places[0].Place != best.Place {
 			t.Errorf("%s: proposed %d first, the best place is %d", kind, result.Zones[0].Places[0].Place, best.Place)
 		}
@@ -113,9 +93,9 @@ func TestZonesFollowTheMethodsRules(t *testing.T) {
 }
 
 // scoreEveryPlace: every place of the question's type with its times, those everyone reaches, best first.
-func scoreEveryPlace(t *testing.T, q Question, data *Data, motis *MotisClient, engine *EngineClient) []*Candidate {
+func scoreEveryPlace(t *testing.T, q Question, data *Data, engine *EngineClient) []*Candidate {
 	t.Helper()
-	c := newComputation(q, data, motis, engine)
+	c := newComputation(q, data, engine)
 	for _, p := range q.Participants {
 		c.people = append(c.people, p.People)
 	}
@@ -141,7 +121,7 @@ func TestStationsAreZonesOfTheirOwn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := propose(context.Background(), question("station", ModeWalk, ModeBike), data, distanceMotis(t), distanceEngine(t))
+	result, err := propose(context.Background(), question("station", ModeWalk, ModeBike), data, distanceEngine(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,19 +171,6 @@ func TestDistinctProposals(t *testing.T) {
 	}
 }
 
-func TestAFailureOfMotisFailsTheComputation(t *testing.T) {
-	data, err := loadData(repoPlacesFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	broken := fakeMotis(t, 6, func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, "down", http.StatusServiceUnavailable)
-	})
-	if _, err := propose(context.Background(), question("bar", ModeCar), data, broken, distanceEngine(t)); !errors.Is(err, errMotis) {
-		t.Errorf("err %v", err)
-	}
-}
-
 func TestAFailureOfTheEngineFailsTheComputation(t *testing.T) {
 	data, err := loadData(repoPlacesFile)
 	if err != nil {
@@ -212,7 +179,7 @@ func TestAFailureOfTheEngineFailsTheComputation(t *testing.T) {
 	broken := fakeEngine(t, func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "down", http.StatusServiceUnavailable)
 	})
-	if _, err := propose(context.Background(), question("bar", ModeBike), data, distanceMotis(t), broken); !errors.Is(err, errEngine) {
+	if _, err := propose(context.Background(), question("bar", ModeBike), data, broken); !errors.Is(err, errEngine) {
 		t.Errorf("err %v", err)
 	}
 }
@@ -254,7 +221,7 @@ func TestShortWalkOfATransitParticipant(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			q := Question{PlaceType: "bar", Participants: []Participant{{Lat: 43.59, Lon: 1.43, Modes: tc.modes, People: 1}}}
-			c := newComputation(q, data, distanceMotis(t), walkingEngine(t, "abc", tc.seconds))
+			c := newComputation(q, data, walkingEngine(t, "abc", tc.seconds))
 			cand := newCandidate(0, 1)
 			if err := c.streetTimes(context.Background(), []*Candidate{cand}); err != nil {
 				t.Fatal(err)
@@ -263,5 +230,21 @@ func TestShortWalkOfATransitParticipant(t *testing.T) {
 				t.Errorf("times %v, want a walk: %v", cand.Times[0], tc.walks)
 			}
 		})
+	}
+}
+
+func TestTheCarCountsItsParking(t *testing.T) {
+	data := &Data{Places: []Place{{ID: "node/1", Lat: 43.6, Lon: 1.44}}, ByType: map[PlaceType][]int{"bar": {0}},
+		Version: DataVersion{SHA256: "abc"}}
+	engine := fakeEngine(t, func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"places": "abc", "times": [{"car": [600.4]}]}`)
+	})
+	q := Question{PlaceType: "bar", Participants: []Participant{{Lat: 43.59, Lon: 1.43, Modes: []Mode{ModeCar}, People: 1}}}
+	cand := newCandidate(0, 1)
+	if err := newComputation(q, data, engine).streetTimes(context.Background(), []*Candidate{cand}); err != nil {
+		t.Fatal(err)
+	}
+	if got := cand.Times[0][ModeCar]; got != 600+carParkingSeconds {
+		t.Errorf("car %v s, want the drive and the parking", got)
 	}
 }

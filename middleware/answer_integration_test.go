@@ -53,7 +53,7 @@ func TestIntegrationAnswerSizeAndPathCost(t *testing.T) {
 					q.Participants = append(q.Participants, Participant{Lat: p.Lat, Lon: p.Lon, Modes: modes(i), People: 1})
 				}
 				start := time.Now()
-				result, err := propose(context.Background(), q, data, client, engine)
+				result, err := propose(context.Background(), q, data, engine)
 				if err != nil {
 					t.Fatal(err)
 				}

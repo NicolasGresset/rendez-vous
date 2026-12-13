@@ -2,8 +2,8 @@
 
 package main
 
-// Against a real MOTIS (not in CI): how long the method takes. Needs MOTIS (MOTIS_URL, default
-// http://localhost:8080, with onetomany_max_many: 4000):
+// Against the real engine (not in CI): how long the method takes. Needs the engine (ENGINE_URL, default
+// http://localhost:8091):
 //
 //	go test -tags integration -run Integration -v ./...
 
@@ -16,10 +16,6 @@ import (
 
 // Each place type on three groups, walk + transit.
 func TestIntegrationZonesTiming(t *testing.T) {
-	base := os.Getenv("MOTIS_URL")
-	if base == "" {
-		base = "http://localhost:8080"
-	}
 	engineURL := os.Getenv("ENGINE_URL")
 	if engineURL == "" {
 		engineURL = "http://localhost:8091"
@@ -39,7 +35,6 @@ func TestIntegrationZonesTiming(t *testing.T) {
 		{{43.60926, 1.33455}, {43.65693, 1.48431}, {43.54564, 1.47511}},
 		{{43.66843, 1.42896}, {43.58264, 1.34517}, {43.51703, 1.498}, {43.58534, 1.53031}},
 	}
-	client := NewMotisClient(base, 6)
 	for _, kind := range []PlaceType{"station", "bar", "cafe", "restaurant"} {
 		for g, points := range groups {
 			q := Question{MeetingTime: meeting, PlaceType: kind}
@@ -47,7 +42,7 @@ func TestIntegrationZonesTiming(t *testing.T) {
 				q.Participants = append(q.Participants, Participant{Lat: p.Lat, Lon: p.Lon, Modes: []Mode{ModeWalk, ModeTransit}, People: 1})
 			}
 			start := time.Now()
-			result, err := propose(context.Background(), q, data, client, engine)
+			result, err := propose(context.Background(), q, data, engine)
 			if err != nil {
 				t.Fatal(err)
 			}

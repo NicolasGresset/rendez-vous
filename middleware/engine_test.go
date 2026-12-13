@@ -28,8 +28,8 @@ type engineTimesRequest struct {
 	MeetingTime  string    `json:"meetingTime"`
 	PlaceType    PlaceType `json:"placeType"`
 	Participants []struct {
-		Lat, Lon            float64
-		Walk, Transit, Bike bool
+		Lat, Lon                 float64
+		Walk, Transit, Bike, Car bool
 	} `json:"participants"`
 }
 
@@ -43,7 +43,7 @@ type engineTripsRequest struct {
 
 // A fake engine on the repository's places file whose times grow with the distance as the crow flies, as
 // distanceMotis: walking at 1.2 m/s (90 min at most, 15 min for transit only), transit at 5 m/s plus 5 min, the
-// trip arriving at the meeting time. Enough for the method's rules, not for its results.
+// trip arriving at the meeting time, cycling at 4.2 m/s (90 min at most), driving at 8 m/s (60 min at most). Enough for the method's rules, not for its results.
 func distanceEngine(t *testing.T) *EngineClient {
 	data, err := loadData(repoPlacesFile)
 	if err != nil {
@@ -65,7 +65,7 @@ func distanceEngineOn(t *testing.T, data *Data, walkSpeed float64) *EngineClient
 			_ = json.NewDecoder(r.Body).Decode(&q)
 			var times []map[string]any
 			for _, p := range q.Participants {
-				var walks, rides, cycles []*float64
+				var walks, rides, cycles, drives []*float64
 				for _, k := range data.ByType[q.PlaceType] {
 					place := data.Places[k]
 					meters := haversine(p.Lat, p.Lon, place.Lat, place.Lon)
@@ -82,10 +82,19 @@ func distanceEngineOn(t *testing.T, data *Data, walkSpeed float64) *EngineClient
 					} else {
 						cycles = append(cycles, nil)
 					}
+					drive := meters / 8
+					if drive <= 3600 {
+						drives = append(drives, &drive)
+					} else {
+						drives = append(drives, nil)
+					}
 				}
-				entry := map[string]any{"walk": nil, "transit": nil, "bike": nil}
+				entry := map[string]any{"walk": nil, "transit": nil, "bike": nil, "car": nil}
 				if p.Bike {
 					entry["bike"] = cycles
+				}
+				if p.Car {
+					entry["car"] = drives
 				}
 				if p.Walk || p.Transit {
 					entry["walk"] = walks
@@ -130,22 +139,25 @@ func TestEngineTimesAsksAndReads(t *testing.T) {
 		}
 		_ = json.NewDecoder(r.Body).Decode(&got)
 		io.WriteString(w, `{"places": "abc", "gtfs": "x", "times": [
-			{"walk": [600, null], "transit": [480, 1200]}, {"walk": null, "transit": null}]}`)
+			{"walk": [600, null], "transit": [480, 1200]}, {"walk": null, "transit": null, "car": [900, null]}]}`)
 	})
-	times, err := client.Times(context.Background(), engineQuestion(), "abc", 2)
+	q := engineQuestion()
+	q.Participants[1].Modes = []Mode{ModeCar}
+	times, err := client.Times(context.Background(), q, "abc", 2)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got.MeetingTime != "2026-12-15T19:00" || got.PlaceType != "bar" || !got.Participants[0].Walk ||
-		!got.Participants[0].Transit || got.Participants[1].Walk || got.Participants[1].Transit {
+		!got.Participants[0].Transit || got.Participants[0].Car || got.Participants[1].Walk || got.Participants[1].Transit ||
+		got.Participants[1].Bike || !got.Participants[1].Car {
 		t.Errorf("request %+v", got)
 	}
 	walk, transit := times[0][ModeWalk], times[0][ModeTransit]
 	if walk[0] != 600 || walk[1] != Unreachable || transit[0] != 480 || transit[1] != 1200 {
 		t.Errorf("times %v", times[0])
 	}
-	if len(times[1]) != 0 {
-		t.Errorf("modes not asked: %v", times[1])
+	if car := times[1][ModeCar]; len(times[1]) != 1 || car[0] != 900 || car[1] != Unreachable {
+		t.Errorf("the car's times alone: %v", times[1])
 	}
 }
 
@@ -156,11 +168,16 @@ func TestEngineTimesOfAnotherPlacesFileAreRefused(t *testing.T) {
 	if _, err := client.Times(context.Background(), engineQuestion(), "abc", 1); !errors.Is(err, errEngine) {
 		t.Errorf("err %v", err)
 	}
+	var calls atomic.Int32
 	columns := fakeEngine(t, func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
 		io.WriteString(w, `{"places": "abc", "times": [{"walk": [600, 700]}, {}]}`)
 	})
 	if _, err := columns.Times(context.Background(), engineQuestion(), "abc", 1); !errors.Is(err, errEngine) {
 		t.Errorf("two columns for one candidate: err %v", err)
+	}
+	if calls.Load() != 1 { // not tried again: the same question would get the same answer
+		t.Errorf("%d calls", calls.Load())
 	}
 }
 

@@ -1,7 +1,7 @@
 package main
 
-// The MOTIS client: bike and car times, and the street paths drawn (walk, bike, car) (docs/architecture.md § The MOTIS
-// client); walk and transit times come from the home-made engine (engine.go).
+// The MOTIS client: the street paths drawn (walk, bike, car) (docs/architecture.md § The MOTIS client); every time
+// comes from the home-made engine (engine.go).
 
 import (
 	"context"
@@ -14,13 +14,12 @@ import (
 )
 
 const (
-	motisCallTimeout  = 10 * time.Second // one call of the middleware to MOTIS
-	motisMaxAnswer    = 16 << 20         // an answer larger than this is refused (a /plan is ~200 KB)
-	streetMaxSeconds  = 4 * 3600         // a street time beyond this is no use
-	matchingDistanceM = 250              // points matched to the streets within this
+	motisCallTimeout = 10 * time.Second // one call of the middleware to MOTIS
+	motisMaxAnswer   = 16 << 20         // an answer larger than this is refused (a /plan is ~200 KB)
+	streetMaxSeconds = 4 * 3600         // a street path beyond this is no use
 )
 
-// Unreachable marks a duration MOTIS or the engine did not find.
+// Unreachable marks a duration the engine did not find.
 const Unreachable = -1.0
 
 var streetModes = map[Mode]string{ModeWalk: "WALK", ModeBike: "BIKE", ModeCar: "CAR"}
@@ -45,44 +44,6 @@ func NewMotisClient(base string, parallel int) *MotisClient {
 
 // errMotis is a failure of MOTIS itself (status, unreadable answer); the caller's cancellation is not one.
 var errMotis = errors.New("motis")
-
-// StreetDurations gives the bike or car durations (walk ones too, unused since the engine gives them) in seconds from one point to many (Unreachable when none),
-// by one forward search, 4 h at most, points matched to the streets within 250 m.
-func (c *MotisClient) StreetDurations(ctx context.Context, mode Mode, one Point, many []Point) ([]float64, error) {
-	motisMode, ok := streetModes[mode]
-	if !ok {
-		return nil, fmt.Errorf("not a street mode: %s", mode)
-	}
-	payload := struct {
-		One                 string   `json:"one"`
-		Many                []string `json:"many"`
-		Mode                string   `json:"mode"`
-		Max                 int      `json:"max"`
-		MaxMatchingDistance int      `json:"maxMatchingDistance"`
-		ArriveBy            bool     `json:"arriveBy"`
-	}{One: coord(one.Lat) + ";" + coord(one.Lon), Mode: motisMode, Max: streetMaxSeconds,
-		MaxMatchingDistance: matchingDistanceM, ArriveBy: false}
-	for _, p := range many {
-		payload.Many = append(payload.Many, coord(p.Lat)+";"+coord(p.Lon))
-	}
-	var answer []struct {
-		Duration *float64 `json:"duration"`
-	}
-	if err := c.call(ctx, c.postJSON("/api/v1/one-to-many", payload), &answer); err != nil {
-		return nil, err
-	}
-	if len(answer) != len(many) {
-		return nil, fmt.Errorf("%w: %d durations for %d points", errMotis, len(answer), len(many))
-	}
-	durations := make([]float64, len(many))
-	for i, d := range answer {
-		durations[i] = Unreachable
-		if d.Duration != nil {
-			durations[i] = *d.Duration
-		}
-	}
-	return durations, nil
-}
 
 // Polyline is a path as MOTIS and the engine encode it (Google's format), passed on to the page, which decodes it.
 type Polyline struct {

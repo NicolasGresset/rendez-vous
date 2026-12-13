@@ -117,22 +117,12 @@ func TestStationsHaveNoZone(t *testing.T) {
 	}
 }
 
-func TestMotisDownIsA503(t *testing.T) {
+// Every mode needs only the engine: MOTIS down, the answer comes without the street paths.
+func TestEveryModeWithoutMotis(t *testing.T) {
 	down := fakeMotis(t, 6, func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "down", http.StatusServiceUnavailable)
 	})
-	res := askProposals(t, down, distanceEngine(t), computationDeadline, "bar", `["car"]`)
-	if got := body(t, res); res.StatusCode != http.StatusServiceUnavailable || got != `{"error":"engine_unavailable"}` {
-		t.Errorf("status %d, %s", res.StatusCode, got)
-	}
-}
-
-// Walk, transit and bike need only the engine: MOTIS down, the answer comes without the street paths.
-func TestWalkAndTransitWithoutMotis(t *testing.T) {
-	down := fakeMotis(t, 6, func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, "down", http.StatusServiceUnavailable)
-	})
-	for _, modes := range []string{`["walk", "transit"]`, `["bike"]`} {
+	for _, modes := range []string{`["walk", "transit"]`, `["bike"]`, `["car"]`} {
 		res := askProposals(t, down, distanceEngine(t), computationDeadline, "bar", modes)
 		if res.StatusCode != http.StatusOK {
 			t.Fatalf("%s: status %d: %s", modes, res.StatusCode, body(t, res))

@@ -140,7 +140,7 @@ func (svc *service) run(w http.ResponseWriter, r *http.Request, limits *rateLimi
 }
 
 func (svc *service) answer(ctx context.Context, q Question) (*Answer, error) {
-	result, err := propose(ctx, q, svc.data, svc.motis, svc.engine)
+	result, err := propose(ctx, q, svc.data, svc.engine)
 	if err != nil {
 		return nil, err
 	}

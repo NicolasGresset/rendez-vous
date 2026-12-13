@@ -2,8 +2,8 @@
 
 Working notes for the engine decided on 2026-12-09 (`docs/architecture.md` § A home-made engine, in Rust). The algorithm
 is not chosen yet: this file states the problem, its sizes and the bounds, so that each method read about can be judged
-on the same grid. First scope: walking and transit; then the bike (2026-12-13, § Cycling); car and street paths stay with
-MOTIS.
+on the same grid. First scope: walking and transit; then the bike and the car (2026-12-13, § Cycling, § Driving); the street paths
+stay with MOTIS.
 
 ## What is computed
 
@@ -188,7 +188,8 @@ test with the engine): the bike first, the closest to walking.
   `cycleway:…:oneway=no | -1`; `oneway:bicycle` wins over `oneway`; a roundabout is one-way.
 - **The graph** (`bike.rs`, `walk::Graph::with_links`): the walking graph's structure made general, each segment with a
   cost each way or closed that way; costs in milliseconds (the walking graph keeps millimetres, unchanged). Its own
-  largest connected part (directions ignored), its own grid to place points. Read with the walking ways in one pass over
+  largest strongly connected part (since the car, below; directions ignored before, which changed none of the bike's
+  measures), its own grid to place points. Read with the walking ways in one pass over
   the file (`osm::read`).
 - **Per request**: one Dijkstra per cyclist, 90 min at most (22.5 km: the whole area), from the cyclist forwards, run in
   the same parallel step as the walks; ~50 ms each on the PC. No contraction needed for now.
@@ -200,6 +201,38 @@ test with the engine): the bike first, the closest to walking.
   0.1 / 1.5 min (median / mean / max), 24 groups of 30 the same bar, 70 ms a computation (120 ms with MOTIS's bike).
 - MOTIS still draws the bike's street path (as the walk's): it may differ from the route timed.
 
+## Driving (decided by the user 2026-12-13)
+
+The car was MOTIS's last time computed for the service; with it in the engine, MOTIS only draws the street paths.
+
+- **Ways** (`osm::drivable`): motorway, trunk, primary, secondary, tertiary (and their links), unclassified,
+  residential, road, living street, service; a track only where allowed explicitly. Access read from the most precise
+  key: `motorcar`, then `motor_vehicle`, `vehicle`, `access`; `no`, `private`, `agricultural`, `forestry` forbid (14,774
+  ways are private or closed in the extract), `yes`, `permissive`, `designated`, `destination` allow.
+- **Speed**: the way's `maxspeed` (24 % of the drivable ways have one; the first of a list, mph converted, France's
+  `FR:urban` 50, `FR:rural` 80, `FR:motorway` 130, `FR:zone30` 30, `FR:zone20` and `FR:living_street` 20, `FR:walk` 6),
+  else a default by kind (km/h): motorway 130, its links 90, trunk 110, its links 70, primary 80, secondary 70, their
+  links 50, tertiary 50, unclassified, residential and road 30, living street, service and track 20. No traffic: a free
+  flow, as MOTIS's.
+- **One-way streets** with no exception; a roundabout and a motorway are one-way unless `oneway=no`. **Turn
+  restrictions ignored** (914 in the extract, 652 `no_…`, 253 `only_…`, 14 through a way), their effect to measure.
+- **Door to door**: from a point to its closest drivable street and from the street to the place, the straight line
+  **at walking speed** (5 km/h, stated by the user), the 5 min of parking added by the middleware as before.
+- **60 min at most** (`LONGEST_DRIVE`; stated by the user: nobody drives 90 min for a drink).
+- **The graph** (`car.rs`): the bike's general graph, costs in milliseconds, its own grid. **Largest strongly connected
+  part** (every node reaches every other following the directions, Kosaraju, `walk::largest_component`): with the
+  largest weakly connected part, 114 places of the hypercentre (Capitole, Carmes) were out of reach by car for everyone,
+  placed on one-way streets leaving the pedestrian area, which no car can enter. The walking graph is unchanged (both
+  ways everywhere), the bike's measures too.
+- **Measured** (PC, feed of 2026-12-08): start-up 4.6 s; memory at start 277 → 336 MB. Against MOTIS's car times of the
+  evaluation oracle (`~/motis/eval`, 10 groups x 3,808 places, 132,199 pairs both reach, none that only MOTIS reaches,
+  1,081 only the engine): ratio engine / MOTIS median 0.94 (p5 0.79, p95 1.08); 53 % within 1 min, 85 % within 3 min.
+  By MOTIS's time: under 5 min 1.08 (the walk to the street at 5 km/h), 5–10 min 1.02, 10–20 min 0.93, 20–30 min 0.87,
+  30–60 min 0.83: the engine is faster on fast roads (`maxspeed`, default speeds), the extremes 10 min faster on 30–40
+  min trips. Neither models traffic. A computation with a car participant: 86–99 ms (with MOTIS's car times
+  0.16–0.26 s).
+- MOTIS still draws the car's street path: it may differ from the route timed.
+
 ## The HTTP API (2026-12-10)
 
 `src/engine.rs` answers, `src/api.rs` reads and writes JSON, `engine serve <osm> <gtfs> <places.json> [address:port]`
@@ -210,9 +243,10 @@ listens (127.0.0.1:8091 by default). Contract validated by the user on 2026-12-0
   the middleware's; `gtfs`: the timetable's first and last days, `20261207-20270110`, Tisséo's feed having no
   `feed_info.txt`) and `days`.
 - `POST /v1/times` {`meetingTime` "YYYY-MM-DDTHH:MM" Toulouse time, a day of the timetable; `placeType` station | bar | cafe |
-  restaurant; `participants` 1–10 of {`lat`, `lon`, `walk`, `transit`, `bike` (optional, false by default: a middleware of
-  before the bike asks without it)}} → {`places`, `gtfs`, `times`: per participant {`walk`: [seconds | null] | null,
-  `transit`: [seconds | null] | null, `bike`: [seconds | null] | null}}. One column per candidate of the type, **in the places
+  restaurant; `participants` 1–10 of {`lat`, `lon`, `walk`, `transit`, `bike` and `car` (optional, false by default: a
+  middleware of before them asks without)}} → {`places`, `gtfs`, `times`: per participant {`walk`: [seconds | null] | null,
+  `transit`: [seconds | null] | null, `bike`: [seconds | null] | null, `car`: [seconds | null] | null}}. `car`: door to door,
+  without the parking time. One column per candidate of the type, **in the places
   file's order** (the middleware's `ByType`; its version tells the middleware the columns are its own). `walk`: on foot all
   the way, **90 min at most** with the walk mode (decided by the user 2026-12-09, to improve later), 15 min at most for a
   participant with transit only (the middleware's short walk, decided by the user 2026-11-08), null without either mode.

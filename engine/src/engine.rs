@@ -15,7 +15,7 @@ use crate::date::Date;
 use crate::gtfs::{Connection, Feed, Run, Time};
 use crate::places::{self, Target};
 use crate::walk::{self, Graph, Search, Snap};
-use crate::{bike, osm, Error, Result};
+use crate::{bike, car, osm, Error, Result};
 
 /// Walks between stops, and between a place or a participant and a stop (stated by the user
 /// 2026-12-09).
@@ -26,6 +26,8 @@ pub const MAX_ACCESS: u32 = 15 * 60;
 /// 90 min at most.
 pub const TOLERANCE: Time = 10 * 60;
 pub const LONGEST: Time = 90 * 60;
+/// The longest drive (decided by the user 2026-12-13: nobody drives longer to have a drink).
+pub const LONGEST_DRIVE: Time = 60 * 60;
 
 /// A point and where it sits on the walking graph (`None`: too far from any street).
 type Placed = (f64, f64, Option<Snap>);
@@ -80,6 +82,7 @@ pub struct Participant {
     pub walk: bool,
     pub transit: bool,
     pub bike: bool,
+    pub car: bool,
 }
 
 /// A participant's times to the candidates, in seconds, `None` where out of reach; a mode not
@@ -94,6 +97,8 @@ pub struct Times {
     pub transit: Option<Vec<Option<u32>>>,
     /// By bike all the way, 90 min at most (`bike.rs`).
     pub bike: Option<Vec<Option<u32>>>,
+    /// By car, door to door, 60 min at most, without the time to park (`car.rs`).
+    pub car: Option<Vec<Option<u32>>>,
 }
 
 /// A transit trip, in the middleware's shape (`Trip` of `middleware/motis.go`). Times are
@@ -128,9 +133,11 @@ pub struct Leg {
 
 pub struct Engine {
     graph: Graph,
-    /// The cycling graph, and each target's place on it.
+    /// The cycling and driving graphs, and each target's place on them.
     bike: Graph,
     bike_placed: Vec<Option<Snap>>,
+    car: Graph,
+    car_placed: Vec<Option<Snap>>,
     feed: Feed,
     stops: Vec<Placed>,
     changes: Changes,
@@ -151,6 +158,7 @@ impl Engine {
         let network = osm::read(osm_path)?;
         let graph = Graph::new(&network.points, &network.segments);
         let bike = bike::graph(&network);
+        let car = car::graph(&network);
         drop(network);
         let feed = Feed::load(gtfs)?;
         let bytes = std::fs::read(places_path)
@@ -162,6 +170,7 @@ impl Engine {
         Ok(Engine::new(
             graph,
             bike,
+            car,
             feed,
             targets,
             places::version(text.as_bytes()),
@@ -173,6 +182,7 @@ impl Engine {
     pub fn new(
         graph: Graph,
         bike: Graph,
+        car: Graph,
         feed: Feed,
         targets: Vec<Target>,
         places_version: String,
@@ -184,6 +194,7 @@ impl Engine {
         let placed: Vec<Placed> = targets.iter().map(|t| place(t.lat, t.lon)).collect();
         let egress = walk::walks_between(&graph, &placed, &stops, MAX_ACCESS, false);
         let bike_placed = targets.iter().map(|t| bike.snap(t.lat, t.lon)).collect();
+        let car_placed = targets.iter().map(|t| car.snap(t.lat, t.lon)).collect();
         let by_type = PlaceType::ALL.map(|kind| {
             (0..targets.len() as u32)
                 .filter(|&i| {
@@ -205,6 +216,8 @@ impl Engine {
             graph,
             bike,
             bike_placed,
+            car,
+            car_placed,
             feed,
             stops,
             changes,
@@ -272,16 +285,24 @@ impl Engine {
                 }
                 _ => (Vec::new(), vec![None; candidates.len()]),
             };
-            let ride = p.bike.then(|| self.rides(search, p, candidates));
-            (access, direct, ride)
+            let ride = p.bike.then(|| {
+                let max = walk::milliseconds(LONGEST as u32);
+                self.street_times(&self.bike, &self.bike_placed, search, p, candidates, max)
+            });
+            let drive = p.car.then(|| {
+                let max = walk::milliseconds(LONGEST_DRIVE as u32);
+                self.street_times(&self.car, &self.car_placed, search, p, candidates, max)
+            });
+            (access, direct, ride, drive)
         });
         let mut times = Vec::with_capacity(participants.len());
         let mut accesses = Vec::new();
-        for (p, (access, direct, ride)) in participants.iter().zip(searches) {
+        for (p, (access, direct, ride, drive)) in participants.iter().zip(searches) {
             times.push(Times {
                 walk: (p.walk || p.transit).then_some(direct),
                 transit: p.transit.then(|| vec![None; candidates.len()]),
                 bike: ride,
+                car: drive,
             });
             if p.transit {
                 accesses.push(access);
@@ -323,20 +344,28 @@ impl Engine {
             .map(walk::seconds)
     }
 
-    /// A cyclist's times to the candidates, in seconds, 90 min at most.
-    fn rides(&self, search: &mut Search, p: &Participant, candidates: &[u32]) -> Vec<Option<u32>> {
-        let Some(from) = self.bike.snap(p.lat, p.lon) else {
+    /// A participant's times to the candidates on a graph in milliseconds (cycling, driving), in
+    /// seconds, within `max` milliseconds; `placed`: the targets on that graph.
+    fn street_times(
+        &self,
+        graph: &Graph,
+        placed: &[Option<Snap>],
+        search: &mut Search,
+        p: &Participant,
+        candidates: &[u32],
+        max: u32,
+    ) -> Vec<Option<u32>> {
+        let Some(from) = graph.snap(p.lat, p.lon) else {
             return vec![None; candidates.len()];
         };
-        let max = bike::reach(LONGEST as u32);
-        self.bike.walk(search, &from, max);
+        graph.walk(search, &from, max);
         candidates
             .iter()
             .map(|&c| {
-                let to = self.bike_placed[c as usize]?;
-                self.bike
+                let to = placed[c as usize]?;
+                graph
                     .distance(search, &from, &to, max)
-                    .map(bike::seconds)
+                    .map(walk::seconds_of)
             })
             .collect()
     }

@@ -1,7 +1,9 @@
 //! The engine of the tests: `tests/fixtures/mini` and a street from Saint-Cyprien (stop C) to
 //! Carmes (A), then up to Esquirol (B). On Monday 2026-12-14, T1 (line B, a tram) leaves Carmes
 //! at 08:00 and reaches Saint-Cyprien at 08:10, passing Esquirol without stopping for anyone.
-//! By bike, the street from Carmes to Esquirol is one-way, towards Esquirol.
+//! By bike, the street from Carmes to Esquirol is one-way, towards Esquirol, and a street from
+//! Esquirol back to Saint-Cyprien too (1 km); cars may use neither (pedestrian streets), only the
+//! road from Saint-Cyprien to Carmes, at 50 km/h.
 
 use std::path::Path;
 
@@ -9,7 +11,7 @@ use engine::bike;
 use engine::engine::Engine;
 use engine::gtfs::Feed;
 use engine::places;
-use engine::walk::{Graph, Link};
+use engine::walk::{Graph, Link, WALK_SPEED};
 
 const PLACES: &str = r#"{"places": [
     {"id": "node/1", "category": "amenity=bar", "lat": 43.5979, "lon": 1.4320},
@@ -40,12 +42,27 @@ pub fn mini_engine() -> Engine {
             forward: both,
             backward: None,
         },
+        Link {
+            a: 2,
+            b: 0,
+            forward: both,
+            backward: None,
+        },
     ];
     let cycling = Graph::with_links(&points, &links, bike::SLOW_SPEED);
+    let fifty = Some(50.0 / 3.6);
+    let road = [Link {
+        a: 0,
+        b: 1,
+        forward: fifty,
+        backward: fifty,
+    }];
+    let driving = Graph::with_links(&points, &road, WALK_SPEED / 1000.0);
     let targets = places::parse_targets(PLACES).unwrap();
     Engine::new(
         graph,
         cycling,
+        driving,
         feed,
         targets,
         places::version(PLACES.as_bytes()),

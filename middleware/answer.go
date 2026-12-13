@@ -176,7 +176,7 @@ type PlaceTrips struct {
 // placeTrips computes one place's trips: street times, exact transit, each
 // participant's fastest mode, the score when everyone reaches it, the street paths.
 func placeTrips(ctx context.Context, q Question, data *Data, motis *MotisClient, engine *EngineClient, place int) (*PlaceAnswer, error) {
-	c := newComputation(q, data, motis, engine)
+	c := newComputation(q, data, engine)
 	cand := newCandidate(place, len(q.Participants))
 	if err := c.streetTimes(ctx, []*Candidate{cand}); err != nil {
 		return nil, err

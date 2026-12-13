@@ -20,7 +20,7 @@ const (
 	zoneSpacingM      = 500    // between the places proposed
 	zoneShownPlaces   = 5      // places of a proposed zone shown with their trips, the proposal included
 	proposalCount     = 3      // zones proposed
-	carParkingSeconds = 5 * 60 // added to every car trip
+	carParkingSeconds = 5 * 60 // added to every car trip (the engine drives door to door)
 	// A participant with transit but without walking may still walk this long: a short walk is a valid way to go
 	// (decided by the user 2026-11-08); longer, the place is out of reach for their modes.
 	shortWalkMaxSeconds = 15 * 60
@@ -44,23 +44,22 @@ type Result struct {
 type computation struct {
 	question  Question
 	data      *Data
-	motis     *MotisClient
 	engine    *EngineClient
 	people    []int
 	slotStart time.Time // the meeting time
-	// The engine's walk and transit times to every candidate of the type, asked once (engineTimes), and the column
+	// The engine's times to every candidate of the type, asked once (engineTimes), and the column
 	// of each candidate (an index in Data.Places) in them.
 	times  EngineTimes
 	column map[int]int
 }
 
-func newComputation(q Question, data *Data, motis *MotisClient, engine *EngineClient) *computation {
-	return &computation{question: q, data: data, motis: motis, engine: engine, slotStart: q.MeetingTime}
+func newComputation(q Question, data *Data, engine *EngineClient) *computation {
+	return &computation{question: q, data: data, engine: engine, slotStart: q.MeetingTime}
 }
 
 // propose runs the method for a validated question.
-func propose(ctx context.Context, q Question, data *Data, motis *MotisClient, engine *EngineClient) (*Result, error) {
-	c := newComputation(q, data, motis, engine)
+func propose(ctx context.Context, q Question, data *Data, engine *EngineClient) (*Result, error) {
+	c := newComputation(q, data, engine)
 	for _, p := range q.Participants {
 		c.people = append(c.people, p.People)
 	}
@@ -176,21 +175,11 @@ func (c *computation) point(i int) Point {
 	return Point{p.Lat, p.Lon}
 }
 
-func (c *computation) points(candidates []*Candidate) []Point {
-	points := make([]Point, len(candidates))
-	for j, cand := range candidates {
-		p := c.data.Places[cand.Place]
-		points[j] = Point{p.Lat, p.Lon}
-	}
-	return points
-}
-
 func (c *computation) hasMode(i int, mode Mode) bool {
 	return c.question.Participants[i].has(mode)
 }
 
-// engineTimes asks the engine, once per computation, every participant's walk and transit times to every candidate
-// of the type.
+// engineTimes asks the engine, once per computation, every participant's times to every candidate of the type.
 func (c *computation) engineTimes(ctx context.Context) error {
 	if c.times != nil {
 		return nil
@@ -208,7 +197,7 @@ func (c *computation) engineTimes(ctx context.Context) error {
 	return nil
 }
 
-// engineTime is a participant's time by a mode (walk, transit) to a candidate, from the engine; false when none.
+// engineTime is a participant's time by a mode to a candidate, from the engine; false when none.
 func (c *computation) engineTime(i int, mode Mode, place int) (float64, bool) {
 	column, ok := c.column[place]
 	seconds := c.times[i][mode]
@@ -228,35 +217,12 @@ func (c *computation) transitParticipants() int {
 	return n
 }
 
-// streetTimes: walk and bike times from the engine (walk, for a participant with transit but without walking, only up
-// to shortWalkMaxSeconds), car times from MOTIS, one call per participant, with the parking time; rounded to the
-// second. The engine's call and MOTIS's run at once, each keeping its answer apart; the answers are written into the
-// candidates' times once all are done, from this goroutine only (a Go map must not be written by two goroutines at
-// once: two modes of one participant share a map).
+// streetTimes: walk, bike and car times from the engine (walk, for a participant with transit but without walking,
+// only up to shortWalkMaxSeconds; car with the parking time), rounded to the second.
 func (c *computation) streetTimes(ctx context.Context, candidates []*Candidate) error {
-	points := c.points(candidates)
-	type call struct {
-		participant int
-		durations   []float64
-	}
-	var calls []*call
-	for i := range c.question.Participants {
-		if c.hasMode(i, ModeCar) {
-			calls = append(calls, &call{participant: i})
-		}
-	}
-	tasks := []func(context.Context) error{c.engineTimes}
-	for _, cl := range calls {
-		cl := cl
-		tasks = append(tasks, func(ctx context.Context) (err error) {
-			cl.durations, err = c.motis.StreetDurations(ctx, ModeCar, c.point(cl.participant), points)
-			return err
-		})
-	}
-	if err := runAll(ctx, tasks); err != nil {
+	if err := c.engineTimes(ctx); err != nil {
 		return err
 	}
-
 	for i := range c.question.Participants {
 		shortOnly := !c.hasMode(i, ModeWalk)
 		walks := !shortOnly || c.hasMode(i, ModeTransit)
@@ -267,12 +233,8 @@ func (c *computation) streetTimes(ctx context.Context, candidates []*Candidate) 
 			if d, ok := c.engineTime(i, ModeBike, cand.Place); ok && c.hasMode(i, ModeBike) {
 				cand.Times[i][ModeBike] = math.Round(d)
 			}
-		}
-	}
-	for _, cl := range calls {
-		for j, d := range cl.durations {
-			if d != Unreachable {
-				candidates[j].Times[cl.participant][ModeCar] = math.Round(d + carParkingSeconds)
+			if d, ok := c.engineTime(i, ModeCar, cand.Place); ok && c.hasMode(i, ModeCar) {
+				cand.Times[i][ModeCar] = math.Round(d + carParkingSeconds)
 			}
 		}
 	}

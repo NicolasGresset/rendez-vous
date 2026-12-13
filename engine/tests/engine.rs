@@ -23,6 +23,7 @@ fn person(walk: bool, transit: bool) -> Participant {
         walk,
         transit,
         bike: false,
+        car: false,
     }
 }
 
@@ -68,6 +69,7 @@ fn times_on_foot_and_by_transit() {
         walk: false,
         transit: true,
         bike: false,
+        car: false,
     };
     let from_esquirol = engine.times(monday, hm(8, 10), PlaceType::Bar, &[esquirol]);
     let far = from_esquirol[0].walk.as_ref().unwrap();
@@ -108,11 +110,13 @@ fn far_from_any_street() {
         walk: true,
         transit: true,
         bike: true,
+        car: true,
     };
     let times = engine.times(monday, hm(8, 10), PlaceType::Bar, &[away]);
     assert_eq!(times[0].walk, Some(vec![None, None]));
     assert_eq!(times[0].transit, Some(vec![None, None]));
     assert_eq!(times[0].bike, Some(vec![None, None]));
+    assert_eq!(times[0].car, Some(vec![None, None]));
 }
 
 #[test]
@@ -210,6 +214,7 @@ fn by_bike_one_way_streets_kept() {
         walk: false,
         transit: false,
         bike,
+        car: false,
     };
     // From Carmes: the bar by Saint-Cyprien, 1.1 km at 15 km/h (4.5 min), and the pub next door;
     // nothing else asked.
@@ -226,7 +231,8 @@ fn by_bike_one_way_streets_kept() {
         (times[0].walk.as_ref(), times[0].transit.as_ref()),
         (None, None)
     );
-    // To the café by Esquirol, with the one-way street; back from Esquirol, against it: no way.
+    // To the café by Esquirol, with the one-way street; back from Esquirol, not against it but by
+    // Saint-Cyprien: the bar there first, then the pub by Carmes (2.1 km, 8.4 min, not 80 s).
     let cafe = engine.times(
         monday,
         hm(8, 10),
@@ -240,7 +246,12 @@ fn by_bike_one_way_streets_kept() {
         PlaceType::Bar,
         &[at(43.6000, 1.4442, true)],
     );
-    assert_eq!(back[0].bike, Some(vec![None, None]));
+    let back = back[0].bike.as_ref().unwrap();
+    let (bar, pub_) = (back[0].unwrap(), back[1].unwrap());
+    assert!(
+        (230..280).contains(&bar) && (470..530).contains(&pub_),
+        "{back:?}"
+    );
     // Without the bike mode, no bike times.
     let walker = engine.times(
         monday,
@@ -249,4 +260,28 @@ fn by_bike_one_way_streets_kept() {
         &[at(ORIGIN.0, ORIGIN.1, false)],
     );
     assert_eq!(walker[0].bike, None);
+}
+
+#[test]
+fn by_car_then_on_foot_to_the_door() {
+    let engine = mini_engine();
+    let monday = Date::parse(MONDAY).unwrap();
+    let driver = Participant {
+        lat: ORIGIN.0,
+        lon: ORIGIN.1,
+        walk: false,
+        transit: false,
+        bike: false,
+        car: true,
+    };
+    // From Carmes: the bar by Saint-Cyprien, 1.1 km at 50 km/h (80 s), plus a few metres on foot.
+    let times = engine.times(monday, hm(8, 10), PlaceType::Bar, &[driver]);
+    let drives = times[0].car.as_ref().unwrap();
+    assert!((70..120).contains(&drives[0].unwrap()), "{drives:?}");
+    assert!(drives[1].unwrap() < 30, "the pub next door: {drives:?}");
+    assert_eq!(times[0].bike, None);
+    // The café by Esquirol: no road there; parked at Carmes, ~250 m on foot at 5 km/h (3 min).
+    let cafe = engine.times(monday, hm(8, 10), PlaceType::Cafe, &[driver]);
+    let on_foot = cafe[0].car.as_ref().unwrap()[0].unwrap();
+    assert!((150..240).contains(&on_foot), "{on_foot}");
 }
