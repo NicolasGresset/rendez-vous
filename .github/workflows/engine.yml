@@ -1,0 +1,53 @@
+# Engine (Rust, engine/): format, lint and tests on every push or pull request touching it or the places file; on main, the
+# image is then built and pushed to GHCR, tagged with the commit (docs/architecture.md § Deployment of the engine).
+# The server pulls a given tag: deploying is changing the tag there. Not a Vercel Deployment Check.
+name: Engine
+
+on:
+  push:
+    paths: ['engine/**', 'data/pois-toulouse.json', '.dockerignore', '.github/workflows/engine.yml']
+  pull_request:
+    paths: ['engine/**', 'data/pois-toulouse.json', '.dockerignore', '.github/workflows/engine.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: engine
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # rustup is on the runner: the same version as the Dockerfile, no third-party action
+      - run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy && rustup default 1.100.1
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked --release
+
+  image:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/nicolasgresset/rendez-vous-engine
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and push
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build -f engine/Dockerfile -t "$IMAGE:$GITHUB_SHA" .
+          docker push "$IMAGE:$GITHUB_SHA"
+          echo "Pushed $IMAGE:$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

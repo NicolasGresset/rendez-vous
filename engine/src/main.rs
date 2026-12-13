@@ -18,6 +18,8 @@
 //!   k at a time), each participant scanned alone, then all in one pass.
 //! - `engine serve <osm.pbf> <gtfs-dir> <places.json> [address:port]`: the HTTP API (`api.rs`),
 //!   on 127.0.0.1:8091 by default.
+//! - `engine health [address:port]`: exits 0 when the service there answers `GET /v1/health` with 200
+//!   (127.0.0.1:8091 by default). Docker's health check: the image has no shell nor HTTP client.
 
 use std::collections::{BTreeMap, HashSet};
 use std::io::Read;
@@ -43,7 +45,8 @@ const USAGE: &str = "usage:
   engine profile <osm.pbf> <gtfs-dir> <places.json> <YYYYMMDD> <HH:MM> <lat,lon> [category]
   engine oracle <osm.pbf> <gtfs-dir> <places.json> <groups.json> <oracle-dir> <YYYYMMDD> <HH:MM>
   engine bench <osm.pbf> <gtfs-dir> <places.json> <groups.json> <YYYYMMDD> <HH:MM> <category> <k>
-  engine serve <osm.pbf> <gtfs-dir> <places.json> [address:port]";
+  engine serve <osm.pbf> <gtfs-dir> <places.json> [address:port]
+  engine health [address:port]";
 
 /// Walks between stops, and between a place and a stop (stated by the user 2026-12-09).
 const MAX_TRANSFER: u32 = 10 * 60;
@@ -75,6 +78,8 @@ fn main() -> ExitCode {
         }
         ["serve", osm, gtfs, places] => serve(osm, gtfs, places, "127.0.0.1:8091"),
         ["serve", osm, gtfs, places, address] => serve(osm, gtfs, places, address),
+        ["health"] => health("127.0.0.1:8091"),
+        ["health", address] => health(address),
         _ => Err(USAGE.to_string()),
     };
     match outcome {
@@ -898,4 +903,37 @@ fn respond(engine: &Engine, mut request: tiny_http::Request) {
         if known { path.as_str() } else { "(other)" },
         ms(start)
     );
+}
+
+/// Asks the service at `address` its health: `Ok` when it answers 200 within 2 s. A plain HTTP/1.0
+/// request on a socket: the only client the engine needs, so no HTTP client crate.
+fn health(address: &str) -> Result<(), String> {
+    use std::io::Write;
+    use std::net::{TcpStream, ToSocketAddrs};
+    use std::time::Duration;
+
+    let timeout = Duration::from_secs(2);
+    let socket = address
+        .to_socket_addrs()
+        .map_err(|e| format!("{address}: {e}"))?
+        .next()
+        .ok_or(format!("{address}: no address"))?;
+    let mut stream =
+        TcpStream::connect_timeout(&socket, timeout).map_err(|e| format!("{address}: {e}"))?;
+    stream
+        .set_read_timeout(Some(timeout))
+        .map_err(|e| e.to_string())?;
+    stream
+        .write_all(b"GET /v1/health HTTP/1.0\r\n\r\n")
+        .map_err(|e| e.to_string())?;
+    let mut answer = String::new();
+    stream
+        .take(4096)
+        .read_to_string(&mut answer)
+        .map_err(|e| e.to_string())?;
+    let status = answer.lines().next().unwrap_or("");
+    match status.split_whitespace().nth(1) {
+        Some("200") => Ok(()),
+        _ => Err(format!("{address}: {status}")),
+    }
 }

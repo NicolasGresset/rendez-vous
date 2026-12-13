@@ -131,7 +131,8 @@ Each entry: what was decided, the options considered, and why.
   0.96–1.21 s, restaurants 1.80–2.15 s, stations 3.16–3.55 s); with bike and car participants 0.26–0.37 s. On the
   server (6 cores, shared), to measure with the load test once deployed. Not measured yet: how the proposals compare with
   the evaluation's oracle (the engine walks at 5 km/h, MOTIS at ~4.3 km/h).
-- Deployment (Docker image, nightly import of the timetable with the engine's restart) after this local validation.
+- Deployment (Docker image, nightly import of the timetable with the engine's restart) after this local validation:
+  below, Deployment of the engine.
 
 ### Zones stay precomputed offline
 
@@ -349,6 +350,23 @@ network (~150 ms more for a new connection).
   TCP + TLS (~150 ms measured from 4G, against ~35 ms on an open one). So the page warms the connection: a
   `GET /v1/health` once the form is in use (the connection then stays open for the click, and a server that is down is
   known before the click); `<link rel="preconnect">` alone does not last (unused sockets are closed after seconds).
+
+### Deployment of the engine (decided by the user 2026-12-13)
+
+- **Image built by GitHub Actions** like the middleware's (`.github/workflows/engine.yml`: `cargo fmt --check`, clippy,
+  tests, then the image pushed to GHCR, tagged with the commit; Rust 1.100.1 as here, installed by the runner's rustup,
+  no third-party action). Base: distroless `cc` (no shell, non-root, with glibc), built on Debian 13 like it. Options:
+  a static musl build on distroless `static` (the middleware's base), measured 15–20 % slower per request and 1.4 s
+  slower to start (musl's memory allocator); another allocator crate (a dependency, C code). Chosen: glibc. Docker's
+  health check runs `engine health` (a plain HTTP request on a socket: no HTTP client in the image).
+- **Data**, options: in a volume shared with MOTIS (chosen: the same timetable generation for both engines, rolled back
+  together), or in the image (an image a night). The places file is in the image, as for the middleware (the data the
+  code was tested on); the middleware checks both hold the same file.
+- **New timetables**: the nightly update prepares the engine's data (the unzipped feed and the OSM extract) beside
+  MOTIS's import, tests a temporary engine on them, swaps, then **restarts the engine** (options: a restart, a few
+  seconds without engine; a hot reload, more code; chosen: the restart). Details in the private repository of the
+  machine.
+- Not encrypted, no port published: only the middleware reaches it (network `backend`).
 
 ### The MOTIS client (2026-11-07)
 
