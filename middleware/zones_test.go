@@ -13,8 +13,8 @@ import (
 	"time"
 )
 
-// A fake MOTIS whose times grow with the distance as the crow flies: walking at 1.2 m/s, transit at 5 m/s plus
-// 5 min, the exact trip arriving at the meeting time. Enough for the method's rules, not for its results.
+// A fake MOTIS whose street times grow with the distance as the crow flies (1.2 m/s whatever the mode), and its
+// street paths. Enough for the method's rules, not for its results.
 func distanceMotis(t *testing.T) *MotisClient {
 	parse := func(s, sep string) Point {
 		parts := strings.Split(s, sep)
@@ -36,31 +36,11 @@ func distanceMotis(t *testing.T) *MotisClient {
 				out = append(out, map[string]float64{"duration": far(parse(q.One, ";"), parse(m, ";")) / 1.2})
 			}
 			_ = json.NewEncoder(w).Encode(out)
-		case "/api/experimental/one-to-many-intermodal":
-			var q struct {
-				One  string   `json:"one"`
-				Many []string `json:"many"`
-			}
-			_ = json.NewDecoder(r.Body).Decode(&q)
-			var out [][]map[string]float64
-			for _, m := range q.Many {
-				out = append(out, []map[string]float64{{"duration": far(parse(q.One, ","), parse(m, ","))/5 + 600}})
-			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"transit_durations": out})
 		case "/api/v6/plan":
 			query, _ := url.ParseQuery(r.URL.RawQuery)
-			if mode := query.Get("directModes"); mode != "" { // a street path
-				fmt.Fprintf(w, `{"direct": [{"startTime": "2026-11-10T17:00:00Z", "endTime": "2026-11-10T17:10:00Z", "legs": [
-					{"mode": %q, "startTime": "2026-11-10T17:00:00Z", "endTime": "2026-11-10T17:10:00Z",
-					 "legGeometry": {"points": "_p~iF~ps|U", "precision": 7}}]}]}`, mode)
-				return
-			}
-			seconds := far(parse(query.Get("fromPlace"), ","), parse(query.Get("toPlace"), ","))/5 + 300
-			end, _ := time.Parse(time.RFC3339, query.Get("time"))
-			end = end.Add(-lateTolerance)
-			start := end.Add(-time.Duration(seconds) * time.Second).Format(time.RFC3339)
-			fmt.Fprintf(w, `{"itineraries": [{"startTime": %q, "endTime": %q, "legs": [{"mode": "BUS", "startTime": %q, "endTime": %q}]}]}`,
-				start, end.Format(time.RFC3339), start, end.Format(time.RFC3339))
+			fmt.Fprintf(w, `{"direct": [{"startTime": "2026-11-10T17:00:00Z", "endTime": "2026-11-10T17:10:00Z", "legs": [
+				{"mode": %q, "startTime": "2026-11-10T17:00:00Z", "endTime": "2026-11-10T17:10:00Z",
+				 "legGeometry": {"points": "_p~iF~ps|U", "precision": 7}}]}]}`, query.Get("directModes"))
 		default:
 			t.Errorf("unexpected call %s", r.URL.Path)
 		}
@@ -81,7 +61,7 @@ func TestZonesFollowTheMethodsRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, kind := range []PlaceType{"bar", "cafe", "restaurant"} {
-		result, err := propose(context.Background(), question(kind, ModeWalk, ModeTransit), data, distanceMotis(t))
+		result, err := propose(context.Background(), question(kind, ModeWalk, ModeTransit), data, distanceMotis(t), distanceEngine(t))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -134,7 +114,7 @@ func TestStationsAreZonesOfTheirOwn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := propose(context.Background(), question("station", ModeWalk, ModeBike), data, distanceMotis(t))
+	result, err := propose(context.Background(), question("station", ModeWalk, ModeBike), data, distanceMotis(t), distanceEngine(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,32 +157,45 @@ func TestAFailureOfMotisFailsTheComputation(t *testing.T) {
 	broken := fakeMotis(t, 6, func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "down", http.StatusServiceUnavailable)
 	})
-	if _, err := propose(context.Background(), question("bar", ModeWalk), data, broken); !errors.Is(err, errMotis) {
+	if _, err := propose(context.Background(), question("bar", ModeBike), data, broken, distanceEngine(t)); !errors.Is(err, errMotis) {
 		t.Errorf("err %v", err)
 	}
 }
 
-// A fake MOTIS with fixed walking times: Unreachable for the transit calls' lack of journeys.
-func walkingMotis(t *testing.T, seconds float64) *MotisClient {
-	return fakeMotis(t, 6, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/v1/one-to-many" {
-			t.Errorf("unexpected call %s", r.URL.Path)
-		}
-		var q struct {
-			Mode string   `json:"mode"`
-			Many []string `json:"many"`
-		}
+func TestAFailureOfTheEngineFailsTheComputation(t *testing.T) {
+	data, err := loadData(repoPlacesFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	broken := fakeEngine(t, func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "down", http.StatusServiceUnavailable)
+	})
+	if _, err := propose(context.Background(), question("bar", ModeBike), data, distanceMotis(t), broken); !errors.Is(err, errEngine) {
+		t.Errorf("err %v", err)
+	}
+}
+
+// A fake engine giving the same walk to every candidate to whoever has walk or transit, without bounding it (the
+// middleware applies the short walk's limit itself).
+func walkingEngine(t *testing.T, version string, seconds float64) *EngineClient {
+	return fakeEngine(t, func(w http.ResponseWriter, r *http.Request) {
+		var q engineTimesRequest
 		_ = json.NewDecoder(r.Body).Decode(&q)
-		var out []map[string]float64
-		for range q.Many {
-			out = append(out, map[string]float64{"duration": seconds})
+		var times []map[string]any
+		for _, p := range q.Participants {
+			entry := map[string]any{}
+			if p.Walk || p.Transit {
+				entry["walk"] = []float64{seconds}
+			}
+			times = append(times, entry)
 		}
-		_ = json.NewEncoder(w).Encode(out)
+		_ = json.NewEncoder(w).Encode(map[string]any{"places": version, "times": times})
 	})
 }
 
 func TestShortWalkOfATransitParticipant(t *testing.T) {
-	data := &Data{Places: []Place{{Lat: 43.6, Lon: 1.44}}}
+	data := &Data{Places: []Place{{ID: "node/1", Lat: 43.6, Lon: 1.44}}, ByType: map[PlaceType][]int{"bar": {0}},
+		Version: DataVersion{SHA256: "abc"}}
 	cases := []struct {
 		name    string
 		modes   []Mode
@@ -218,8 +211,8 @@ func TestShortWalkOfATransitParticipant(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			q := Question{Participants: []Participant{{Lat: 43.59, Lon: 1.43, Modes: tc.modes, People: 1}}}
-			c := &computation{question: q, data: data, motis: walkingMotis(t, tc.seconds)}
+			q := Question{PlaceType: "bar", Participants: []Participant{{Lat: 43.59, Lon: 1.43, Modes: tc.modes, People: 1}}}
+			c := newComputation(q, data, distanceMotis(t), walkingEngine(t, "abc", tc.seconds))
 			cand := newCandidate(0, 1)
 			if err := c.streetTimes(context.Background(), []*Candidate{cand}); err != nil {
 				t.Fatal(err)

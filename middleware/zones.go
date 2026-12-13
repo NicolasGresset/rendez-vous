@@ -4,6 +4,10 @@ package main
 // zone's representative estimated (one search per participant, not per zone), the best ones exact, the best zones far
 // enough apart kept, then a few other places of each kept zone exact. Stations have no zones: each station is a zone
 // of its own (decided by the user 2026-11-08), so there is no second round for them.
+//
+// Since the home-made engine (2026-12-13, docs/architecture.md): the walk and transit times of the first round are
+// already exact (one call for every candidate of the type), and "exact" means asking the engine the trips shown; bike
+// and car times still come from MOTIS.
 
 import (
 	"context"
@@ -15,13 +19,11 @@ import (
 
 // The method's constants, measured on Toulouse's bars, to measure again on other data.
 const (
-	zoneShortlist     = 20               // representatives scored exactly, then more by this step while too few zones are kept
-	zoneEstimateLead  = 60 * time.Minute // the estimate leaves this long before the meeting time
-	zoneSpacingM      = 500              // between the zones kept
-	zoneExactPlaces   = 5                // places of a kept zone scored exactly, its representative included
-	proposalCount     = 3                // zones proposed
-	carParkingSeconds = 5 * 60           // added to every car trip
-	lateTolerance     = 10 * time.Minute // arriving after the meeting time + this is not allowed
+	zoneShortlist     = 20     // representatives scored exactly, then more by this step while too few zones are kept
+	zoneSpacingM      = 500    // between the zones kept
+	zoneExactPlaces   = 5      // places of a kept zone scored exactly, its representative included
+	proposalCount     = 3      // zones proposed
+	carParkingSeconds = 5 * 60 // added to every car trip
 	// A participant with transit but without walking may still walk this long: a short walk is a valid way to go
 	// (decided by the user 2026-11-08); longer, the place is out of reach for their modes.
 	shortWalkMaxSeconds = 15 * 60
@@ -45,8 +47,8 @@ type ZoneResult struct {
 type Result struct {
 	Zones     []ZoneResult
 	Estimated int // representatives estimated
-	Exact     int // representatives scored exactly
-	Journeys  int // exact transit journeys asked
+	Exact     int // representatives whose trips were asked
+	Journeys  int // transit trips asked
 }
 
 // computation holds what one question needs.
@@ -54,15 +56,22 @@ type computation struct {
 	question  Question
 	data      *Data
 	motis     *MotisClient
+	engine    *EngineClient
 	people    []int
 	slotStart time.Time // the meeting time
-	slotEnd   time.Time // + the late tolerance
+	// The engine's walk and transit times to every candidate of the type, asked once (engineTimes), and the column
+	// of each candidate (an index in Data.Places) in them.
+	times  EngineTimes
+	column map[int]int
+}
+
+func newComputation(q Question, data *Data, motis *MotisClient, engine *EngineClient) *computation {
+	return &computation{question: q, data: data, motis: motis, engine: engine, slotStart: q.MeetingTime}
 }
 
 // propose runs the method by zones for a validated question.
-func propose(ctx context.Context, q Question, data *Data, motis *MotisClient) (*Result, error) {
-	c := &computation{question: q, data: data, motis: motis, slotStart: q.MeetingTime,
-		slotEnd: q.MeetingTime.Add(lateTolerance)}
+func propose(ctx context.Context, q Question, data *Data, motis *MotisClient, engine *EngineClient) (*Result, error) {
+	c := newComputation(q, data, motis, engine)
 	for _, p := range q.Participants {
 		c.people = append(c.people, p.People)
 	}
@@ -80,7 +89,7 @@ func propose(ctx context.Context, q Question, data *Data, motis *MotisClient) (*
 	if err := c.streetTimes(ctx, reps); err != nil {
 		return nil, err
 	}
-	if err := c.transitEstimates(ctx, reps); err != nil {
+	if err := c.transitTimes(ctx, reps); err != nil {
 		return nil, err
 	}
 	order := rank(reps, c.people)
@@ -237,12 +246,36 @@ func (c *computation) points(candidates []*Candidate) []Point {
 }
 
 func (c *computation) hasMode(i int, mode Mode) bool {
-	for _, m := range c.question.Participants[i].Modes {
-		if m == mode {
-			return true
-		}
+	return c.question.Participants[i].has(mode)
+}
+
+// engineTimes asks the engine, once per computation, every participant's walk and transit times to every candidate
+// of the type.
+func (c *computation) engineTimes(ctx context.Context) error {
+	if c.times != nil {
+		return nil
 	}
-	return false
+	candidates := c.data.ByType[c.question.PlaceType]
+	times, err := c.engine.Times(ctx, c.question, c.data.Version.SHA256, len(candidates))
+	if err != nil {
+		return err
+	}
+	c.column = make(map[int]int, len(candidates))
+	for k, place := range candidates {
+		c.column[place] = k
+	}
+	c.times = times
+	return nil
+}
+
+// engineTime is a participant's time by a mode (walk, transit) to a candidate, from the engine; false when none.
+func (c *computation) engineTime(i int, mode Mode, place int) (float64, bool) {
+	column, ok := c.column[place]
+	seconds := c.times[i][mode]
+	if !ok || seconds == nil || seconds[column] == Unreachable {
+		return 0, false
+	}
+	return seconds[column], true
 }
 
 func (c *computation) transitParticipants() int {
@@ -255,27 +288,40 @@ func (c *computation) transitParticipants() int {
 	return n
 }
 
-// streetTimes: walk, bike and car times of every participant to every candidate, one call per participant and mode.
-// Rounded to the second, the car's with its parking time. The calls run at once,
-// each keeping its durations apart; they are written into the candidates' times once all are done, from this goroutine
-// only (a Go map must not be written by two goroutines at once: two modes of one participant share a map).
+// streetTimes: walk times from the engine (for a participant with transit but without walking, only up to
+// shortWalkMaxSeconds), bike and car times from MOTIS, one call per participant and mode, rounded to the second, the
+// car's with its parking time. The calls run at once, each keeping its durations apart; they are written into the
+// candidates' times once all are done, from this goroutine only (a Go map must not be written by two goroutines at
+// once: two modes of one participant share a map).
 func (c *computation) streetTimes(ctx context.Context, candidates []*Candidate) error {
+	if err := c.engineTimes(ctx); err != nil {
+		return err
+	}
+	for i := range c.question.Participants {
+		shortOnly := !c.hasMode(i, ModeWalk)
+		if shortOnly && !c.hasMode(i, ModeTransit) {
+			continue
+		}
+		for _, cand := range candidates {
+			d, ok := c.engineTime(i, ModeWalk, cand.Place)
+			if ok && !(shortOnly && d > shortWalkMaxSeconds) {
+				cand.Times[i][ModeWalk] = math.Round(d)
+			}
+		}
+	}
+
 	points := c.points(candidates)
 	type call struct {
 		participant int
 		mode        Mode
-		shortOnly   bool // the short walk of a transit participant who did not choose walking
 		durations   []float64
 	}
 	var calls []*call
 	for i := range c.question.Participants {
-		for _, mode := range []Mode{ModeWalk, ModeBike, ModeCar} {
+		for _, mode := range []Mode{ModeBike, ModeCar} {
 			if c.hasMode(i, mode) {
 				calls = append(calls, &call{participant: i, mode: mode})
 			}
-		}
-		if c.hasMode(i, ModeTransit) && !c.hasMode(i, ModeWalk) {
-			calls = append(calls, &call{participant: i, mode: ModeWalk, shortOnly: true})
 		}
 	}
 	tasks := make([]func(context.Context) error, len(calls))
@@ -291,7 +337,7 @@ func (c *computation) streetTimes(ctx context.Context, candidates []*Candidate) 
 	}
 	for _, cl := range calls {
 		for j, d := range cl.durations {
-			if d == Unreachable || (cl.shortOnly && d > shortWalkMaxSeconds) {
+			if d == Unreachable {
 				continue
 			}
 			if cl.mode == ModeCar {
@@ -303,67 +349,58 @@ func (c *computation) streetTimes(ctx context.Context, candidates []*Candidate) 
 	return nil
 }
 
-// transitEstimates: the cheap transit estimate of every transit participant to every candidate, leaving
-// zoneEstimateLead before the meeting time; written once all calls are done, as streetTimes.
-func (c *computation) transitEstimates(ctx context.Context, candidates []*Candidate) error {
-	points := c.points(candidates)
-	departure := c.slotStart.Add(-zoneEstimateLead)
-	var participants []int
-	for i := range c.question.Participants {
-		if c.hasMode(i, ModeTransit) {
-			participants = append(participants, i)
-		}
-	}
-	estimates := make([][]float64, len(participants))
-	tasks := make([]func(context.Context) error, len(participants))
-	for k, i := range participants {
-		k, i := k, i
-		tasks[k] = func(ctx context.Context) (err error) {
-			estimates[k], err = c.motis.TransitEstimates(ctx, c.point(i), points, departure)
-			return err
-		}
-	}
-	if err := runAll(ctx, tasks); err != nil {
+// transitTimes: every transit participant's time to every candidate, from the engine (exact: the trip exactTransit
+// asks then has the same time).
+func (c *computation) transitTimes(ctx context.Context, candidates []*Candidate) error {
+	if err := c.engineTimes(ctx); err != nil {
 		return err
 	}
-	for k, i := range participants {
-		for j, d := range estimates[k] {
-			if d != Unreachable {
-				candidates[j].Times[i][ModeTransit] = d
+	for i := range c.question.Participants {
+		for _, cand := range candidates {
+			if d, ok := c.engineTime(i, ModeTransit, cand.Place); ok {
+				cand.Times[i][ModeTransit] = d
 			}
 		}
 	}
 	return nil
 }
 
-// exactTransit: the exact transit trip of every transit participant to every candidate; no trip removes the estimate.
-// Each call writes only its own participant's times of its own candidate: no two goroutines share a map.
+// exactTransit: the transit trip of every transit participant to every candidate, in one call to the engine (by
+// parts of engineMaxTrips); no trip removes the transit time.
 func (c *computation) exactTransit(ctx context.Context, candidates []*Candidate) error {
-	var tasks []func(context.Context) error
+	type pair struct {
+		participant int
+		cand        *Candidate
+	}
+	var pairs []pair
+	var requests []TripRequest
 	for i := range c.question.Participants {
 		if !c.hasMode(i, ModeTransit) {
 			continue
 		}
 		for _, cand := range candidates {
-			i, cand := i, cand
-			place := c.data.Places[cand.Place]
-			tasks = append(tasks, func(ctx context.Context) error {
-				trip, err := c.motis.TransitTrip(ctx, c.point(i), Point{place.Lat, place.Lon}, c.slotStart, c.slotEnd)
-				if err != nil {
-					return err
-				}
-				if trip == nil {
-					delete(cand.Times[i], ModeTransit)
-					cand.Waits[i], cand.Trips[i] = 0, nil
-					return nil
-				}
-				cand.Times[i][ModeTransit] = trip.Seconds
-				cand.Waits[i], cand.Trips[i] = trip.Wait, trip
-				return nil
-			})
+			pairs = append(pairs, pair{i, cand})
+			requests = append(requests, TripRequest{From: c.point(i), To: c.data.Places[cand.Place].ID})
 		}
 	}
-	return runAll(ctx, tasks)
+	if len(requests) == 0 {
+		return nil
+	}
+	trips, err := c.engine.Trips(ctx, c.slotStart, requests)
+	if err != nil {
+		return err
+	}
+	for k, p := range pairs {
+		i, cand, trip := p.participant, p.cand, trips[k]
+		if trip == nil {
+			delete(cand.Times[i], ModeTransit)
+			cand.Waits[i], cand.Trips[i] = 0, nil
+			continue
+		}
+		cand.Times[i][ModeTransit] = trip.Seconds
+		cand.Waits[i], cand.Trips[i] = trip.Wait, trip
+	}
+	return nil
 }
 
 // runAll runs the tasks at once (the MOTIS client bounds the calls in flight) and returns the first error; the

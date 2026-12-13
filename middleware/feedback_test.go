@@ -20,7 +20,7 @@ func feedbackHandler(t *testing.T) (http.Handler, *service, *bytes.Buffer) {
 	t.Helper()
 	logs := &bytes.Buffer{}
 	logger := slog.New(slog.NewTextHandler(logs, nil))
-	svc := newService(nil, nil, logger)
+	svc := newService(nil, nil, nil, logger)
 	store, err := newFeedbackStore(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -257,7 +257,7 @@ func TestFeedbackStorageBounds(t *testing.T) {
 
 func TestFeedbackUnavailableWithoutStore(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	handler := newHandler(parseOrigins(siteOrigin), logger, newService(nil, nil, logger))
+	handler := newHandler(parseOrigins(siteOrigin), logger, newService(nil, nil, nil, logger))
 	if res := postFeedback(handler, `{"rating":5,"phone":false}`, "203.0.113.7"); res.StatusCode != http.StatusServiceUnavailable {
 		t.Errorf("status %d", res.StatusCode)
 	}

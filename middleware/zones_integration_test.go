@@ -20,6 +20,11 @@ func TestIntegrationZonesTiming(t *testing.T) {
 	if base == "" {
 		base = "http://localhost:8080"
 	}
+	engineURL := os.Getenv("ENGINE_URL")
+	if engineURL == "" {
+		engineURL = "http://localhost:8091"
+	}
+	engine := NewEngineClient(engineURL, engineParallel)
 	data, err := loadData(repoPlacesFile)
 	if err != nil {
 		t.Fatal(err)
@@ -42,7 +47,7 @@ func TestIntegrationZonesTiming(t *testing.T) {
 				q.Participants = append(q.Participants, Participant{Lat: p.Lat, Lon: p.Lon, Modes: []Mode{ModeWalk, ModeTransit}, People: 1})
 			}
 			start := time.Now()
-			result, err := propose(context.Background(), q, data, client)
+			result, err := propose(context.Background(), q, data, client, engine)
 			if err != nil {
 				t.Fatal(err)
 			}

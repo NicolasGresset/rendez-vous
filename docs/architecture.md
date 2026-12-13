@@ -44,8 +44,10 @@ flowchart LR
 - **Caddy**: the only exposed component (TCP 443), terminates HTTPS with a Let's Encrypt certificate and
   forwards `/v1/*` to the middleware.
 - **Middleware**: validates the request, applies the limits, picks candidates with the precomputed zones,
-  calls MOTIS, computes the score, answers; keeps the visitors' feedback in files.
-- **MOTIS**: street times (walk, bike, car), transit journeys, geocoding; reachable only by the middleware.
+  calls the engine and MOTIS, computes the score, answers; keeps the visitors' feedback in files.
+- **Engine** (`engine/`, Rust, since 2026-12-13 in the middleware, not deployed yet): walk and transit times to every
+  candidate, transit trips; reachable only by the middleware.
+- **MOTIS**: bike and car times, street paths, geocoding; reachable only by the middleware.
 
 ## Decisions
 
@@ -105,6 +107,31 @@ Each entry: what was decided, the options considered, and why.
   stored; `tiny_http` (synchronous, a thread per core, few dependencies) rather than an asynchronous stack (`hyper`/`tokio`:
   many crates, nothing gained at a few requests a second); the walk all the way bounded at 90 min (the longest trip),
   to improve. Port 8091 by default (the local middleware uses 8090).
+
+### The engine in the middleware (decided by the user 2026-12-13)
+
+- **Method**, options: (a) keep the method by zones (first round, 20 exact, 3 zones 500 m apart, their places) and only
+  replace the calls; (b) score every place exactly, the zones serving only diversity and grouping, which would need
+  MOTIS's bike and car times to every place. Chosen: **(a)**, the smallest change, results comparable with the
+  evaluation; (b) to measure later. One `POST /v1/times` gives every participant's walk and transit times to every
+  candidate of the type (so the first round is exact, no longer an estimate); `POST /v1/trips` the trips shown, in one call
+  for all the pairs (500 at most); MOTIS keeps bike and car times. The short walk of a transit participant without
+  walking (15 min) is bounded by the engine and checked again by the middleware, which keeps the product's rules.
+- **No fallback on MOTIS** when the engine fails: the computation fails (503 `engine_unavailable`), as for MOTIS.
+  MOTIS's code for transit (`one-to-many-intermodal`, `/plan` for journeys) is removed.
+- **MOTIS keeps the street paths** drawn (the engine draws its walks as straight lines). A path MOTIS cannot give is
+  left out, as before: with MOTIS down, walk and transit questions are still answered, without the walks' paths.
+- **Same places file**: the engine's columns follow the file's order, so the middleware refuses an answer whose places
+  version is not its own (both hash the file the same way).
+- Client: the MOTIS client's call logic (a bound on calls in flight, a timeout, one retry, a cap on the answer) is
+  shared (`client.go`); at most 4 calls to the engine at once (one per computation; the engine spreads a request's walks
+  over its threads itself). `ENGINE_URL`, default `http://engine:8091`.
+- Measured on the 16-core PC (engine and MOTIS local, the integration tests, Tuesday 2026-12-15 19:00, 3 or 4
+  participants on walk + transit): a whole computation **70–100 ms** for every place type (MOTIS alone: bars
+  0.96–1.21 s, restaurants 1.80–2.15 s, stations 3.16–3.55 s); with bike and car participants 0.26–0.37 s. On the
+  server (6 cores, shared), to measure with the load test once deployed. Not measured yet: how the proposals compare with
+  the evaluation's oracle (the engine walks at 5 km/h, MOTIS at ~4.3 km/h).
+- Deployment (Docker image, nightly import of the timetable with the engine's restart) after this local validation.
 
 ### Zones stay precomputed offline
 

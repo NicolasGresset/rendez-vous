@@ -51,129 +51,42 @@ func TestStreetDurationsAsksAsThePage(t *testing.T) {
 	}
 }
 
-func TestTransitEstimatesTakeTheShortest(t *testing.T) {
-	var got map[string]any
-	client := fakeMotis(t, 1, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/experimental/one-to-many-intermodal" {
-			t.Errorf("path %s", r.URL.Path)
-		}
-		_ = json.NewDecoder(r.Body).Decode(&got)
-		io.WriteString(w, `{"transit_durations": [[{"duration": 1500}, {"duration": 1320}], []]}`)
-	})
-	departure := time.Date(2026, 11, 9, 18, 0, 0, 0, toulouse)
-	estimates, err := client.TransitEstimates(context.Background(), capitole, []Point{ramonville, capitole}, departure)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if estimates[0] != 1320 || estimates[1] != Unreachable {
-		t.Errorf("estimates %v", estimates)
-	}
-	want := `{"arriveBy":false,"many":["43.5557,1.4746","43.6045,1.4442"],"one":"43.6045,1.4442","time":"2026-11-09T17:00:00.000Z"}`
-	if b, _ := json.Marshal(got); string(b) != want {
-		t.Errorf("body %s\nwant %s", b, want)
-	}
-}
-
-// The slot of the tests of tests/unit/transitous.test.mjs: 19:00 to 19:10 on 2026-11-03
-var (
-	slotStart = time.Date(2026, 11, 3, 19, 0, 0, 0, toulouse)
-	slotEnd   = slotStart.Add(10 * time.Minute)
-)
-
-func at(hhmm string) time.Time {
-	t, err := time.ParseInLocation("2006-01-02 15:04", "2026-11-03 "+hhmm, toulouse)
-	if err != nil {
-		panic(err)
-	}
-	return t
-}
-
-func journey(departure, arrival string) motisItinerary {
-	return motisItinerary{StartTime: at(departure), EndTime: at(arrival)}
-}
-
-// The cases of the page's bestJourney tests, one by one
-func TestBestJourney(t *testing.T) {
-	if _, _, _, ok := bestJourney(nil, slotStart, slotEnd); ok {
-		t.Error("nothing: found one")
-	}
-	if _, _, _, ok := bestJourney([]motisItinerary{journey("18:50", "19:11")}, slotStart, slotEnd); ok {
-		t.Error("arriving after the window: found")
-	}
-	if _, seconds, _, ok := bestJourney([]motisItinerary{journey("18:50", "19:10")}, slotStart, slotEnd); !ok || seconds != 20*60 {
-		t.Errorf("last minute of the window: %v %v", ok, seconds)
-	}
-	if _, seconds, wait, _ := bestJourney([]motisItinerary{journey("18:30", "18:50")}, slotStart, slotEnd); wait != 10*60 || seconds != 30*60 {
-		t.Errorf("arriving early: seconds %v, wait %v", seconds, wait)
-	}
-	early, late := journey("18:20", "18:50"), journey("18:45", "19:05") // 40 min with the wait, 20 min
-	if best, _, _, _ := bestJourney([]motisItinerary{early, late}, slotStart, slotEnd); !best.StartTime.Equal(late.StartTime) {
-		t.Error("the time from leaving to being there decides, not the arrival")
-	}
-	a, b := journey("18:40", "19:00"), journey("18:45", "19:05")
-	if best, _, _, _ := bestJourney([]motisItinerary{a, b}, slotStart, slotEnd); !best.StartTime.Equal(b.StartTime) {
-		t.Error("at equal time, the latest departure")
-	}
-}
-
-// A /plan answer: a walk only (dropped, as the page does today), then a walk and a metro line
-const planAnswer = `{"itineraries": [
-	{"startTime": "2026-11-03T17:40:00Z", "endTime": "2026-11-03T17:58:00Z",
-	 "legs": [{"mode": "WALK", "startTime": "2026-11-03T17:40:00Z", "endTime": "2026-11-03T17:58:00Z"}]},
-	{"startTime": "2026-11-03T17:41:00Z", "endTime": "2026-11-03T18:03:00Z", "legs": [
-		{"mode": "WALK", "startTime": "2026-11-03T17:41:00Z", "endTime": "2026-11-03T17:45:00Z",
-		 "from": {"name": "START"}, "to": {"name": "Capitole"},
-		 "legGeometry": {"points": "_p~iF~ps|U_ulLnnqC", "precision": 5}},
-		{"mode": "SUBWAY", "startTime": "2026-11-03T17:45:00Z", "endTime": "2026-11-03T18:03:00Z",
-		 "from": {"name": "Capitole"}, "to": {"name": "Ramonville"}, "routeShortName": "B",
-		 "headsign": "Ramonville", "routeColor": "FFD200;x", "intermediateStops": [{}, {}, {}]}
-	]}
-]}`
-
-func TestTransitTripAsksAsThePage(t *testing.T) {
+func TestStreetPathAsksAsThePage(t *testing.T) {
 	var query map[string][]string
 	client := fakeMotis(t, 1, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet || r.URL.Path != "/api/v6/plan" {
 			t.Errorf("%s %s", r.Method, r.URL.Path)
 		}
 		query = r.URL.Query()
-		io.WriteString(w, planAnswer)
+		io.WriteString(w, `{"direct": [{"startTime": "2026-11-03T17:41:00Z", "endTime": "2026-11-03T18:03:00Z", "legs": [
+			{"mode": "BIKE", "startTime": "2026-11-03T17:41:00Z", "endTime": "2026-11-03T18:03:00Z",
+			 "from": {"name": "START"}, "to": {"name": "END"},
+			 "legGeometry": {"points": "_p~iF~ps|U_ulLnnqC", "precision": 7}}]}]}`)
 	})
-	trip, err := client.TransitTrip(context.Background(), capitole, ramonville, slotStart, slotEnd)
-	if err != nil || trip == nil {
-		t.Fatalf("trip %v, err %v", trip, err)
+	legs, err := client.StreetPath(context.Background(), ModeBike, capitole, ramonville)
+	if err != nil || len(legs) != 1 {
+		t.Fatalf("legs %v, err %v", legs, err)
 	}
 	for name, want := range map[string]string{
-		"fromPlace": "43.6045,1.4442", "toPlace": "43.5557,1.4746", "time": "2026-11-03T18:10:00.000Z",
-		"arriveBy": "true", "maxItineraries": "5", "detailedTransfers": "true",
+		"fromPlace": "43.6045,1.4442", "toPlace": "43.5557,1.4746", "directModes": "BIKE", "maxDirectTime": "14400",
 	} {
 		if got := query[name]; len(got) != 1 || got[0] != want {
 			t.Errorf("%s = %v, want %s", name, got, want)
 		}
 	}
-	if len(query) != 6 {
-		t.Errorf("query %v", query)
-	}
-	// The walk-only journey is dropped: the metro one, 22 min, arriving 19:03
-	if trip.Seconds != 22*60 || trip.Wait != 0 || len(trip.Legs) != 2 {
-		t.Fatalf("trip %+v", trip)
-	}
-	walk, metro := trip.Legs[0], trip.Legs[1]
-	if walk.Path == nil || walk.Path.Points != "_p~iF~ps|U_ulLnnqC" || walk.Line != "" || walk.Stops != 0 {
-		t.Errorf("walk %+v", walk)
-	}
-	if metro.Line != "B" || metro.Stops != 4 || metro.Color != "" || metro.Path != nil || metro.To != "Ramonville" {
-		t.Errorf("metro %+v (a color that is not one is dropped)", metro)
+	leg := legs[0]
+	if leg.Mode != "BIKE" || leg.Path == nil || leg.Path.Points != "_p~iF~ps|U_ulLnnqC" || leg.Path.Precision != 7 ||
+		leg.To != "END" || leg.Arrival.Sub(leg.Departure) != 22*time.Minute {
+		t.Errorf("leg %+v", leg)
 	}
 }
 
-func TestTransitTripWithoutLineIsNone(t *testing.T) {
+func TestStreetPathNotFound(t *testing.T) {
 	client := fakeMotis(t, 1, func(w http.ResponseWriter, r *http.Request) {
-		io.WriteString(w, `{"itineraries": [{"startTime": "2026-11-03T17:50:00Z", "endTime": "2026-11-03T17:58:00Z",
-			"legs": [{"mode": "WALK", "startTime": "2026-11-03T17:50:00Z", "endTime": "2026-11-03T17:58:00Z"}]}]}`)
+		io.WriteString(w, `{"direct": []}`)
 	})
-	if trip, err := client.TransitTrip(context.Background(), capitole, ramonville, slotStart, slotEnd); err != nil || trip != nil {
-		t.Errorf("trip %v, err %v", trip, err)
+	if legs, err := client.StreetPath(context.Background(), ModeWalk, capitole, ramonville); err != nil || legs != nil {
+		t.Errorf("legs %v, err %v", legs, err)
 	}
 }
 

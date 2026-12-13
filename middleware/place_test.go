@@ -98,13 +98,9 @@ func TestAPlaceSomeoneCannotReach(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	nowhere := fakeMotis(t, 6, func(w http.ResponseWriter, r *http.Request) {
-		var q struct{ Many []string }
-		_ = json.NewDecoder(r.Body).Decode(&q)
-		io.WriteString(w, "["+strings.TrimSuffix(strings.Repeat("{},", len(q.Many)), ",")+"]") // no duration
-	})
+	nowhere := distanceEngineOn(t, data, 1e-6) // walking a metre takes days: every walk out of reach
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	handler := newHandler(parseOrigins(siteOrigin), logger, newService(data, nowhere, logger))
+	handler := newHandler(parseOrigins(siteOrigin), logger, newService(data, distanceMotis(t), nowhere, logger))
 	question := strings.ReplaceAll(placeBody(`"`+aBarOfABigZone(t, data).ID+`"`), `["walk", "transit"]`, `["walk"]`)
 	question = strings.ReplaceAll(question, `["bike"]`, `["walk"]`)
 	res := postPlace(handler, question, "203.0.113.7")

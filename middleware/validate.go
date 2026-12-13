@@ -83,6 +83,15 @@ type Participant struct {
 	People   int
 }
 
+func (p Participant) has(mode Mode) bool {
+	for _, m := range p.Modes {
+		if m == mode {
+			return true
+		}
+	}
+	return false
+}
+
 // requestError is a refusal: an HTTP status and a fixed code, plus, when it concerns one participant, its index
 // (so that the page can point at the card). Nothing in it comes from the request.
 type requestError struct {

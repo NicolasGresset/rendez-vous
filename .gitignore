@@ -7,3 +7,6 @@ test-results/
 engine/target/
 playwright-report/
 algorithm/
+
+# The binary left by `go build .` in middleware/
+middleware/middleware

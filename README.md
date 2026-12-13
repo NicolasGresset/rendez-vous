@@ -55,10 +55,10 @@ The server side (Go 1.22 or later):
 
 ```sh
 cd middleware && go test ./...
-ALLOWED_ORIGINS=http://localhost:3001 PLACES_FILE=../data/pois-toulouse.json MOTIS_URL=http://localhost:8080 LISTEN_ADDR=:8090 FEEDBACK_DIR=/tmp/feedback go run .
+ALLOWED_ORIGINS=http://localhost:3001 PLACES_FILE=../data/pois-toulouse.json MOTIS_URL=http://localhost:8080 ENGINE_URL=http://localhost:8091 LISTEN_ADDR=:8090 FEEDBACK_DIR=/tmp/feedback go run .
 ```
 
-The home-made routing engine (Rust, in progress, not in service yet: `docs/engine.md`):
+The home-made routing engine (Rust, walk and transit for the middleware, not deployed yet: `docs/engine.md`):
 
 ```sh
 cd engine && cargo test
@@ -105,7 +105,7 @@ Development scripts (not deployed):
 ```
 index.html, legal.html   the tool, and its legal notice and privacy page
 comment-ca-marche.html   how it works: generated from docs/kesako.md (images in assets/img/comment-ca-marche)
-middleware/              the server side (Go): validation, limits, method by zones, calls to MOTIS; not deployed by Vercel
+middleware/              the server side (Go): validation, limits, method by zones, calls to the engine and MOTIS; not deployed by Vercel
 engine/                  the home-made routing engine (Rust), in progress: GTFS, walking graph (OSM), Connection Scan, HTTP API; not deployed by Vercel
 js/                      api.js, answer.js (the API: calls, question and answer), search.js, geocode.js, autocomplete.js
                          (address search), main.js, participants.js, map.js, results.js, slots.js, steps.js (phones:

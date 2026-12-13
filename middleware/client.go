@@ -1,0 +1,105 @@
+package main
+
+// A JSON client over HTTP, shared by the MOTIS and engine clients: a bound on the calls in flight, a timeout per call,
+// one retry after a failure, a cap on the answer's size.
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"time"
+)
+
+// callRetryDelay: a failed call is tried once more after this.
+const callRetryDelay = 2 * time.Second
+
+type jsonClient struct {
+	base       string
+	http       *http.Client
+	slots      chan struct{}
+	retryDelay time.Duration
+	timeout    time.Duration // one call
+	maxAnswer  int           // an answer larger than this is refused
+	failure    error         // wraps the server's failures (status, unreadable answer), for errors.Is
+}
+
+func newJSONClient(base string, parallel int, failure error, timeout time.Duration, maxAnswer int) jsonClient {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.MaxIdleConnsPerHost = parallel // keep a connection per slot open between calls
+	return jsonClient{
+		base:       base,
+		http:       &http.Client{Transport: transport},
+		slots:      make(chan struct{}, parallel),
+		retryDelay: callRetryDelay,
+		timeout:    timeout,
+		maxAnswer:  maxAnswer,
+		failure:    failure,
+	}
+}
+
+// call sends one request (built anew for the retry) and decodes the JSON answer into out. It waits for a slot,
+// gives up when ctx ends (the visitor left, or the computation's deadline), and tries once more after a failure.
+func (c *jsonClient) call(ctx context.Context, newRequest func(context.Context) (*http.Request, error), out any) error {
+	err := c.callOnce(ctx, newRequest, out)
+	if err == nil || ctx.Err() != nil {
+		return err
+	}
+	select {
+	case <-time.After(c.retryDelay):
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	return c.callOnce(ctx, newRequest, out)
+}
+
+func (c *jsonClient) callOnce(ctx context.Context, newRequest func(context.Context) (*http.Request, error), out any) error {
+	select {
+	case c.slots <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	defer func() { <-c.slots }()
+
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	req, err := newRequest(ctx)
+	if err != nil {
+		return err
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("%w: %v", c.failure, err)
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(res.Body, int64(c.maxAnswer)+1))
+	if err != nil {
+		return fmt.Errorf("%w: %v", c.failure, err)
+	}
+	if len(body) > c.maxAnswer {
+		return fmt.Errorf("%w: answer too large", c.failure)
+	}
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("%w: status %d", c.failure, res.StatusCode)
+	}
+	if err := json.Unmarshal(body, out); err != nil {
+		return fmt.Errorf("%w: %v", c.failure, err)
+	}
+	return nil
+}
+
+func (c *jsonClient) postJSON(path string, payload any) func(context.Context) (*http.Request, error) {
+	return func(ctx context.Context) (*http.Request, error) {
+		body, err := json.Marshal(payload)
+		if err != nil {
+			return nil, err
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+path, bytes.NewReader(body))
+		if err == nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		return req, err
+	}
+}

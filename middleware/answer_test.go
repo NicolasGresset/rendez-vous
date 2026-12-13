@@ -11,15 +11,15 @@ import (
 	"time"
 )
 
-// askProposals posts a question for three participants, soon, to a handler on this MOTIS.
-func askProposals(t *testing.T, motis *MotisClient, deadline time.Duration, kind string, modes string) *http.Response {
+// askProposals posts a question for three participants, soon, to a handler on this MOTIS and engine.
+func askProposals(t *testing.T, motis *MotisClient, engine *EngineClient, deadline time.Duration, kind string, modes string) *http.Response {
 	t.Helper()
 	data, err := loadData(repoPlacesFile)
 	if err != nil {
 		t.Fatal(err)
 	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	svc := newService(data, motis, logger)
+	svc := newService(data, motis, engine, logger)
 	svc.deadline = deadline
 	handler := newHandler(parseOrigins(siteOrigin), logger, svc)
 	soon := time.Now().In(toulouse).Add(time.Hour).Truncate(15 * time.Minute).Format(timeLayout)
@@ -35,7 +35,7 @@ func askProposals(t *testing.T, motis *MotisClient, deadline time.Duration, kind
 }
 
 func TestTheAnswer(t *testing.T) {
-	res := askProposals(t, distanceMotis(t), computationDeadline, "bar", `["walk", "transit"]`)
+	res := askProposals(t, distanceMotis(t), distanceEngine(t), computationDeadline, "bar", `["walk", "transit"]`)
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("status %d: %s", res.StatusCode, body(t, res))
 	}
@@ -102,7 +102,7 @@ func TestAddressesAreFlatInTheJSON(t *testing.T) {
 }
 
 func TestStationsHaveNoZone(t *testing.T) {
-	res := askProposals(t, distanceMotis(t), computationDeadline, "station", `["bike"]`)
+	res := askProposals(t, distanceMotis(t), distanceEngine(t), computationDeadline, "station", `["bike"]`)
 	var answer Answer
 	if err := json.NewDecoder(res.Body).Decode(&answer); err != nil || res.StatusCode != http.StatusOK {
 		t.Fatalf("status %d, %v", res.StatusCode, err)
@@ -121,7 +121,32 @@ func TestMotisDownIsA503(t *testing.T) {
 	down := fakeMotis(t, 6, func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "down", http.StatusServiceUnavailable)
 	})
-	res := askProposals(t, down, computationDeadline, "bar", `["walk"]`)
+	res := askProposals(t, down, distanceEngine(t), computationDeadline, "bar", `["bike"]`)
+	if got := body(t, res); res.StatusCode != http.StatusServiceUnavailable || got != `{"error":"engine_unavailable"}` {
+		t.Errorf("status %d, %s", res.StatusCode, got)
+	}
+}
+
+// Walk and transit need only the engine: MOTIS down, the answer comes without the walks' street paths.
+func TestWalkAndTransitWithoutMotis(t *testing.T) {
+	down := fakeMotis(t, 6, func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "down", http.StatusServiceUnavailable)
+	})
+	res := askProposals(t, down, distanceEngine(t), computationDeadline, "bar", `["walk", "transit"]`)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("status %d: %s", res.StatusCode, body(t, res))
+	}
+	var answer Answer
+	if err := json.NewDecoder(res.Body).Decode(&answer); err != nil || len(answer.Proposals) != proposalCount {
+		t.Fatalf("%v, %d proposals", err, len(answer.Proposals))
+	}
+}
+
+func TestEngineDownIsA503(t *testing.T) {
+	down := fakeEngine(t, func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "down", http.StatusServiceUnavailable)
+	})
+	res := askProposals(t, distanceMotis(t), down, computationDeadline, "bar", `["walk", "transit"]`)
 	if got := body(t, res); res.StatusCode != http.StatusServiceUnavailable || got != `{"error":"engine_unavailable"}` {
 		t.Errorf("status %d, %s", res.StatusCode, got)
 	}
@@ -135,7 +160,7 @@ func TestTooLongIsA504(t *testing.T) {
 		}
 	})
 	start := time.Now()
-	res := askProposals(t, slow, 200*time.Millisecond, "bar", `["walk"]`)
+	res := askProposals(t, slow, distanceEngine(t), 200*time.Millisecond, "bar", `["walk"]`)
 	if got := body(t, res); res.StatusCode != http.StatusGatewayTimeout || got != `{"error":"timeout"}` {
 		t.Errorf("status %d, %s", res.StatusCode, got)
 	}

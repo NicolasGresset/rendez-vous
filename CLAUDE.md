@@ -35,7 +35,10 @@ This file is excluded from the deployment (`.vercelignore`) but versioned on Git
   compares with the MOTIS oracle of `scripts/eval/kesako.js`, `bench …` times a request of k people (one pass for the group,
   `csa::profiles_of_group`); results in `docs/engine.md`. `serve <osm.pbf> <gtfs-dir> <places.json> [address:port]` (2026-12-10): the
   HTTP API for the middleware (`src/api.rs`, `src/engine.rs`: `GET /v1/health`, `POST /v1/times` every candidate of a type in the places
-  file's order, `POST /v1/trips` with a simple trace, times in seconds from the meeting time; port 8091), not wired into the middleware yet. Tisséo's `transfers.txt` is used over our walks (`csa::Changes`). Dependencies `csv`, `osmpbf`,
+  file's order, `POST /v1/trips` with a simple trace, times in seconds from the meeting time; port 8091). Since 2026-12-13 the middleware
+  calls it for walk and transit (`middleware/engine.go`, `ENGINE_URL`; MOTIS keeps bike, car and street paths; method (a): the zones kept,
+  no fallback on MOTIS), checked locally by the integration tests (they need `ENGINE_URL`, default localhost:8091; the local MOTIS of
+  `~/motis/kesako/data` listens on 8081 and has `onetomany_max_many: 4000`); not deployed yet (Docker image and nightly import to do). Tisséo's `transfers.txt` is used over our walks (`csa::Changes`). Dependencies `csv`, `osmpbf`,
   `serde_json`, `tiny_http`, `sha2`. Rust from rustup here (1.100, `~/.cargo/bin` ahead of Debian's 1.75 in fish's PATH;
   a Bash tool may need `PATH=$HOME/.cargo/bin:$PATH`): `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `cargo test`;
   no CI job yet. Excluded from Vercel. The user learns Rust with it: explain its idioms as they come.

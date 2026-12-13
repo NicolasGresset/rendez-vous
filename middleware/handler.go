@@ -22,10 +22,11 @@ var knownPaths = map[string]bool{"/v1/health": true, "/v1/proposals": true, "/v1
 // write timeout); each call to MOTIS has its own, shorter, timeout.
 const computationDeadline = 25 * time.Second
 
-// service is what the routes need: the places, MOTIS, and the deadline of a computation (shorter in tests).
+// service is what the routes need: the places, MOTIS, the engine, and the deadline of a computation (shorter in tests).
 type service struct {
 	data     *Data
 	motis    *MotisClient
+	engine   *EngineClient
 	deadline time.Duration
 	logger   *slog.Logger
 	limits   *rateLimiter  // per client, computations
@@ -37,8 +38,8 @@ type service struct {
 	feedbackLimits *rateLimiter // per client
 }
 
-func newService(data *Data, motis *MotisClient, logger *slog.Logger) *service {
-	return &service{data: data, motis: motis, deadline: computationDeadline, logger: logger,
+func newService(data *Data, motis *MotisClient, engine *EngineClient, logger *slog.Logger) *service {
+	return &service{data: data, motis: motis, engine: engine, deadline: computationDeadline, logger: logger,
 		limits: newRateLimiter(perMinute, time.Minute, perDay), places: newRateLimiter(placesPerMinute, time.Minute, placesPerDay),
 		slots: make(chan struct{}, maxComputations), wait: computationWait,
 		feedbackLimits: newRateLimiter(feedbackPerHour, time.Hour, feedbackPerDay)}
@@ -95,7 +96,7 @@ func (svc *service) handlePlace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	svc.run(w, r, svc.places, func(ctx context.Context) (any, error) {
-		return placeTrips(ctx, q, svc.data, svc.motis, place)
+		return placeTrips(ctx, q, svc.data, svc.motis, svc.engine, place)
 	})
 }
 
@@ -139,7 +140,7 @@ func (svc *service) run(w http.ResponseWriter, r *http.Request, limits *rateLimi
 }
 
 func (svc *service) answer(ctx context.Context, q Question) (*Answer, error) {
-	result, err := propose(ctx, q, svc.data, svc.motis)
+	result, err := propose(ctx, q, svc.data, svc.motis, svc.engine)
 	if err != nil {
 		return nil, err
 	}
