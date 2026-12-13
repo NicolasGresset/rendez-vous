@@ -20,6 +20,9 @@ pub const WALK_SPEED: f64 = 5_000_000.0 / 3600.0;
 /// A point farther than this from any walkable segment is not placed.
 const MAX_SNAP: f64 = 500.0;
 
+/// A point (latitude, longitude) and where it sits on the graph, `None` when too far from it.
+pub type Placed = (f64, f64, Option<Snap>);
+
 /// Side of a cell of the grids that find segments and points near a position, in metres.
 const CELL: f64 = 100.0;
 
@@ -334,12 +337,11 @@ pub fn walks_between(
         }
     }
     let rings = (max as f64 / 1000.0 / CELL).ceil() as i32 + 1;
-    let mut search = Search::default();
-    let mut result = Vec::with_capacity(sources.len());
-    for (s, &(lat, lon, snap)) in sources.iter().enumerate() {
+    let indexed: Vec<(usize, &Placed)> = sources.iter().enumerate().collect();
+    in_parallel(&indexed, |search, &(s, &(lat, lon, snap))| {
         let mut reached = Vec::new();
         if let Some(from) = snap {
-            graph.walk(&mut search, &from, max);
+            graph.walk(search, &from, max);
             let p = graph.project(lat, lon);
             let centre = Grid::cell(p.0, p.1);
             for ring in 0..=rings {
@@ -350,16 +352,46 @@ pub fn walks_between(
                     let to = points[i as usize]
                         .2
                         .expect("only placed points are in the grid");
-                    if let Some(d) = graph.distance(&search, &from, &to, max) {
+                    if let Some(d) = graph.distance(search, &from, &to, max) {
                         reached.push((i, seconds(d)));
                     }
                 }
             }
             reached.sort_unstable();
         }
-        result.push(reached);
-    }
-    result
+        reached
+    })
+}
+
+/// `work` on every item, the items shared between as many threads as the machine has cores,
+/// each thread with its own `Search`; the results in the items' order.
+///
+/// `std::thread::scope` lets the threads borrow `items` and `work` (they are sure to end
+/// before the function returns), so nothing needs to be copied or wrapped in an `Arc`.
+pub fn in_parallel<T: Sync, R: Send>(
+    items: &[T],
+    work: impl Fn(&mut Search, &T) -> R + Sync,
+) -> Vec<R> {
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let chunk = items.len().div_ceil(threads).max(1);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = items
+            .chunks(chunk)
+            .map(|part| {
+                let work = &work;
+                scope.spawn(move || {
+                    let mut search = Search::default();
+                    part.iter()
+                        .map(|item| work(&mut search, item))
+                        .collect::<Vec<R>>()
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|h| h.join().expect("a walking thread panicked"))
+            .collect()
+    })
 }
 
 /// Which nodes belong to the largest connected part (union-find, with path halving).
@@ -419,6 +451,14 @@ fn to_segment(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn in_parallel_keeps_the_order() {
+        let items: Vec<u32> = (0..1001).collect();
+        let doubled = in_parallel(&items, |_, &i| i * 2);
+        assert_eq!(doubled, items.iter().map(|i| i * 2).collect::<Vec<_>>());
+        assert!(in_parallel(&[] as &[u32], |_, &i| i).is_empty());
+    }
 
     /// Degrees of latitude for a number of metres north, of longitude for metres east (at the
     /// graph's centre, close enough here).

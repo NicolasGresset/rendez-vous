@@ -211,8 +211,15 @@ listens (127.0.0.1:8091 by default). Contract validated by the user on 2026-12-0
   | stations | 1,779 | 118 ms | |
 
   The walk of 90 min (a Dijkstra over ~7.5 km around each participant, on every OSM node) costs ~6 ms a person and
-  passes the 100 ms; to gain: a graph of intersections only, the participants' walks on several threads, the window kept
-  between requests. `/v1/trips`, 10 people × 15 bars (3 zones of 5): 57 ms, 148 trips of 150, 166 KB.
+  passed the 100 ms.
+- Walks on several threads (2026-12-13, decided by the user): `walk::in_parallel` shares a list between one thread per
+  core (`std::thread::scope`, no new dependency), each with its own Dijkstra memory, results in order. Used for the walks
+  computed at start-up (places to stops, stops to stops) and for the participants' walks of a request; the profile pass
+  stays on one thread. Measured as above: **ready in 4.0 s** (5.4; what remains is mostly reading OSM, ~3 s, on one
+  thread), `/v1/times` with walk and transit **66 ms** for bars (110), 70 ms for restaurants (121) and stations (118);
+  transit only unchanged, 48 ms. Under load the threads of a request compete with the other requests' (one thread per
+  core already): the gain is for a request alone. Next for the walk: a graph contracted to intersections (decided by the
+  user, to do). `/v1/trips`, 10 people × 15 bars (3 zones of 5): 57 ms, 148 trips of 150, 166 KB.
 
 ## Decided
 

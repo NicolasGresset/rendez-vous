@@ -233,29 +233,31 @@ impl Engine {
         participants: &[Participant],
     ) -> Vec<Times> {
         let candidates = self.of_type(kind);
-        let mut search = Search::default();
-        let mut times = Vec::with_capacity(participants.len());
-        let mut accesses = Vec::new();
-        for p in participants {
+        // Each participant's walk (up to 90 min with the walk mode), one per thread.
+        let walks = walk::in_parallel(participants, |search, p| {
             let snap = self.graph.snap(p.lat, p.lon);
             let longest = if p.walk { LONGEST as u32 } else { MAX_ACCESS };
-            let (access, direct) = match snap {
+            match snap {
                 Some(snap) if p.walk || p.transit => {
                     let max = walk::reach(longest);
-                    self.graph.walk(&mut search, &snap, max);
+                    self.graph.walk(search, &snap, max);
                     let access = if p.transit {
-                        self.stops_near(&search, &snap)
+                        self.stops_near(search, &snap)
                     } else {
                         Vec::new()
                     };
                     let direct: Vec<Option<u32>> = candidates
                         .iter()
-                        .map(|&c| self.walk_to(&search, &snap, &self.placed[c as usize], max))
+                        .map(|&c| self.walk_to(search, &snap, &self.placed[c as usize], max))
                         .collect();
                     (access, direct)
                 }
                 _ => (Vec::new(), vec![None; candidates.len()]),
-            };
+            }
+        });
+        let mut times = Vec::with_capacity(participants.len());
+        let mut accesses = Vec::new();
+        for (p, (access, direct)) in participants.iter().zip(walks) {
             let short = |&d: &Option<u32>| d.filter(|&s| s <= MAX_ACCESS);
             times.push(Times {
                 walk: p.walk.then(|| direct.clone()),
