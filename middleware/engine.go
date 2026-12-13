@@ -1,7 +1,7 @@
 package main
 
-// The client of the home-made engine (engine/, docs/engine.md § The HTTP API): every participant's walk and transit
-// times to every candidate of a type in one call, and the transit trips shown. Its times are seconds from the meeting
+// The client of the home-made engine (engine/, docs/engine.md § The HTTP API): every participant's walk, transit and
+// bike times to every candidate of a type in one call, and the transit trips shown. Its times are seconds from the meeting
 // time: the time zone stays here.
 
 import (
@@ -32,11 +32,11 @@ func NewEngineClient(base string, parallel int) *EngineClient {
 // engineMeetingTime is the meeting time as the engine reads it, Toulouse time.
 func engineMeetingTime(t time.Time) string { return t.In(toulouse).Format("2006-01-02T15:04") }
 
-// EngineTimes are the times of /v1/times: for each participant, by mode (walk, transit), one duration in seconds per
+// EngineTimes are the times of /v1/times: for each participant, by mode (walk, transit, bike), one duration in seconds per
 // candidate of the type, in Data.ByType's order (Unreachable when none); a mode not asked is absent.
 type EngineTimes []map[Mode][]float64
 
-// Times asks every participant's walk and transit times to every candidate of the type. The engine must hold the
+// Times asks every participant's walk, transit and bike times to every candidate of the type. The engine must hold the
 // same places file (version), since its columns follow the file's order.
 func (c *EngineClient) Times(ctx context.Context, q Question, version string, candidates int) (EngineTimes, error) {
 	type participant struct {
@@ -44,6 +44,7 @@ func (c *EngineClient) Times(ctx context.Context, q Question, version string, ca
 		Lon     float64 `json:"lon"`
 		Walk    bool    `json:"walk"`
 		Transit bool    `json:"transit"`
+		Bike    bool    `json:"bike"`
 	}
 	payload := struct {
 		MeetingTime  string        `json:"meetingTime"`
@@ -52,13 +53,14 @@ func (c *EngineClient) Times(ctx context.Context, q Question, version string, ca
 	}{MeetingTime: engineMeetingTime(q.MeetingTime), PlaceType: q.PlaceType}
 	for _, p := range q.Participants {
 		payload.Participants = append(payload.Participants, participant{Lat: p.Lat, Lon: p.Lon,
-			Walk: p.has(ModeWalk), Transit: p.has(ModeTransit)})
+			Walk: p.has(ModeWalk), Transit: p.has(ModeTransit), Bike: p.has(ModeBike)})
 	}
 	var answer struct {
 		Places string `json:"places"`
 		Times  []struct {
 			Walk    []*float64 `json:"walk"`
 			Transit []*float64 `json:"transit"`
+			Bike    []*float64 `json:"bike"`
 		} `json:"times"`
 	}
 	if err := c.call(ctx, c.postJSON("/v1/times", payload), &answer); err != nil {
@@ -73,7 +75,7 @@ func (c *EngineClient) Times(ctx context.Context, q Question, version string, ca
 	times := make(EngineTimes, len(answer.Times))
 	for i, t := range answer.Times {
 		times[i] = map[Mode][]float64{}
-		for mode, column := range map[Mode][]*float64{ModeWalk: t.Walk, ModeTransit: t.Transit} {
+		for mode, column := range map[Mode][]*float64{ModeWalk: t.Walk, ModeTransit: t.Transit, ModeBike: t.Bike} {
 			if column == nil {
 				continue
 			}

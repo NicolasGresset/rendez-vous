@@ -2,7 +2,8 @@
 
 Working notes for the engine decided on 2026-12-09 (`docs/architecture.md` § A home-made engine, in Rust). The algorithm
 is not chosen yet: this file states the problem, its sizes and the bounds, so that each method read about can be judged
-on the same grid. First scope: walking and transit; bike, car and street paths stay with MOTIS.
+on the same grid. First scope: walking and transit; then the bike (2026-12-13, § Cycling); car and street paths stay with
+MOTIS.
 
 ## What is computed
 
@@ -171,6 +172,34 @@ Proposed order: (a) first, simplest, and the reference that validates the others
   file's version, as the middleware computes it); 47 crates in all with what they need (protobuf, rayon, flate2…). The
   feed is read unzipped: unzipping is the import's job.
 
+## Cycling (decided by the user 2026-12-13)
+
+MOTIS spent most of its CPU on bike and car times once the engine took walk and transit (`docs/architecture.md` § Load
+test with the engine): the bike first, the closest to walking.
+
+- **Ways** (`osm::cyclable`): any `highway` but motorways, trunk roads, **stairs** (even with `bicycle=yes`), and the
+  unbuilt or special ones; not where `bicycle=no` (or `private`, `use_sidepath`), nor where `access=no` or `motorroad=yes`
+  unless `bicycle` allows it.
+- **Speed**: 15 km/h, as MOTIS; **11 km/h among pedestrians** (footway, pedestrian street, path, bridleway, platform) unless
+  `bicycle=yes`, `designated` or `permissive`, and where `bicycle=dismount` (stated by the user: ridden a little more
+  slowly, not on foot); 11 km/h too off the graph (from a point to its street). No slope (MOTIS has none without
+  elevation data; Toulouse is rather flat), no time to lock the bike.
+- **One-way streets kept**, but not for contraflow lanes: `oneway:bicycle=no`, `cycleway…=opposite…`,
+  `cycleway:…:oneway=no | -1`; `oneway:bicycle` wins over `oneway`; a roundabout is one-way.
+- **The graph** (`bike.rs`, `walk::Graph::with_links`): the walking graph's structure made general, each segment with a
+  cost each way or closed that way; costs in milliseconds (the walking graph keeps millimetres, unchanged). Its own
+  largest connected part (directions ignored), its own grid to place points. Read with the walking ways in one pass over
+  the file (`osm::read`).
+- **Per request**: one Dijkstra per cyclist, 90 min at most (22.5 km: the whole area), from the cyclist forwards, run in
+  the same parallel step as the walks; ~50 ms each on the PC. No contraction needed for now.
+- **Measured** (PC, 6 threads, feed of 2026-12-08): start-up 4.0 → 4.5 s; memory at start 153 → 239 MB. Against MOTIS's
+  bike times of the `kesako.js` oracle (30 groups x 3 people x 316 bars, 27,848 pairs both reach): ratio engine / MOTIS
+  median 0.99 (p5 0.93, p95 1.02); 81 % within 1 min, 98 % within 3 min; the extremes on one remote bar ~90 min away
+  (La Besalada, the engine up to 10 min faster: a road MOTIS avoids, most likely). 502 pairs only MOTIS reaches, 500 of
+  them beyond the engine's 90 min. The service, bike configuration of the 30 groups, judged by MOTIS's times: gap 0.0 /
+  0.1 / 1.5 min (median / mean / max), 24 groups of 30 the same bar, 70 ms a computation (120 ms with MOTIS's bike).
+- MOTIS still draws the bike's street path (as the walk's): it may differ from the route timed.
+
 ## The HTTP API (2026-12-10)
 
 `src/engine.rs` answers, `src/api.rs` reads and writes JSON, `engine serve <osm> <gtfs> <places.json> [address:port]`
@@ -181,8 +210,9 @@ listens (127.0.0.1:8091 by default). Contract validated by the user on 2026-12-0
   the middleware's; `gtfs`: the timetable's first and last days, `20261207-20270110`, Tisséo's feed having no
   `feed_info.txt`) and `days`.
 - `POST /v1/times` {`meetingTime` "YYYY-MM-DDTHH:MM" Toulouse time, a day of the timetable; `placeType` station | bar | cafe |
-  restaurant; `participants` 1–10 of {`lat`, `lon`, `walk`, `transit`}} → {`places`, `gtfs`, `times`: per participant
-  {`walk`: [seconds | null] | null, `transit`: [seconds | null] | null}}. One column per candidate of the type, **in the places
+  restaurant; `participants` 1–10 of {`lat`, `lon`, `walk`, `transit`, `bike` (optional, false by default: a middleware of
+  before the bike asks without it)}} → {`places`, `gtfs`, `times`: per participant {`walk`: [seconds | null] | null,
+  `transit`: [seconds | null] | null, `bike`: [seconds | null] | null}}. One column per candidate of the type, **in the places
   file's order** (the middleware's `ByType`; its version tells the middleware the columns are its own). `walk`: on foot all
   the way, **90 min at most** with the walk mode (decided by the user 2026-12-09, to improve later), 15 min at most for a
   participant with transit only (the middleware's short walk, decided by the user 2026-11-08), null without either mode.

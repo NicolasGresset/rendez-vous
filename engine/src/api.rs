@@ -81,7 +81,8 @@ fn times(engine: &Engine, request: &Value) -> Result<Value, &'static str> {
     )?
     .iter()
     .map(|p| {
-        let p = object(p, &["lat", "lon", "walk", "transit"]).map_err(|_| "bad_participants")?;
+        let p = object(p, &["lat", "lon", "walk", "transit", "bike"])
+            .map_err(|_| "bad_participants")?;
         let (lat, lon) = position(p)?;
         let mode = |name: &str| p[name].as_bool().ok_or("bad_participants");
         Ok(Participant {
@@ -89,13 +90,18 @@ fn times(engine: &Engine, request: &Value) -> Result<Value, &'static str> {
             lon,
             walk: mode("walk")?,
             transit: mode("transit")?,
+            // Optional: a middleware of before the bike asks without it
+            bike: match p.get("bike") {
+                None => false,
+                Some(value) => value.as_bool().ok_or("bad_participants")?,
+            },
         })
     })
     .collect::<Result<Vec<_>, &str>>()?;
     let times: Vec<Value> = engine
         .times(date, meeting, kind, &participants)
         .into_iter()
-        .map(|t| json!({ "walk": t.walk, "transit": t.transit }))
+        .map(|t| json!({ "walk": t.walk, "transit": t.transit, "bike": t.bike }))
         .collect();
     Ok(json!({
         "places": engine.places_version,

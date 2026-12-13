@@ -36,7 +36,7 @@ This file is excluded from the deployment (`.vercelignore`) but versioned on Git
   `csa::profiles_of_group`); results in `docs/engine.md`. `serve <osm.pbf> <gtfs-dir> <places.json> [address:port]` (2026-12-10): the
   HTTP API for the middleware (`src/api.rs`, `src/engine.rs`: `GET /v1/health`, `POST /v1/times` every candidate of a type in the places
   file's order, `POST /v1/trips` with a simple trace, times in seconds from the meeting time; port 8091). Since 2026-12-13 the middleware
-  calls it for walk and transit (`middleware/engine.go`, `ENGINE_URL`; MOTIS keeps bike, car and street paths; method (a): the zones kept,
+  calls it for walk and transit, and bike since 2026-12-13 (`middleware/engine.go`, `ENGINE_URL`; MOTIS keeps car and street paths; method (a): the zones kept,
   no fallback on MOTIS), checked locally by the integration tests (they need `ENGINE_URL`, default localhost:8091; the local MOTIS of
   `~/motis/kesako/data` listens on 8081 and has `onetomany_max_many: 4000`); image by `.github/workflows/engine.yml` (`engine/Dockerfile`, glibc on distroless `cc`: musl was 15-20 % slower), data in
   MOTIS's volume prepared by the nightly update (`~/repos/home-server`, runbook « Moteur »); deployed 2026-12-13 (the nightly metro check moved from D+21 to D+10 that day: Tisséo's feed had the metro only until 31 December). Tisséo's `transfers.txt` is used over our walks (`csa::Changes`). Dependencies `csv`, `osmpbf`,

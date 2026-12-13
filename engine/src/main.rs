@@ -146,7 +146,7 @@ fn walks(
     between: Option<(&str, &str)>,
 ) -> Result<(), String> {
     let start = Instant::now();
-    let network = osm::read_walkable(Path::new(osm_path)).map_err(|e| e.to_string())?;
+    let network = osm::read(Path::new(osm_path)).map_err(|e| e.to_string())?;
     let read = start.elapsed().as_secs_f64();
     let graph = Graph::new(&network.points, &network.segments);
     println!(
@@ -313,7 +313,7 @@ struct Network {
 
 fn load_network(osm_path: &str, gtfs: &str) -> Result<Network, String> {
     let start = Instant::now();
-    let read = osm::read_walkable(Path::new(osm_path)).map_err(|e| e.to_string())?;
+    let read = osm::read(Path::new(osm_path)).map_err(|e| e.to_string())?;
     let graph = Graph::new(&read.points, &read.segments);
     drop(read);
     let feed = Feed::load(Path::new(gtfs)).map_err(|e| e.to_string())?;

@@ -22,6 +22,7 @@ fn person(walk: bool, transit: bool) -> Participant {
         lon: ORIGIN.1,
         walk,
         transit,
+        bike: false,
     }
 }
 
@@ -66,6 +67,7 @@ fn times_on_foot_and_by_transit() {
         lon: 1.4442,
         walk: false,
         transit: true,
+        bike: false,
     };
     let from_esquirol = engine.times(monday, hm(8, 10), PlaceType::Bar, &[esquirol]);
     let far = from_esquirol[0].walk.as_ref().unwrap();
@@ -105,10 +107,12 @@ fn far_from_any_street() {
         lon: 1.0,
         walk: true,
         transit: true,
+        bike: true,
     };
     let times = engine.times(monday, hm(8, 10), PlaceType::Bar, &[away]);
     assert_eq!(times[0].walk, Some(vec![None, None]));
     assert_eq!(times[0].transit, Some(vec![None, None]));
+    assert_eq!(times[0].bike, Some(vec![None, None]));
 }
 
 #[test]
@@ -194,4 +198,55 @@ fn a_trip_of_the_day_before() {
     assert_eq!(ride.headsign, "Terminus A");
     assert_eq!(ride.color, "#E3007A");
     assert_eq!(ride.stops, 1);
+}
+
+#[test]
+fn by_bike_one_way_streets_kept() {
+    let engine = mini_engine();
+    let monday = Date::parse(MONDAY).unwrap();
+    let at = |lat, lon, bike| Participant {
+        lat,
+        lon,
+        walk: false,
+        transit: false,
+        bike,
+    };
+    // From Carmes: the bar by Saint-Cyprien, 1.1 km at 15 km/h (4.5 min), and the pub next door;
+    // nothing else asked.
+    let times = engine.times(
+        monday,
+        hm(8, 10),
+        PlaceType::Bar,
+        &[at(ORIGIN.0, ORIGIN.1, true)],
+    );
+    let rides = times[0].bike.as_ref().unwrap();
+    assert!((260..300).contains(&rides[0].unwrap()), "{rides:?}");
+    assert!(rides[1].unwrap() < 60, "{rides:?}");
+    assert_eq!(
+        (times[0].walk.as_ref(), times[0].transit.as_ref()),
+        (None, None)
+    );
+    // To the café by Esquirol, with the one-way street; back from Esquirol, against it: no way.
+    let cafe = engine.times(
+        monday,
+        hm(8, 10),
+        PlaceType::Cafe,
+        &[at(ORIGIN.0, ORIGIN.1, true)],
+    );
+    assert!(cafe[0].bike.as_ref().unwrap()[0].is_some());
+    let back = engine.times(
+        monday,
+        hm(8, 10),
+        PlaceType::Bar,
+        &[at(43.6000, 1.4442, true)],
+    );
+    assert_eq!(back[0].bike, Some(vec![None, None]));
+    // Without the bike mode, no bike times.
+    let walker = engine.times(
+        monday,
+        hm(8, 10),
+        PlaceType::Bar,
+        &[at(ORIGIN.0, ORIGIN.1, false)],
+    );
+    assert_eq!(walker[0].bike, None);
 }

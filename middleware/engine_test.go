@@ -28,8 +28,8 @@ type engineTimesRequest struct {
 	MeetingTime  string    `json:"meetingTime"`
 	PlaceType    PlaceType `json:"placeType"`
 	Participants []struct {
-		Lat, Lon      float64
-		Walk, Transit bool
+		Lat, Lon            float64
+		Walk, Transit, Bike bool
 	} `json:"participants"`
 }
 
@@ -65,7 +65,7 @@ func distanceEngineOn(t *testing.T, data *Data, walkSpeed float64) *EngineClient
 			_ = json.NewDecoder(r.Body).Decode(&q)
 			var times []map[string]any
 			for _, p := range q.Participants {
-				var walks, rides []*float64
+				var walks, rides, cycles []*float64
 				for _, k := range data.ByType[q.PlaceType] {
 					place := data.Places[k]
 					meters := haversine(p.Lat, p.Lon, place.Lat, place.Lon)
@@ -76,8 +76,17 @@ func distanceEngineOn(t *testing.T, data *Data, walkSpeed float64) *EngineClient
 						walks = append(walks, nil)
 					}
 					rides = append(rides, &ride)
+					cycle := meters / 4.2 // MOTIS's speed, 90 min at most
+					if cycle <= 5400 {
+						cycles = append(cycles, &cycle)
+					} else {
+						cycles = append(cycles, nil)
+					}
 				}
-				entry := map[string]any{"walk": nil, "transit": nil}
+				entry := map[string]any{"walk": nil, "transit": nil, "bike": nil}
+				if p.Bike {
+					entry["bike"] = cycles
+				}
 				if p.Walk || p.Transit {
 					entry["walk"] = walks
 				}

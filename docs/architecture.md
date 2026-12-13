@@ -47,7 +47,7 @@ flowchart LR
   calls the engine and MOTIS, computes the score, answers; keeps the visitors' feedback in files.
 - **Engine** (`engine/`, Rust, in the middleware and deployed since 2026-12-13): walk and transit times to every
   candidate, transit trips; reachable only by the middleware.
-- **MOTIS**: bike and car times, street paths, geocoding; reachable only by the middleware.
+- **MOTIS**: car times, street paths, geocoding; reachable only by the middleware.
 
 ## Decisions
 
@@ -438,6 +438,15 @@ shown does not), then the équitable score; a place someone cannot reach is left
 Between two modes of equal time, the page's choice depends on the order its answers arrive; the middleware takes the
 first of walk, bike, car, transit: same score, only the mode shown may differ.
 
+### The bike in the engine (decided by the user 2026-12-13)
+
+After the load test, MOTIS bounded the service with bike and car times: the bike moves to the engine first, the
+closest to walking (rules and measures in `docs/engine.md` § Cycling: 15 km/h, 11 km/h among pedestrians, one-way
+streets kept but for contraflow lanes, no stairs). `POST /v1/times` takes an optional `bike` per participant (an older
+middleware still works: deploy the engine first). The middleware asks the engine and MOTIS at once (MOTIS for the car
+only), which brought a mixed computation from 0.23–0.34 s (the bike added in sequence) to 0.16–0.26 s (0.18–0.28 s with
+MOTIS's bike). MOTIS keeps drawing the bike's street path.
+
 ### Every place scored, the zones for diversity (decided by the user 2026-12-13)
 
 With the engine, every place's walk and transit times are exact and come in one call: the first round of the method by
@@ -447,7 +456,8 @@ representative 14 s past the T + 10 min limit, its zone dropped though another o
 score every place and keep the zones only for the diversity of the proposals and their presentation. Chosen by the
 user: **(c)**. `middleware/zones.go`:
 
-- every place of the type scored: walk and transit from the engine (one call), bike and car from MOTIS (one
+- every place of the type scored: walk and transit (and bike since 2026-12-13) from the engine (one call), car (and bike
+  until 2026-12-13) from MOTIS (one
   one-to-many call per participant and mode, to every place: up to 1,779 for stations);
 - the proposals: down the ranking, a place is kept if its zone has none yet and it is at least 500 m from those
   kept; a zone is judged by its best place only (left out, its other places are too: a proposal is always its

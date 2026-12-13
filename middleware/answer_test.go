@@ -121,21 +121,25 @@ func TestMotisDownIsA503(t *testing.T) {
 	down := fakeMotis(t, 6, func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "down", http.StatusServiceUnavailable)
 	})
-	res := askProposals(t, down, distanceEngine(t), computationDeadline, "bar", `["bike"]`)
+	res := askProposals(t, down, distanceEngine(t), computationDeadline, "bar", `["car"]`)
 	if got := body(t, res); res.StatusCode != http.StatusServiceUnavailable || got != `{"error":"engine_unavailable"}` {
 		t.Errorf("status %d, %s", res.StatusCode, got)
 	}
 }
 
-// Walk and transit need only the engine: MOTIS down, the answer comes without the walks' street paths.
+// Walk, transit and bike need only the engine: MOTIS down, the answer comes without the street paths.
 func TestWalkAndTransitWithoutMotis(t *testing.T) {
 	down := fakeMotis(t, 6, func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "down", http.StatusServiceUnavailable)
 	})
-	res := askProposals(t, down, distanceEngine(t), computationDeadline, "bar", `["walk", "transit"]`)
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("status %d: %s", res.StatusCode, body(t, res))
+	for _, modes := range []string{`["walk", "transit"]`, `["bike"]`} {
+		res := askProposals(t, down, distanceEngine(t), computationDeadline, "bar", modes)
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("%s: status %d: %s", modes, res.StatusCode, body(t, res))
+		}
+		res.Body.Close()
 	}
+	res := askProposals(t, down, distanceEngine(t), computationDeadline, "bar", `["walk", "transit"]`)
 	var answer Answer
 	if err := json.NewDecoder(res.Body).Decode(&answer); err != nil || len(answer.Proposals) != proposalCount {
 		t.Fatalf("%v, %d proposals", err, len(answer.Proposals))

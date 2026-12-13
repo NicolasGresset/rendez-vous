@@ -199,7 +199,7 @@ func TestAFailureOfMotisFailsTheComputation(t *testing.T) {
 	broken := fakeMotis(t, 6, func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "down", http.StatusServiceUnavailable)
 	})
-	if _, err := propose(context.Background(), question("bar", ModeBike), data, broken, distanceEngine(t)); !errors.Is(err, errMotis) {
+	if _, err := propose(context.Background(), question("bar", ModeCar), data, broken, distanceEngine(t)); !errors.Is(err, errMotis) {
 		t.Errorf("err %v", err)
 	}
 }

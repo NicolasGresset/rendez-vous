@@ -1,13 +1,16 @@
-//! The walking graph and the walks that do not depend on the time.
+//! The street graphs (walking, cycling) and the walks that do not depend on the time.
 //!
-//! - The graph: OSM's walkable segments, only its largest connected part (a fragment cut from
-//!   the rest, such as a private courtyard, would trap a stop placed on it).
+//! - A graph: OSM's walkable (or cyclable) segments, only its largest connected part (a fragment
+//!   cut from the rest, such as a private courtyard, would trap a stop placed on it).
+//! - Each segment has a cost each way, or is closed that way (a one-way street for a bike). The
+//!   walking graph's cost is the length in millimetres, both ways; the cycling graph's, the time
+//!   in milliseconds (`bike.rs`).
 //! - A point (a stop, a place, a participant) is placed on the closest point of the closest
 //!   segment; the straight line to it is walked too.
 //! - A bounded Dijkstra from such a point gives the walking distance to every node within reach,
 //!   then to any other placed point.
 //!
-//! Distances are whole millimetres (`u32`): integers order exactly in the heap, and a `u32`
+//! Costs are whole numbers (`u32`): integers order exactly in the heap, and a `u32`
 //! holds 4,000 km. Positions are projected on a plane (metres east and north of the graph's
 //! centre): over the Tisséo area the error stays under 1 %.
 
@@ -100,26 +103,68 @@ pub struct Snap {
     pub offset: u32,
 }
 
+/// The cost of a closed direction.
+const CLOSED: u32 = u32::MAX;
+
+/// A segment between two points and its speed each way, in millimetres per unit of cost
+/// (`None`: closed that way).
+#[derive(Debug, Clone, Copy)]
+pub struct Link {
+    pub a: u32,
+    pub b: u32,
+    pub forward: Option<f64>,
+    pub backward: Option<f64>,
+}
+
+/// The cost of a part `part` of a segment of length `length` costing `cost` whole.
+fn share(cost: u32, part: u32, length: u32) -> u32 {
+    if length == 0 {
+        0
+    } else {
+        (cost as u64 * part as u64 / length as u64) as u32
+    }
+}
+
 pub struct Graph {
     projection: Projection,
     /// Node positions on the plane, in metres.
     xy: Vec<(f64, f64)>,
-    /// The segments (each once) and their lengths in millimetres.
+    /// The segments (each once), their lengths in millimetres and their costs from their first
+    /// node to the second and back (`CLOSED` for a direction not allowed).
     segments: Vec<(u32, u32)>,
     segment_length: Vec<u32>,
+    segment_cost: Vec<(u32, u32)>,
+    /// Millimetres per unit of cost off the graph (the straight line from a point to its segment).
+    connector: f64,
     /// Adjacency in compressed form: the neighbours of node n are `neighbour[first[n]..first[n + 1]]`,
-    /// through segments of lengths `length[…]` (both directions: a pedestrian ignores one-way streets).
+    /// at costs `cost[…]` (one entry per direction allowed).
     first: Vec<u32>,
     neighbour: Vec<u32>,
-    length: Vec<u32>,
+    cost: Vec<u32>,
     grid: Grid,
 }
 
 impl Graph {
-    /// The graph of points (latitude, longitude) joined by segments, reduced to its largest
-    /// connected part.
+    /// The walking graph of points (latitude, longitude) joined by segments, reduced to its
+    /// largest connected part: costs in millimetres, both ways.
     pub fn new(points: &[(f64, f64)], segments: &[(u32, u32)]) -> Graph {
-        let keep = largest_component(points.len(), segments);
+        let links: Vec<Link> = segments
+            .iter()
+            .map(|&(a, b)| Link {
+                a,
+                b,
+                forward: Some(1.0),
+                backward: Some(1.0),
+            })
+            .collect();
+        Graph::with_links(points, &links, 1.0)
+    }
+
+    /// A graph of points joined by links, reduced to its largest connected part (ignoring the
+    /// directions); `connector`: the speed off the graph, in millimetres per unit of cost.
+    pub fn with_links(points: &[(f64, f64)], links: &[Link], connector: f64) -> Graph {
+        let pairs: Vec<(u32, u32)> = links.iter().map(|l| (l.a, l.b)).collect();
+        let keep = largest_component(points.len(), &pairs);
         // New indices for the nodes kept.
         let mut renumber = vec![u32::MAX; points.len()];
         let mut kept_points = Vec::new();
@@ -141,32 +186,41 @@ impl Graph {
 
         let mut kept_segments = Vec::new();
         let mut segment_length = Vec::new();
-        for &(a, b) in segments {
-            if keep[a as usize] && keep[b as usize] {
-                let (a, b) = (renumber[a as usize], renumber[b as usize]);
+        let mut segment_cost = Vec::new();
+        for link in links {
+            if keep[link.a as usize] && keep[link.b as usize] {
+                let (a, b) = (renumber[link.a as usize], renumber[link.b as usize]);
+                let length = millimetres(xy[a as usize], xy[b as usize]);
+                let cost = |speed: Option<f64>| {
+                    speed.map_or(CLOSED, |v| (length as f64 / v).round() as u32)
+                };
                 kept_segments.push((a, b));
-                segment_length.push(millimetres(xy[a as usize], xy[b as usize]));
+                segment_length.push(length);
+                segment_cost.push((cost(link.forward), cost(link.backward)));
             }
         }
 
         let n = xy.len();
         let mut first = vec![0u32; n + 1];
-        for &(a, b) in &kept_segments {
-            first[a as usize + 1] += 1;
-            first[b as usize + 1] += 1;
+        let open = |c: u32| c != CLOSED;
+        for (&(a, b), &(forward, backward)) in kept_segments.iter().zip(&segment_cost) {
+            first[a as usize + 1] += open(forward) as u32;
+            first[b as usize + 1] += open(backward) as u32;
         }
         for i in 0..n {
             first[i + 1] += first[i];
         }
         let mut fill = first.clone();
-        let mut neighbour = vec![0u32; 2 * kept_segments.len()];
-        let mut length = vec![0u32; 2 * kept_segments.len()];
-        for (&(a, b), &l) in kept_segments.iter().zip(&segment_length) {
-            for (from, to) in [(a, b), (b, a)] {
-                let slot = fill[from as usize] as usize;
-                neighbour[slot] = to;
-                length[slot] = l;
-                fill[from as usize] += 1;
+        let mut neighbour = vec![0u32; first[n] as usize];
+        let mut cost = vec![0u32; first[n] as usize];
+        for (&(a, b), &(forward, backward)) in kept_segments.iter().zip(&segment_cost) {
+            for (from, to, c) in [(a, b, forward), (b, a, backward)] {
+                if open(c) {
+                    let slot = fill[from as usize] as usize;
+                    neighbour[slot] = to;
+                    cost[slot] = c;
+                    fill[from as usize] += 1;
+                }
             }
         }
 
@@ -189,9 +243,11 @@ impl Graph {
             xy,
             segments: kept_segments,
             segment_length,
+            segment_cost,
+            connector,
             first,
             neighbour,
-            length,
+            cost,
             grid,
         }
     }
@@ -242,38 +298,63 @@ impl Graph {
         })
     }
 
-    /// Fills `search` with the walking distance from `from` to every node within `max`
-    /// millimetres (the straight line to the street included).
+    /// The cost of the straight line between a point and its segment.
+    fn off_graph(&self, snap: &Snap) -> u32 {
+        (snap.offset as f64 / self.connector).round() as u32
+    }
+
+    /// Fills `search` with the cost from `from` to every node within `max` (the straight line
+    /// to the street included): for the walking graph, the distance in millimetres.
     pub fn walk(&self, search: &mut Search, from: &Snap, max: u32) {
         search.reset(self.node_count());
         let (a, b) = self.segments[from.segment as usize];
         let length = self.segment_length[from.segment as usize];
-        search.seed(a, from.offset + from.along, max);
-        search.seed(b, from.offset + (length - from.along), max);
+        let (forward, backward) = self.segment_cost[from.segment as usize];
+        let off = self.off_graph(from);
+        if backward != CLOSED {
+            search.seed(a, off + share(backward, from.along, length), max);
+        }
+        if forward != CLOSED {
+            search.seed(b, off + share(forward, length - from.along, length), max);
+        }
         while let Some(Reverse((distance, node))) = search.heap.pop() {
             if distance > search.distance[node as usize] {
                 continue; // an older, longer entry for a node reached since by a shorter way
             }
             let edges = self.first[node as usize] as usize..self.first[node as usize + 1] as usize;
             for edge in edges {
-                let next = distance + self.length[edge];
+                let next = distance + self.cost[edge];
                 search.seed(self.neighbour[edge], next, max);
             }
         }
     }
 
-    /// After `walk(search, from, max)`: the distance from `from` to the point placed at `to`,
-    /// if within `max`.
+    /// After `walk(search, from, max)`: the cost from `from` to the point placed at `to`, if
+    /// within `max`.
     pub fn distance(&self, search: &Search, from: &Snap, to: &Snap, max: u32) -> Option<u32> {
         let (a, b) = self.segments[to.segment as usize];
         let length = self.segment_length[to.segment as usize];
+        let (forward, backward) = self.segment_cost[to.segment as usize];
         let via = |node: u32, rest: u32| search.distance[node as usize].saturating_add(rest);
-        let mut best = via(a, to.along).min(via(b, length - to.along));
+        let mut best = u32::MAX;
+        if forward != CLOSED {
+            best = best.min(via(a, share(forward, to.along, length)));
+        }
+        if backward != CLOSED {
+            best = best.min(via(b, share(backward, length - to.along, length)));
+        }
         if from.segment == to.segment {
             // Along their common segment, without reaching either end.
-            best = best.min(from.offset + from.along.abs_diff(to.along));
+            let (cost, part) = if to.along >= from.along {
+                (forward, to.along - from.along)
+            } else {
+                (backward, from.along - to.along)
+            };
+            if cost != CLOSED {
+                best = best.min(self.off_graph(from) + share(cost, part, length));
+            }
         }
-        let total = best.saturating_add(to.offset);
+        let total = best.saturating_add(self.off_graph(to));
         (total <= max).then_some(total)
     }
 }
@@ -594,5 +675,59 @@ mod tests {
         assert_eq!(seconds(5_000_000), 3600);
         assert_eq!(seconds(1), 1);
         assert_eq!(reach(3600), 5_000_000);
+    }
+
+    #[test]
+    fn one_way_segments_and_costs() {
+        // 0 —— 1 —— 2 eastwards, 100 m each: 0-1 both ways at 2 mm per unit, 1-2 eastwards only
+        // at 1 mm per unit; off the graph at 0.5 mm per unit.
+        let (lat, lon) = (43.6, 1.44);
+        let points = [
+            (lat, lon),
+            (lat, lon + east(100.0)),
+            (lat, lon + east(200.0)),
+        ];
+        let links = [
+            Link {
+                a: 0,
+                b: 1,
+                forward: Some(2.0),
+                backward: Some(2.0),
+            },
+            Link {
+                a: 1,
+                b: 2,
+                forward: Some(1.0),
+                backward: None,
+            },
+        ];
+        let graph = Graph::with_links(&points, &links, 0.5);
+        let at = |metres: f64, north_m: f64| {
+            graph
+                .snap(lat + north(north_m), lon + east(metres))
+                .unwrap()
+        };
+        let mut search = Search::default();
+        let near = |a: u32, b: u32| a.abs_diff(b) <= 2_000;
+
+        // From 50 m, 10 m off the street: 20,000 units off the graph, 25,000 to node 1, then
+        // 100,000 to node 2; along 1-2 eastwards only.
+        let from = at(50.0, 10.0);
+        graph.walk(&mut search, &from, u32::MAX - 1);
+        let to = at(150.0, 0.0);
+        let d = graph.distance(&search, &from, &to, u32::MAX - 1).unwrap();
+        assert!(near(d, 20_000 + 25_000 + 50_000), "{d}");
+        // Back from 150 m against the one-way street: nothing west of it.
+        graph.walk(&mut search, &to, u32::MAX - 1);
+        assert_eq!(graph.distance(&search, &to, &from, u32::MAX - 1), None);
+        // Along one segment, without reaching its ends: east yes, west no.
+        let (p, q) = (at(120.0, 0.0), at(180.0, 0.0));
+        graph.walk(&mut search, &p, u32::MAX - 1);
+        assert!(near(
+            graph.distance(&search, &p, &q, u32::MAX - 1).unwrap(),
+            60_000
+        ));
+        graph.walk(&mut search, &q, u32::MAX - 1);
+        assert_eq!(graph.distance(&search, &q, &p, u32::MAX - 1), None);
     }
 }

@@ -1,7 +1,7 @@
 package main
 
 // The method (decided by the user 2026-12-13, docs/evaluation.md § Every place scored): every place of the type
-// scored with exact times (walk and transit from the home-made engine in one call, bike and car from MOTIS), then the
+// scored with exact times (walk, transit and bike from the home-made engine in one call, car from MOTIS), then the
 // 3 best places in distinct zones far enough apart proposed, each with its zone's best places. The zones no longer
 // serve to estimate (until 2026-12-13 only their representatives were scored first, docs/evaluation.md § Zones): they
 // keep the proposals diverse and present each one with its neighbours. Stations have no zones: each station is a zone
@@ -228,62 +228,52 @@ func (c *computation) transitParticipants() int {
 	return n
 }
 
-// streetTimes: walk times from the engine (for a participant with transit but without walking, only up to
-// shortWalkMaxSeconds), bike and car times from MOTIS, one call per participant and mode, rounded to the second, the
-// car's with its parking time. The calls run at once, each keeping its durations apart; they are written into the
+// streetTimes: walk and bike times from the engine (walk, for a participant with transit but without walking, only up
+// to shortWalkMaxSeconds), car times from MOTIS, one call per participant, with the parking time; rounded to the
+// second. The engine's call and MOTIS's run at once, each keeping its answer apart; the answers are written into the
 // candidates' times once all are done, from this goroutine only (a Go map must not be written by two goroutines at
 // once: two modes of one participant share a map).
 func (c *computation) streetTimes(ctx context.Context, candidates []*Candidate) error {
-	if err := c.engineTimes(ctx); err != nil {
-		return err
-	}
-	for i := range c.question.Participants {
-		shortOnly := !c.hasMode(i, ModeWalk)
-		if shortOnly && !c.hasMode(i, ModeTransit) {
-			continue
-		}
-		for _, cand := range candidates {
-			d, ok := c.engineTime(i, ModeWalk, cand.Place)
-			if ok && !(shortOnly && d > shortWalkMaxSeconds) {
-				cand.Times[i][ModeWalk] = math.Round(d)
-			}
-		}
-	}
-
 	points := c.points(candidates)
 	type call struct {
 		participant int
-		mode        Mode
 		durations   []float64
 	}
 	var calls []*call
 	for i := range c.question.Participants {
-		for _, mode := range []Mode{ModeBike, ModeCar} {
-			if c.hasMode(i, mode) {
-				calls = append(calls, &call{participant: i, mode: mode})
-			}
+		if c.hasMode(i, ModeCar) {
+			calls = append(calls, &call{participant: i})
 		}
 	}
-	tasks := make([]func(context.Context) error, len(calls))
-	for k, cl := range calls {
+	tasks := []func(context.Context) error{c.engineTimes}
+	for _, cl := range calls {
 		cl := cl
-		tasks[k] = func(ctx context.Context) (err error) {
-			cl.durations, err = c.motis.StreetDurations(ctx, cl.mode, c.point(cl.participant), points)
+		tasks = append(tasks, func(ctx context.Context) (err error) {
+			cl.durations, err = c.motis.StreetDurations(ctx, ModeCar, c.point(cl.participant), points)
 			return err
-		}
+		})
 	}
 	if err := runAll(ctx, tasks); err != nil {
 		return err
 	}
+
+	for i := range c.question.Participants {
+		shortOnly := !c.hasMode(i, ModeWalk)
+		walks := !shortOnly || c.hasMode(i, ModeTransit)
+		for _, cand := range candidates {
+			if d, ok := c.engineTime(i, ModeWalk, cand.Place); ok && walks && !(shortOnly && d > shortWalkMaxSeconds) {
+				cand.Times[i][ModeWalk] = math.Round(d)
+			}
+			if d, ok := c.engineTime(i, ModeBike, cand.Place); ok && c.hasMode(i, ModeBike) {
+				cand.Times[i][ModeBike] = math.Round(d)
+			}
+		}
+	}
 	for _, cl := range calls {
 		for j, d := range cl.durations {
-			if d == Unreachable {
-				continue
+			if d != Unreachable {
+				candidates[j].Times[cl.participant][ModeCar] = math.Round(d + carParkingSeconds)
 			}
-			if cl.mode == ModeCar {
-				d += carParkingSeconds
-			}
-			candidates[j].Times[cl.participant][cl.mode] = math.Round(d)
 		}
 	}
 	return nil

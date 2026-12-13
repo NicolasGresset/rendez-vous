@@ -1,13 +1,15 @@
 //! The engine of the tests: `tests/fixtures/mini` and a street from Saint-Cyprien (stop C) to
 //! Carmes (A), then up to Esquirol (B). On Monday 2026-12-14, T1 (line B, a tram) leaves Carmes
 //! at 08:00 and reaches Saint-Cyprien at 08:10, passing Esquirol without stopping for anyone.
+//! By bike, the street from Carmes to Esquirol is one-way, towards Esquirol.
 
 use std::path::Path;
 
+use engine::bike;
 use engine::engine::Engine;
 use engine::gtfs::Feed;
 use engine::places;
-use engine::walk::Graph;
+use engine::walk::{Graph, Link};
 
 const PLACES: &str = r#"{"places": [
     {"id": "node/1", "category": "amenity=bar", "lat": 43.5979, "lon": 1.4320},
@@ -24,6 +26,28 @@ pub fn mini_engine() -> Engine {
         Feed::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/mini")).unwrap();
     let points = [(43.5979, 1.4318), (43.5978, 1.4457), (43.6000, 1.4442)];
     let graph = Graph::new(&points, &[(0, 1), (1, 2)]);
+    let both = Some(bike::SPEED);
+    let links = [
+        Link {
+            a: 0,
+            b: 1,
+            forward: both,
+            backward: both,
+        },
+        Link {
+            a: 1,
+            b: 2,
+            forward: both,
+            backward: None,
+        },
+    ];
+    let cycling = Graph::with_links(&points, &links, bike::SLOW_SPEED);
     let targets = places::parse_targets(PLACES).unwrap();
-    Engine::new(graph, feed, targets, places::version(PLACES.as_bytes()))
+    Engine::new(
+        graph,
+        cycling,
+        feed,
+        targets,
+        places::version(PLACES.as_bytes()),
+    )
 }

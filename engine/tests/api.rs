@@ -30,6 +30,7 @@ fn times_request() -> Value {
             {"lat": 43.5978, "lon": 1.4455, "walk": true, "transit": true},
             {"lat": 43.5978, "lon": 1.4455, "walk": false, "transit": true},
             {"lat": 43.6000, "lon": 1.4442, "walk": false, "transit": true},
+            {"lat": 43.5978, "lon": 1.4455, "walk": false, "transit": false, "bike": true},
         ],
     })
 }
@@ -64,6 +65,20 @@ fn times() {
         far[0],
         Value::Null,
         "from Esquirol, the bar is 17 min on foot"
+    );
+    // The bike mode is optional: absent, no bike times
+    assert_eq!(first["bike"], Value::Null);
+    let rides = &answer["times"][3];
+    assert!(rides["bike"][0].as_u64().unwrap() > 200, "{rides}");
+    assert_eq!(
+        (&rides["walk"], &rides["transit"]),
+        (&Value::Null, &Value::Null)
+    );
+    let mut bad = times_request();
+    bad["participants"][3]["bike"] = json!("yes");
+    assert_eq!(
+        call(&engine, "POST", "/v1/times", &bad).1["error"],
+        "bad_participants"
     );
 }
 
