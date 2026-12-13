@@ -319,6 +319,27 @@ network (~150 ms more for a new connection).
 - Decided: keep 4 simultaneous computations and the other limits; no CPU or memory cap on MOTIS until another service
   shares the machine.
 
+### Load test with the engine (2026-12-13)
+
+The same test and questions (Tuesday 2026-12-15 19:00), after the engine and every place scored were deployed:
+
+| Simultaneous | Computations a minute | Median | p95 | `busy` |
+|---|---|---|---|---|
+| 1 | 244 | 0.26 s | 0.44 s | 0 |
+| 2 | 391 | 0.34 s | 0.56 s | 0 |
+| 4 | 458 | 0.59 s | 0.92 s | 0 |
+| 6 | 456 | 0.81 s | 1.27 s | 0 of 918 |
+| 8 | 458 | 1.05 s | 1.55 s | 0 of 923 |
+| 20 at once | | 1.72 s | 2.74 s (max) | 0 of 20 |
+
+- **Capacity ~460 computations a minute, 7.6 times November's 60**; no `busy` any more, the burst of 20 included (11 of
+  20 refused then): beyond 4 at once, requests wait their turn well within the 5 s.
+- **MOTIS still bounds the whole** (up to 525 % of the 6 cores, p90 491 %): bike and car times to every place and the
+  street paths. The engine uses at most 109 % (p90 91 %) and 287 MB (210 MB idle, limit 512 MB, ~135 MB on the PC); the
+  middleware 45 % and 36 MB.
+- Alone, by place type (median): bars 0.23 s, cafés 0.21 s, restaurants 0.37 s, stations 0.31 s (November: 1.2, 1.2,
+  2.5, 4.5 s).
+
 ### Deployment of the middleware (2026-11-07)
 
 - **Code in this repository**, in `middleware/` (excluded from the Vercel deployment). What the service is: the
