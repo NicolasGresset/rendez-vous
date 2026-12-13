@@ -29,6 +29,7 @@ fn times_request() -> Value {
         "participants": [
             {"lat": 43.5978, "lon": 1.4455, "walk": true, "transit": true},
             {"lat": 43.5978, "lon": 1.4455, "walk": false, "transit": true},
+            {"lat": 43.6000, "lon": 1.4442, "walk": false, "transit": true},
         ],
     })
 }
@@ -53,7 +54,17 @@ fn times() {
     assert_eq!(first["walk"].as_array().unwrap().len(), 2, "two bars");
     assert!(first["transit"][0].as_u64().unwrap() > 600);
     assert_eq!(first["transit"][1], Value::Null);
-    assert_eq!(answer["times"][1]["walk"], Value::Null, "no walk mode");
+    let short = &answer["times"][1]["walk"];
+    assert_eq!(
+        short, &first["walk"],
+        "transit only: the walks of 15 min at most"
+    );
+    let far = &answer["times"][2]["walk"];
+    assert_eq!(
+        far[0],
+        Value::Null,
+        "from Esquirol, the bar is 17 min on foot"
+    );
 }
 
 #[test]

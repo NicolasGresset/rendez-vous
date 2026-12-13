@@ -85,11 +85,11 @@ pub struct Participant {
 /// asked gives `None` as a whole.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Times {
-    /// On foot all the way, 90 min at most.
+    /// On foot all the way: 90 min at most with the walk mode; 15 min at most for someone with
+    /// transit only (a place next door is reached on foot, decided by the user 2026-11-08).
     pub walk: Option<Vec<Option<u32>>>,
-    /// By transit: from leaving to the meeting time or the arrival, whichever is later (the wait
-    /// counts), arriving 10 min late at most. Without the walk mode, a walk of 15 min at most
-    /// counts too: a place next door is reached.
+    /// By transit, at least one vehicle: from leaving to the meeting time or the arrival,
+    /// whichever is later (the wait counts), arriving 10 min late at most.
     pub transit: Option<Vec<Option<u32>>>,
 }
 
@@ -258,16 +258,9 @@ impl Engine {
         let mut times = Vec::with_capacity(participants.len());
         let mut accesses = Vec::new();
         for (p, (access, direct)) in participants.iter().zip(walks) {
-            let short = |&d: &Option<u32>| d.filter(|&s| s <= MAX_ACCESS);
             times.push(Times {
-                walk: p.walk.then(|| direct.clone()),
-                transit: p.transit.then(|| {
-                    if p.walk {
-                        vec![None; candidates.len()]
-                    } else {
-                        direct.iter().map(short).collect()
-                    }
-                }),
+                walk: (p.walk || p.transit).then_some(direct),
+                transit: p.transit.then(|| vec![None; candidates.len()]),
             });
             if p.transit {
                 accesses.push(access);
@@ -294,9 +287,7 @@ impl Engine {
                 let best = profile.best(&self.egress[c as usize], meeting, TOLERANCE);
                 if let Some(best) = best {
                     let time = best.time as u32;
-                    if slot.is_none_or(|t| time < t) {
-                        *slot = Some(time);
-                    }
+                    *slot = Some(time);
                 }
             }
         }

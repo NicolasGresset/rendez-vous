@@ -58,11 +58,22 @@ fn times_on_foot_and_by_transit() {
     assert!(walk[1].unwrap() < 60, "the pub next door: {walk:?}");
     assert_eq!(transit[1], None, "the walk mode gives the pub, not transit");
 
-    // Transit only: the pub next door is still reached, on foot.
-    assert_eq!(times[1].walk, None);
-    let alone = times[1].transit.as_ref().unwrap();
-    assert_eq!(alone[0], transit[0]);
-    assert_eq!(alone[1], walk[1]);
+    // Transit only: places within 15 min are still reached on foot (the bar is 13 min away).
+    assert_eq!(times[1].walk.as_ref(), Some(walk));
+    assert_eq!(times[1].transit.as_ref(), Some(transit));
+    let esquirol = Participant {
+        lat: 43.6000,
+        lon: 1.4442,
+        walk: false,
+        transit: true,
+    };
+    let from_esquirol = engine.times(monday, hm(8, 10), PlaceType::Bar, &[esquirol]);
+    let far = from_esquirol[0].walk.as_ref().unwrap();
+    assert_eq!(
+        far[0], None,
+        "17 min on foot: beyond the 15 min of transit only"
+    );
+    assert!(far[1].is_some());
 
     // On foot only.
     assert_eq!(times[2].walk.as_ref(), Some(walk));

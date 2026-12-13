@@ -184,8 +184,10 @@ listens (127.0.0.1:8091 by default). Contract validated by the user on 2026-12-0
   restaurant; `participants` 1–10 of {`lat`, `lon`, `walk`, `transit`}} → {`places`, `gtfs`, `times`: per participant
   {`walk`: [seconds | null] | null, `transit`: [seconds | null] | null}}. One column per candidate of the type, **in the places
   file's order** (the middleware's `ByType`; its version tells the middleware the columns are its own). `walk`: on foot all
-  the way, **90 min at most** (decided by the user 2026-12-09, to improve later). `transit`: the profile's best time as
-  above; for a participant without the walk mode, a walk of 15 min at most counts too (a place next door is reached).
+  the way, **90 min at most** with the walk mode (decided by the user 2026-12-09, to improve later), 15 min at most for a
+  participant with transit only (the middleware's short walk, decided by the user 2026-11-08), null without either mode.
+  `transit`: the profile's best time as above, at least one vehicle. The two kept apart (2026-12-13), as the middleware
+  keeps them: at first a transit-only participant's short walk was folded into `transit`.
 - `POST /v1/trips` {`meetingTime`, `trips` 1–500 of {`from` {`lat`, `lon`}, `to` a candidate's id}} → {`gtfs`, `trips`: per
   request a trip or null}. The trip `times` counts, with at least one vehicle (as the middleware keeps of MOTIS's), in the
   middleware's `Trip` shape (`seconds`, `wait`, `departure`, `arrival`, `legs` of `mode` in MOTIS's names, `from`, `to`,
