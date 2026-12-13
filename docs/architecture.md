@@ -46,8 +46,9 @@ flowchart LR
 - **Middleware**: validates the request, applies the limits, picks candidates with the precomputed zones,
   calls the engine and MOTIS, computes the score, answers; keeps the visitors' feedback in files.
 - **Engine** (`engine/`, Rust, in the middleware and deployed since 2026-12-13): walk, transit, bike and car times to
-  every candidate, transit trips; reachable only by the middleware.
-- **MOTIS**: street paths, geocoding; reachable only by the middleware.
+  every candidate, transit trips, street paths; reachable only by the middleware.
+- **MOTIS**: no longer called by the service since the street paths moved to the engine (2026-12-13); still on the
+  server until the cleanup (its container and nightly update), and kept locally as the oracle of the measures.
 
 ## Decisions
 
@@ -196,12 +197,12 @@ indirect: places and zones in tables, the proposals as indices into `places`.
 | `zones` | The kept zones: `name`, `kind`, `places` (their scored places, best first, indices into `places`), `others` (the zone's places without times: `id`, name, category, position; scored when chosen, by `POST /v1/place`) |
 | `places` | `id`, `name`, `category`, `lat`, `lon`, `street`, `postcode`, `city` (when known), `zone` (index into `zones`, absent for a station), `score` (seconds, lower is better), `trips` |
 | `trips` | One per participant, in the question's order: `mode` (the fastest), `seconds` (scored: with transit, the wait until the meeting time when arriving early), `travel` (shown: door to door), `departure` and `arrival` (transit only), `legs` |
-| `legs` | `mode` (MOTIS's: `WALK`, `BIKE`, `CAR`, `BUS`, `SUBWAY`, `TRAM`…), `from`, `to`, `departure`, `arrival`, `path` (as MOTIS encodes it: Google's polyline and its precision), and for a line `line`, `headsign`, `color` (`#RRGGBB` only), `stops` |
+| `legs` | `mode` (MOTIS's names, kept by the engine: `WALK`, `BIKE`, `CAR`, `BUS`, `SUBWAY`, `TRAM`…), `from`, `to`, `departure`, `arrival` (a street leg arrives at the meeting time), `path` (Google's polyline and its precision), and for a line `line`, `headsign`, `color` (`#RRGGBB` only), `stops` |
 | `data` | The places file's source dates and the first digits of its SHA-256 |
 
 Street paths (walk, bike, car) come with **every scored place** (decided by the user 2026-11-08: any scored place shows
 at once; one call per participant whose fastest mode there is a street one; a path MOTIS cannot give leaves `legs`
-empty, as the page today). Measured 2026-11-08 (16-core PC, local MOTIS, groups T1 and Q3 of the evaluation, walk +
+empty, as the page today; from the engine in one call since 2026-12-13, § Street paths in the engine). Measured 2026-11-08 (16-core PC, local MOTIS, groups T1 and Q3 of the evaluation, walk +
 transit or car, bike, walk + transit, bars, restaurants, stations): at most 28 street paths, **15–70 ms**; the answer
 **8–213 KB raw, 3–18 KB with gzip** (mostly the journeys' encoded paths), so Caddy compresses the answers (`encode zstd gzip`).
 
@@ -393,7 +394,7 @@ The same test and questions (Tuesday 2026-12-15 19:00), after the engine and eve
   until 31 December (trams and buses until 7 January), and the check blocked the update. Updated every night, 10 days
   ahead is enough.
 
-### The MOTIS client (2026-11-07)
+### The MOTIS client (2026-11-07, removed 2026-12-13)
 
 `middleware/motis.go`. **First the same questions as the page** (decided by the user): the comparison of the proposals
 must show identical results before any change is made on purpose, otherwise a difference could not be told apart
@@ -463,6 +464,18 @@ times, the engine is 6 % faster at the median, up to 17 % on trips over 20 min (
 traffic. Options: (a) keep the speeds, (b) lower the fast roads' to match MOTIS, (c) a delay at traffic signals. Chosen
 by the user: **(a)** for now. Turn restrictions stay ignored (decided by the user): the engine picks a bar, it is not
 a GPS, and implementing them (a graph whose nodes are the segments) to measure their effect is not worth it.
+
+### Street paths in the engine (decided by the user 2026-12-13)
+
+The engine draws the street paths (`docs/engine.md` § Street paths): each Dijkstra remembers the node each node was
+reached from, so the path drawn is the trip timed, one search per participant and mode for every place shown (MOTIS:
+one `/plan` per pair). Chosen by the user: a new route `POST /v1/paths` (not `/v1/trips` widened: its shape is
+transit's), called with the trips once the proposals are known; **one leg per trip**, as MOTIS's (not walk, drive,
+walk for the car: the page does not change); and the transit trips' walks along the streets too (straight lines until
+then). The answers' sizes are measured (`docs/engine.md`); whether the paths cost too much is for the next load test.
+The middleware no longer calls MOTIS: `motis.go`, its client, `MOTIS_URL` and `runAll` are removed, the JSON client's
+tests run on the engine's client. A path the engine cannot give leaves the trip without legs, as before; the footer
+credits our own engine instead of MOTIS.
 
 ### Every place scored, the zones for diversity (decided by the user 2026-12-13)
 

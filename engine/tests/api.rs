@@ -117,6 +117,52 @@ fn trips() {
 }
 
 #[test]
+fn paths() {
+    let engine = mini_engine();
+    let request = json!({
+        "paths": [
+            {"from": {"lat": 43.5978, "lon": 1.4455}, "to": "node/1", "mode": "walk"},
+            {"from": {"lat": 43.5978, "lon": 1.4455}, "to": "node/2", "mode": "car"},
+            {"from": {"lat": 43.0, "lon": 1.0}, "to": "node/1", "mode": "bike"},
+        ],
+    });
+    let (status, answer) = call(&engine, "POST", "/v1/paths", &request);
+    assert_eq!(status, 200, "{answer}");
+    let walk = &answer["paths"][0];
+    assert!(walk["seconds"].as_u64().unwrap() > 0);
+    assert_eq!(walk["path"]["precision"], 5);
+    assert!(walk["path"]["points"].as_str().unwrap().len() > 10);
+    assert!(answer["paths"][1]["seconds"].is_u64());
+    assert_eq!(answer["paths"][2], Value::Null);
+
+    let one = |path: Value| json!({ "paths": [path] });
+    let from = json!({"lat": 43.5978, "lon": 1.4455});
+    let bad = [
+        (
+            one(json!({"from": from, "to": "node/1", "mode": "plane"})),
+            "bad_paths",
+        ),
+        (one(json!({"from": from, "to": "node/1"})), "bad_paths"),
+        (
+            one(json!({"from": from, "to": "node/1", "mode": "walk", "x": 1})),
+            "bad_paths",
+        ),
+        (
+            one(json!({"from": from, "to": "node/99", "mode": "walk"})),
+            "unknown_place",
+        ),
+        (
+            one(json!({"from": {"lat": 91, "lon": 1}, "to": "node/1", "mode": "walk"})),
+            "bad_position",
+        ),
+        (json!({"paths": []}), "bad_paths"),
+    ];
+    for (body, code) in bad {
+        assert_eq!(error(&engine, "/v1/paths", &body), code, "{body}");
+    }
+}
+
+#[test]
 fn routes_and_methods() {
     let engine = mini_engine();
     let body = times_request().to_string();
@@ -147,6 +193,23 @@ fn requests_refused() {
         "bad_participants"
     );
     assert_eq!(with(&|r| r["placeType"] = json!("pub")), "bad_place_type");
+    // A field missing is refused, not a panic.
+    let without = |name: &str| {
+        let mut request = times_request();
+        request.as_object_mut().unwrap().remove(name);
+        error(&engine, "/v1/times", &request)
+    };
+    assert_eq!(without("meetingTime"), "bad_meeting_time");
+    assert_eq!(without("placeType"), "bad_place_type");
+    assert_eq!(without("participants"), "bad_participants");
+    assert_eq!(
+        with(&|r| {
+            r["participants"][0].as_object_mut().unwrap().remove("walk");
+        }),
+        "bad_participants"
+    );
+    let trip = json!({"meetingTime": "2026-12-14T08:10", "trips": [{"from": {"lat": 43.5978, "lon": 1.4455}}]});
+    assert_eq!(error(&engine, "/v1/trips", &trip), "bad_trips");
     assert_eq!(with(&|r| r["participants"] = json!([])), "bad_participants");
     let eleven: Vec<Value> = (0..11)
         .map(|_| times_request()["participants"][0].clone())

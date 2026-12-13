@@ -1,7 +1,7 @@
 package main
 
 // The method (decided by the user 2026-12-13, docs/evaluation.md § Every place scored): every place of the type
-// scored with exact times (walk, transit and bike from the home-made engine in one call, car from MOTIS), then the
+// scored with exact times (walk, transit, bike and car from the home-made engine, in one call), then the
 // 3 best places in distinct zones far enough apart proposed, each with its zone's best places. The zones no longer
 // serve to estimate (until 2026-12-13 only their representatives were scored first, docs/evaluation.md § Zones): they
 // keep the proposals diverse and present each one with its neighbours. Stations have no zones: each station is a zone
@@ -11,7 +11,6 @@ import (
 	"context"
 	"math"
 	"sort"
-	"sync"
 	"time"
 )
 
@@ -293,25 +292,4 @@ func (c *computation) exactTransit(ctx context.Context, candidates []*Candidate)
 		cand.Waits[i], cand.Trips[i] = trip.Wait, trip
 	}
 	return nil
-}
-
-// runAll runs the tasks at once (the MOTIS client bounds the calls in flight) and returns the first error; the
-// first failure cancels the others.
-func runAll(ctx context.Context, tasks []func(context.Context) error) error {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	var wg sync.WaitGroup
-	var once sync.Once
-	var first error
-	for _, task := range tasks {
-		wg.Add(1)
-		go func(task func(context.Context) error) {
-			defer wg.Done()
-			if err := task(ctx); err != nil {
-				once.Do(func() { first = err; cancel() })
-			}
-		}(task)
-	}
-	wg.Wait()
-	return first
 }

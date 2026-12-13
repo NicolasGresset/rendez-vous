@@ -2,10 +2,13 @@
 //!
 //! - `GET /v1/health`: the data versions and the timetable's days.
 //! - `POST /v1/times` {meetingTime "YYYY-MM-DDTHH:MM" (Toulouse time), placeType station | bar |
-//!   cafe | restaurant, participants 1–10 of {lat, lon, walk, transit}}: each participant's times
-//!   to every candidate of the type, in the places file's order (`Engine::times`).
+//!   cafe | restaurant, participants 1–10 of {lat, lon, walk, transit, bike, car}}: each
+//!   participant's times to every candidate of the type, in the places file's order
+//!   (`Engine::times`).
 //! - `POST /v1/trips` {meetingTime, trips 1–500 of {from {lat, lon}, to (a candidate's id)}}: the
 //!   transit trip of each, or null (`Engine::trips`).
+//! - `POST /v1/paths` {paths 1–500 of {from {lat, lon}, to (a candidate's id), mode walk | bike |
+//!   car}}: the trip on the streets of each, {seconds, path}, or null (`Engine::paths`).
 //!
 //! As the middleware's API: unknown fields refused, a body of 64 KB at most, errors as a fixed
 //! code (`{"error": "…"}`) that never echoes the input. `handle` is the whole API without the
@@ -14,13 +17,14 @@
 use serde_json::{json, Map, Value};
 
 use crate::date::Date;
-use crate::engine::{self, Engine, Participant, PlaceType, Trip};
+use crate::engine::{self, Engine, Participant, PlaceType, StreetMode, Trip};
 use crate::gtfs::Time;
 
 /// The largest body read.
 pub const MAX_BODY: usize = 64 * 1024;
 const MAX_PARTICIPANTS: usize = 10;
 const MAX_TRIPS: usize = 500;
+const MAX_PATHS: usize = 500;
 
 /// An answer: the HTTP status and the JSON body.
 pub type Answer = (u16, String);
@@ -51,6 +55,7 @@ pub fn handle(engine: &Engine, method: &str, path: &str, body: Option<&[u8]>) ->
         "/v1/health" => error(405, "method_not_allowed"),
         "/v1/times" => post(times),
         "/v1/trips" => post(trips),
+        "/v1/paths" => post(paths),
         _ => error(404, "not_found"),
     }
 }
@@ -135,6 +140,39 @@ fn trips(engine: &Engine, request: &Value) -> Result<Value, &'static str> {
     Ok(json!({ "gtfs": engine.gtfs_version, "trips": trips }))
 }
 
+fn paths(engine: &Engine, request: &Value) -> Result<Value, &'static str> {
+    let request = object(request, &["paths"])?;
+    let asked = list(&request["paths"], MAX_PATHS, "bad_paths")?
+        .iter()
+        .map(|p| {
+            let p = object(p, &["from", "to", "mode"]).map_err(|_| "bad_paths")?;
+            let from = object(&p["from"], &["lat", "lon"]).map_err(|_| "bad_paths")?;
+            let to = p["to"].as_str().ok_or("bad_paths")?;
+            let mode = p["mode"]
+                .as_str()
+                .and_then(StreetMode::parse)
+                .ok_or("bad_paths")?;
+            if !engine.knows(to) {
+                return Err("unknown_place");
+            }
+            Ok((position(from)?, to, mode))
+        })
+        .collect::<Result<Vec<_>, &str>>()?;
+    let paths: Vec<Value> = engine
+        .paths(&asked)
+        .iter()
+        .map(|p| {
+            p.as_ref().map_or(Value::Null, |p| {
+                json!({
+                    "seconds": p.seconds,
+                    "path": { "points": engine::polyline(&p.path), "precision": 5 },
+                })
+            })
+        })
+        .collect();
+    Ok(json!({ "paths": paths }))
+}
+
 /// A trip as the middleware's `Trip` reads it, times as seconds from the meeting time.
 fn trip(trip: &Trip) -> Value {
     let legs: Vec<Value> = trip
@@ -176,13 +214,14 @@ fn trip(trip: &Trip) -> Value {
     })
 }
 
-/// An object with only these fields.
-fn object<'a>(value: &'a Value, fields: &[&str]) -> Result<&'a Map<String, Value>, &'static str> {
+/// An object with only these fields. Kept a `Value`: a field missing reads as null (a `Map`
+/// would panic).
+fn object<'a>(value: &'a Value, fields: &[&str]) -> Result<&'a Value, &'static str> {
     let object = value.as_object().ok_or("bad_request")?;
     if object.keys().any(|k| !fields.contains(&k.as_str())) {
         return Err("unknown_field");
     }
-    Ok(object)
+    Ok(value)
 }
 
 /// A list of 1 to `max` items.
@@ -193,7 +232,7 @@ fn list<'a>(value: &'a Value, max: usize, code: &'static str) -> Result<&'a [Val
     }
 }
 
-fn position(object: &Map<String, Value>) -> Result<(f64, f64), &'static str> {
+fn position(object: &Value) -> Result<(f64, f64), &'static str> {
     let lat = object.get("lat").and_then(Value::as_f64);
     let lon = object.get("lon").and_then(Value::as_f64);
     match (lat, lon) {

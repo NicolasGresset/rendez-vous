@@ -100,7 +100,7 @@ func TestAPlaceSomeoneCannotReach(t *testing.T) {
 	}
 	nowhere := distanceEngineOn(t, data, 1e-6) // walking a metre takes days: every walk out of reach
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	handler := newHandler(parseOrigins(siteOrigin), logger, newService(data, distanceMotis(t), nowhere, logger))
+	handler := newHandler(parseOrigins(siteOrigin), logger, newService(data, nowhere, logger))
 	question := strings.ReplaceAll(placeBody(`"`+aBarOfABigZone(t, data).ID+`"`), `["walk", "transit"]`, `["walk"]`)
 	question = strings.ReplaceAll(question, `["bike"]`, `["walk"]`)
 	res := postPlace(handler, question, "203.0.113.7")

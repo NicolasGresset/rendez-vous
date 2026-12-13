@@ -19,13 +19,12 @@ const corsMaxAge = "7200"
 var knownPaths = map[string]bool{"/v1/health": true, "/v1/proposals": true, "/v1/place": true, "/v1/feedback": true}
 
 // computationDeadline bounds a whole computation, from the visitor's request to the answer (under the server's 30 s
-// write timeout); each call to MOTIS has its own, shorter, timeout.
+// write timeout); each call to the engine has its own, shorter, timeout.
 const computationDeadline = 25 * time.Second
 
-// service is what the routes need: the places, MOTIS, the engine, and the deadline of a computation (shorter in tests).
+// service is what the routes need: the places, the engine, and the deadline of a computation (shorter in tests).
 type service struct {
 	data     *Data
-	motis    *MotisClient
 	engine   *EngineClient
 	deadline time.Duration
 	logger   *slog.Logger
@@ -38,8 +37,8 @@ type service struct {
 	feedbackLimits *rateLimiter // per client
 }
 
-func newService(data *Data, motis *MotisClient, engine *EngineClient, logger *slog.Logger) *service {
-	return &service{data: data, motis: motis, engine: engine, deadline: computationDeadline, logger: logger,
+func newService(data *Data, engine *EngineClient, logger *slog.Logger) *service {
+	return &service{data: data, engine: engine, deadline: computationDeadline, logger: logger,
 		limits: newRateLimiter(perMinute, time.Minute, perDay), places: newRateLimiter(placesPerMinute, time.Minute, placesPerDay),
 		slots: make(chan struct{}, maxComputations), wait: computationWait,
 		feedbackLimits: newRateLimiter(feedbackPerHour, time.Hour, feedbackPerDay)}
@@ -96,13 +95,13 @@ func (svc *service) handlePlace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	svc.run(w, r, svc.places, func(ctx context.Context) (any, error) {
-		return placeTrips(ctx, q, svc.data, svc.motis, svc.engine, place)
+		return placeTrips(ctx, q, svc.data, svc.engine, place)
 	})
 }
 
 // run applies the limits, then computes within the deadline and answers. Per client: refused before any work, with
 // the wait; counted only once the computation runs. For the service: a place among the computations running, waited
-// for a few seconds. MOTIS failing (after its retry) is a 503, the deadline passed a 504; a visitor who left gets
+// for a few seconds. The engine failing (after its retry) is a 503, the deadline passed a 504; a visitor who left gets
 // nothing (the calls stopped).
 func (svc *service) run(w http.ResponseWriter, r *http.Request, limits *rateLimiter, compute func(context.Context) (any, error)) {
 	key := clientKey(r)
@@ -144,7 +143,7 @@ func (svc *service) answer(ctx context.Context, q Question) (*Answer, error) {
 	if err != nil {
 		return nil, err
 	}
-	return buildAnswer(ctx, q, svc.data, svc.motis, result)
+	return buildAnswer(ctx, q, svc.data, svc.engine, result)
 }
 
 // withCORS lets the allowed origins read the answers, answers their preflight requests, and refuses any request

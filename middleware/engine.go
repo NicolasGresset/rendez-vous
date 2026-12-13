@@ -15,6 +15,7 @@ const (
 	engineCallTimeout = 10 * time.Second
 	engineMaxAnswer   = 16 << 20
 	engineMaxTrips    = 500 // trips per call, the engine's limit
+	engineMaxPaths    = 500 // paths per call, the engine's limit
 )
 
 // errEngine is a failure of the engine itself (status, unreadable or inconsistent answer).
@@ -168,4 +169,53 @@ func (c *EngineClient) Trips(ctx context.Context, meeting time.Time, requests []
 		}
 	}
 	return trips, nil
+}
+
+// PathRequest is a trip on the streets asked of the engine: from a participant to a candidate (its id in the places
+// file), on foot, by bike or by car.
+type PathRequest struct {
+	From Point
+	To   string
+	Mode Mode
+}
+
+// StreetPath is a trip on the streets as the engine gives it: its time as the engine counts it (without the car's
+// parking) and the points drawn, from the participant to the place.
+type StreetPath struct {
+	Seconds float64   `json:"seconds"`
+	Path    *Polyline `json:"path"`
+}
+
+// Paths asks the trips on the streets, by calls of engineMaxPaths at most; nil where there is none.
+func (c *EngineClient) Paths(ctx context.Context, requests []PathRequest) ([]*StreetPath, error) {
+	type point struct {
+		Lat float64 `json:"lat"`
+		Lon float64 `json:"lon"`
+	}
+	type path struct {
+		From point  `json:"from"`
+		To   string `json:"to"`
+		Mode Mode   `json:"mode"`
+	}
+	paths := make([]*StreetPath, 0, len(requests))
+	for start := 0; start < len(requests); start += engineMaxPaths {
+		part := requests[start:min(start+engineMaxPaths, len(requests))]
+		var payload struct {
+			Paths []path `json:"paths"`
+		}
+		for _, r := range part {
+			payload.Paths = append(payload.Paths, path{From: point{r.From.Lat, r.From.Lon}, To: r.To, Mode: r.Mode})
+		}
+		var answer struct {
+			Paths []*StreetPath `json:"paths"`
+		}
+		if err := c.call(ctx, c.postJSON("/v1/paths", payload), &answer); err != nil {
+			return nil, err
+		}
+		if len(answer.Paths) != len(part) {
+			return nil, fmt.Errorf("%w: %d paths for %d asked", errEngine, len(answer.Paths), len(part))
+		}
+		paths = append(paths, answer.Paths...)
+	}
+	return paths, nil
 }

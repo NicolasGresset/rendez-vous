@@ -6,7 +6,7 @@ mod common;
 
 use common::mini_engine;
 use engine::date::Date;
-use engine::engine::{Participant, PlaceType};
+use engine::engine::{Participant, PlaceType, StreetMode};
 
 const MONDAY: &str = "20261214";
 /// Next to Carmes (A), 16 m west of it.
@@ -156,6 +156,11 @@ fn a_trip_and_its_legs() {
     assert_eq!(ride.path.len(), 3, "through the three stops");
     assert_eq!(trip.legs[0].to, "Carmes, quai 1");
     assert_eq!(trip.legs[0].path[0], ORIGIN);
+    let access = &trip.legs[0].path;
+    assert!(
+        access.len() > 2,
+        "along the street, not straight: {access:?}"
+    );
     assert_eq!(trip.legs[2].from, "Saint-Cyprien");
     assert_eq!(trip.legs[0].departure, trip.departure);
     assert_eq!(trip.legs[2].arrival, trip.arrival);
@@ -284,4 +289,60 @@ fn by_car_then_on_foot_to_the_door() {
     let cafe = engine.times(monday, hm(8, 10), PlaceType::Cafe, &[driver]);
     let on_foot = cafe[0].car.as_ref().unwrap()[0].unwrap();
     assert!((150..240).contains(&on_foot), "{on_foot}");
+}
+
+#[test]
+fn paths_on_the_streets_as_timed() {
+    let engine = mini_engine();
+    let monday = Date::parse(MONDAY).unwrap();
+    let esquirol = (43.6000, 1.4442);
+    let paths = engine.paths(&[
+        (ORIGIN, "node/1", StreetMode::Walk),
+        (esquirol, "node/3", StreetMode::Bike),
+        (ORIGIN, "node/2", StreetMode::Car),
+        ((43.0, 1.0), "node/1", StreetMode::Walk),
+        (ORIGIN, "node/3", StreetMode::Walk),
+    ]);
+    let as_timed = |p: Participant, kind, column: usize| {
+        let t = engine.times(monday, hm(8, 10), kind, &[p]).remove(0);
+        [t.walk, t.bike, t.car]
+            .into_iter()
+            .flatten()
+            .next()
+            .unwrap()[column]
+            .unwrap()
+    };
+    let at = |(lat, lon): (f64, f64), walk, bike, car| Participant {
+        lat,
+        lon,
+        walk,
+        transit: false,
+        bike,
+        car,
+    };
+
+    // On foot from Carmes to the bar by Saint-Cyprien: from the origin to the bar.
+    let walk = paths[0].as_ref().unwrap();
+    assert_eq!(
+        walk.seconds,
+        as_timed(at(ORIGIN, true, false, false), PlaceType::Bar, 0)
+    );
+    assert_eq!(walk.path[0], ORIGIN);
+    assert_eq!(*walk.path.last().unwrap(), (43.5979, 1.4320));
+    // By bike from Esquirol to the pub by Carmes: by Saint-Cyprien, not against the one-way street.
+    let ride = paths[1].as_ref().unwrap();
+    assert_eq!(
+        ride.seconds,
+        as_timed(at(esquirol, false, true, false), PlaceType::Bar, 1)
+    );
+    assert!(ride.path.contains(&(43.5979, 1.4318)), "{:?}", ride.path);
+    // By car to the café by Esquirol: the road, then on foot.
+    let drive = paths[2].as_ref().unwrap();
+    assert_eq!(
+        drive.seconds,
+        as_timed(at(ORIGIN, false, false, true), PlaceType::Cafe, 0)
+    );
+    assert_eq!(*drive.path.last().unwrap(), (43.6000, 1.4441));
+    assert_eq!(paths[3], None, "an origin far from any street");
+    assert!(paths[4].is_some());
 }

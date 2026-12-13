@@ -73,8 +73,7 @@ impl PlaceType {
     }
 }
 
-/// A participant of `Engine::times`, with the modes the engine computes (bike and car are
-/// MOTIS's).
+/// A participant of `Engine::times`, with the modes asked.
 #[derive(Debug, Clone, Copy)]
 pub struct Participant {
     pub lat: f64,
@@ -121,7 +120,8 @@ pub struct Leg {
     pub to: String,
     pub departure: Time,
     pub arrival: Time,
-    /// The points drawn: straight lines for walks, the stops passed for rides.
+    /// The points drawn: walks along the streets (straight where the graph cannot), the stops
+    /// passed for rides.
     pub path: Vec<(f64, f64)>,
     pub line: String,
     pub headsign: String,
@@ -129,6 +129,33 @@ pub struct Leg {
     pub color: String,
     /// Stops travelled, the one got off at included; 0 for walks.
     pub stops: usize,
+}
+
+/// A mode all the way on the streets, for `Engine::paths`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum StreetMode {
+    Walk,
+    Bike,
+    Car,
+}
+
+impl StreetMode {
+    pub fn parse(text: &str) -> Option<StreetMode> {
+        match text {
+            "walk" => Some(StreetMode::Walk),
+            "bike" => Some(StreetMode::Bike),
+            "car" => Some(StreetMode::Car),
+            _ => None,
+        }
+    }
+}
+
+/// A trip all the way on the streets: its time as `times` counts it, and the points drawn, from
+/// the origin to the place.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StreetPath {
+    pub seconds: u32,
+    pub path: Vec<(f64, f64)>,
 }
 
 pub struct Engine {
@@ -381,6 +408,70 @@ impl Engine {
             .collect()
     }
 
+    /// For each request (an origin, a candidate's id and a mode), the trip on the streets as
+    /// `times` counts it, with its path; `None` out of reach (90 min on foot or by bike, 60 by
+    /// car) or too far from any street. One search per distinct origin and mode, in parallel.
+    ///
+    /// # Panics
+    /// On an id that is not a candidate (check with `knows`).
+    pub fn paths(&self, requests: &[((f64, f64), &str, StreetMode)]) -> Vec<Option<StreetPath>> {
+        let mut groups: Vec<((f64, f64), StreetMode, Vec<usize>)> = Vec::new();
+        for (k, &(from, _, mode)) in requests.iter().enumerate() {
+            match groups.iter_mut().find(|g| g.0 == from && g.1 == mode) {
+                Some(group) => group.2.push(k),
+                None => groups.push((from, mode, vec![k])),
+            }
+        }
+        let found = walk::in_parallel(&groups, |search, (from, mode, members)| {
+            let (graph, max, seconds): (&Graph, u32, fn(u32) -> u32) = match mode {
+                StreetMode::Walk => (&self.graph, walk::reach(LONGEST as u32), walk::seconds),
+                StreetMode::Bike => (
+                    &self.bike,
+                    walk::milliseconds(LONGEST as u32),
+                    walk::seconds_of,
+                ),
+                StreetMode::Car => (
+                    &self.car,
+                    walk::milliseconds(LONGEST_DRIVE as u32),
+                    walk::seconds_of,
+                ),
+            };
+            let target = |k: usize| self.index[requests[k].1] as usize;
+            let placed = |k: usize| match mode {
+                StreetMode::Walk => self.placed[target(k)].2,
+                StreetMode::Bike => self.bike_placed[target(k)],
+                StreetMode::Car => self.car_placed[target(k)],
+            };
+            let Some(start) = graph.snap(from.0, from.1) else {
+                return members.iter().map(|&k| (k, None)).collect::<Vec<_>>();
+            };
+            graph.walk(search, &start, max);
+            members
+                .iter()
+                .map(|&k| {
+                    let found = placed(k).and_then(|to| {
+                        let cost = graph.distance(search, &start, &to, max)?;
+                        let mut path = vec![*from];
+                        path.extend(graph.path(search, &start, &to, max)?);
+                        let place = &self.targets[target(k)];
+                        path.push((place.lat, place.lon));
+                        path.dedup();
+                        Some(StreetPath {
+                            seconds: seconds(cost),
+                            path,
+                        })
+                    });
+                    (k, found)
+                })
+                .collect()
+        });
+        let mut paths = vec![None; requests.len()];
+        for (k, path) in found.into_iter().flatten() {
+            paths[k] = path;
+        }
+        paths
+    }
+
     /// For each request (an origin and a candidate's id), the best transit trip for a meeting on
     /// `date` at `meeting`, as `times` counts it, with at least one ride; `None` when there is
     /// none or the origin is too far from any street. Origins met several times are scanned once.
@@ -428,7 +519,7 @@ impl Engine {
         );
         // A scan from an origin at a departure serves every request that leaves then.
         let mut scans: HashMap<(usize, Time), csa::EarliestArrival> = HashMap::new();
-        requests
+        let mut trips = requests
             .iter()
             .zip(&origin_of)
             .map(|(&(from, id), &o)| {
@@ -450,7 +541,54 @@ impl Engine {
                 let steps = scan.journey(&connections, best.stop, best.departure)?;
                 Some(self.trip(date, meeting, from, target, &connections, &runs, &steps))
             })
-            .collect()
+            .collect::<Vec<_>>();
+        self.walks_on_streets(&mut trips);
+        trips
+    }
+
+    /// Draws the trips' walks along the streets instead of straight lines: one search per
+    /// distinct starting point, in parallel. A walk the graph cannot draw stays straight (a
+    /// change Tisséo gives between two stops the walks do not join, a point too far from any
+    /// street).
+    fn walks_on_streets(&self, trips: &mut [Option<Trip>]) {
+        // The walks by starting point: (trip, leg, end).
+        type Ends = Vec<(usize, usize, (f64, f64))>;
+        let mut groups: Vec<((f64, f64), Ends)> = Vec::new();
+        for (i, trip) in trips.iter().enumerate() {
+            let Some(trip) = trip else { continue };
+            for (j, leg) in trip.legs.iter().enumerate() {
+                if leg.mode != "WALK" {
+                    continue;
+                }
+                let (start, end) = (leg.path[0], leg.path[leg.path.len() - 1]);
+                match groups.iter_mut().find(|g| g.0 == start) {
+                    Some(group) => group.1.push((i, j, end)),
+                    None => groups.push((start, vec![(i, j, end)])),
+                }
+            }
+        }
+        let max = walk::reach(MAX_ACCESS);
+        let drawn = walk::in_parallel(&groups, |search, (start, ends)| {
+            let Some(from) = self.graph.snap(start.0, start.1) else {
+                return Vec::new();
+            };
+            self.graph.walk(search, &from, max);
+            ends.iter()
+                .filter_map(|&(i, j, end)| {
+                    let to = self.graph.snap(end.0, end.1)?;
+                    let mut path = vec![*start];
+                    path.extend(self.graph.path(search, &from, &to, max)?);
+                    path.push(end);
+                    path.dedup();
+                    Some((i, j, path))
+                })
+                .collect::<Vec<_>>()
+        });
+        for (i, j, path) in drawn.into_iter().flatten() {
+            if let Some(trip) = trips[i].as_mut() {
+                trip.legs[j].path = path;
+            }
+        }
     }
 
     /// A journey's legs and times, from its steps (`EarliestArrival::journey`).

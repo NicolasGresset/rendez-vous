@@ -2,8 +2,8 @@
 
 How the meeting point finder turns participants into proposed places. The page (`index.html`, `js/`, static, on Vercel)
 collects the participants and asks **one question** to the service's API; the server (`middleware/`, Go, on the author's
-home server, behind Caddy) computes with the home-made engine (`engine/`, Rust: walk, transit, bike and car times) and a
-self-hosted MOTIS (street paths) and answers. Architecture, API contract and the reasons of
+home server, behind Caddy) computes with the home-made engine (`engine/`, Rust: walk, transit, bike and car times, trips and
+street paths) and answers. Architecture, API contract and the reasons of
 each choice: `docs/architecture.md`. No key, no settings and nothing stored in the browser.
 How it works, for visitors: the page `comment-ca-marche.html` (static, no call).
 
@@ -99,10 +99,8 @@ flowchart TB
     subgraph SERVER["Home server (Docker), behind Caddy"]
         direction TB
         MW["middleware (Go): validation, limits,<br/>3. method by zones, score, answer"]:::algo
-        ENGINE[("engine (Rust)<br/>walk, transit, bike, car,<br/>Tisséo GTFS + OSM extract")]:::api
-        MOTIS[("MOTIS 2.11.4<br/>street paths")]:::api
+        ENGINE[("engine (Rust)<br/>walk, transit, bike, car, paths,<br/>Tisséo GTFS + OSM extract")]:::api
         MW --> ENGINE
-        MW --> MOTIS
     end
 
     DATA --> SEARCH
@@ -203,7 +201,7 @@ flowchart TB
     RANK1 --> KEEP["Proposals: down the ranking, a zone's best place<br/>if no proposal is in its zone nor within 500 m"]:::algo
     KEEP --> SECOND[("Each proposed zone: its 5 best places;<br/>their transit trips, engine /v1/trips in one call<br/>(arriving by T + 10 min, shortest time from leaving to T or arrival)")]:::api
     SECOND --> FINAL["Score = (mean per person + longest) / 2;<br/>zones best first by their best place"]:::algo
-    FINAL --> PATHS[("Street paths of every scored place:<br/>/plan with a street mode, 1 per participant on foot, bike or car")]:::api
+    FINAL --> PATHS[("Street paths of every scored place:<br/>engine /v1/paths in one call, 1 search per participant and mode")]:::api
     PATHS --> ANSWER["Answer: proposals, zones (their places,<br/>the others without times), each trip with its legs"]:::algo
 
     ANSWER -.->|"the visitor chooses another place of a zone"| PLACE["POST /v1/place: that place's street times,<br/>exact transit, score, paths"]:::algo
@@ -226,7 +224,6 @@ sequenceDiagram
     participant B as Browser
     participant C as Caddy + middleware
     participant E as engine
-    participant M as MOTIS
 
     U->>B: first use of the form
     B->>C: GET /v1/health (opens the connection, says if the service answers)
@@ -234,13 +231,12 @@ sequenceDiagram
     B->>C: POST /v1/proposals
     C->>E: /v1/times (walk, transit, bike and car, every candidate of the type)
     C->>E: /v1/trips, T per place shown (up to 15), in one call
-    C->>M: street paths, /plan x (participants on foot, bike or car) per scored place
+    C->>E: /v1/paths, participants on foot, bike or car per place shown, in one call
     C-->>B: proposals, zones, trips (zstd or gzip)
     B-->>U: proposals, trips, paths on the map
     opt the user chooses another place of a zone
         B->>C: POST /v1/place
-        C->>E: /v1/times, /v1/trips for that place
-        C->>M: paths for that place
+        C->>E: /v1/times, /v1/trips, /v1/paths for that place
         C-->>B: its trips
     end
     opt the user sends a feedback
@@ -255,14 +251,13 @@ sequenceDiagram
 | `POST /v1/proposals` | 1 | per client 5 a minute and 100 a day (IPv4 address or IPv6 /64); 4 computations at once for the service |
 | `POST /v1/place` | 1 per other place of a zone chosen | per client 30 a minute and 300 a day |
 | `POST /v1/feedback` | 1 per feedback sent | per client 10 an hour and 20 a day; body ≤ 512 KB; 2,000 files or 200 MB stored at most |
-| Engine (from the middleware only) | 1 `/v1/times`, 2 to 3 `/v1/trips` | 4 calls at once (one per computation), 10 s each, the computation 25 s |
-| MOTIS (from the middleware only) | up to 15 × `P` (paths) | 6 calls at once, 10 s each, the computation 25 s |
+| Engine (from the middleware only) | 1 `/v1/times`, 1 `/v1/trips`, 1 `/v1/paths` | 4 calls at once (one per computation), 10 s each, the computation 25 s |
 | Géoplateforme search | 1 per pause while typing (≥ 3 chars) | 50 a second per IP address (IGN, 2026) |
 | Géoplateforme reverse | 1 per "ma position actuelle", map click or drag of a point | 50 a second per IP address, with search (IGN, 2026) |
 
 A computation's answer weighs 8 to 220 KB raw, 3 to 19 KB compressed (measured 2026-11-08). The engine's trips draw the
-walks between two lines as straight lines, the rides through the stops passed (`shapes.txt` not read yet); MOTIS draws the
-street paths of walk, bike and car.
+walks along the streets, the rides through the stops passed (`shapes.txt` not read yet); the engine draws the street paths
+of walk, bike and car too.
 
 Links of the chosen place (no call until followed): its OpenStreetMap page (`openstreetmap.org/node/…`
 for an OSM feature, a marker at its position for a Tisséo stop) and a Google Maps search (name and
@@ -277,8 +272,7 @@ copies them to the clipboard where there is none (most computers).
 | Bars, restaurants, companies, shops, schools… | OpenStreetMap via Geofabrik, extract of 2026-10-28 | ODbL |
 | Metro stations, bus stops | Tisséo GTFS, 2026-11-02 | ODbL |
 | Place addresses | OpenStreetMap, else IGN Géoplateforme (Base Adresse Nationale), 2026-11-02 | ODbL / Licence Ouverte |
-| Walk, transit, bike, car | the home-made engine on the Tisséo GTFS and an OpenStreetMap extract | ODbL |
-| Street paths | the author's MOTIS on the Tisséo GTFS (updated every night) and an OpenStreetMap extract | ODbL |
+| Walk, transit, bike, car, paths | the home-made engine on the Tisséo GTFS (updated every night) and an OpenStreetMap extract | ODbL |
 
 The places file's dates are in its `sources` field (and in every answer of the API, `data.sources`).
 | Map tiles | OpenStreetMap | tile usage policy |

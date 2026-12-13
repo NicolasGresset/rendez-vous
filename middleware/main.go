@@ -1,13 +1,12 @@
 // Command middleware is the server side of Rendez-vous: it validates the page's requests, calls the routing
-// engines (the home-made engine for walk and transit, MOTIS for bike, car and street paths) and answers the proposals (docs/architecture.md): GET /v1/health, POST /v1/proposals and /v1/place;
+// engine (engine/: every time, the transit trips, the street paths) and answers the proposals (docs/architecture.md): GET /v1/health, POST /v1/proposals and /v1/place;
 // it also keeps the visitors' feedback (POST /v1/feedback).
 //
 // Configuration, by environment variables:
 //
 //	ALLOWED_ORIGINS  comma-separated origins allowed by CORS, e.g. "https://rendez-vous.gresset-bourgeois.fr"
 //	PLACES_FILE      the places and zones file (default /places.json, where the image puts data/pois-toulouse.json)
-//	MOTIS_URL        the MOTIS server (default http://motis:8080, its name on the Docker network backend)
-//	ENGINE_URL       the home-made engine, walk and transit (default http://engine:8091, on the same network)
+//	ENGINE_URL       the home-made engine (default http://engine:8091, its name on the Docker network backend)
 //	LISTEN_ADDR      where to listen (default :8080)
 //	FEEDBACK_DIR     where the visitors' feedback is written (POST /v1/feedback); unset or not writable, the feedback is
 //	                 refused as unavailable, the rest works
@@ -30,8 +29,6 @@ import (
 
 const (
 	defaultAddr = ":8080"
-	// motisParallel bounds the calls to MOTIS in flight, every computation together: the VM's 6 cores
-	motisParallel = 6
 	// engineParallel bounds the calls to the engine in flight: one per computation running (the engine spreads a
 	// request's walks over its threads itself)
 	engineParallel = maxComputations
@@ -66,17 +63,12 @@ func main() {
 	if listenAddr == "" {
 		listenAddr = defaultAddr
 	}
-	motisURL := os.Getenv("MOTIS_URL")
-	if motisURL == "" {
-		motisURL = "http://motis:8080"
-	}
-
 	engineURL := os.Getenv("ENGINE_URL")
 	if engineURL == "" {
 		engineURL = "http://engine:8091"
 	}
 
-	svc := newService(data, NewMotisClient(motisURL, motisParallel), NewEngineClient(engineURL, engineParallel), logger)
+	svc := newService(data, NewEngineClient(engineURL, engineParallel), logger)
 	stopPurge := make(chan struct{})
 	defer close(stopPurge)
 	go svc.limits.purgeEvery(clientsPurgeEvery, stopPurge)

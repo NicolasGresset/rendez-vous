@@ -897,7 +897,7 @@ fn respond(engine: &Engine, mut request: tiny_http::Request) {
     if let Err(e) = request.respond(response) {
         eprintln!("answering a request: {e}");
     }
-    let known = ["/v1/health", "/v1/times", "/v1/trips"].contains(&path.as_str());
+    let known = ["/v1/health", "/v1/times", "/v1/trips", "/v1/paths"].contains(&path.as_str());
     eprintln!(
         "{method} {} {status} {:.1} ms",
         if known { path.as_str() } else { "(other)" },

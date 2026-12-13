@@ -1,6 +1,6 @@
 package main
 
-// A JSON client over HTTP, shared by the MOTIS and engine clients: a bound on the calls in flight, a timeout per call,
+// A JSON client over HTTP, the engine's client's (it served MOTIS's too until 2026-12-13): a bound on the calls in flight, a timeout per call,
 // one retry after a failure, a cap on the answer's size.
 
 import (

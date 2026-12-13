@@ -7,25 +7,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"testing"
 	"time"
 )
-
-// A fake MOTIS giving a street path of 10 min to every question. Enough for the method's rules.
-func distanceMotis(t *testing.T) *MotisClient {
-	return fakeMotis(t, 6, func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/api/v6/plan":
-			query, _ := url.ParseQuery(r.URL.RawQuery)
-			fmt.Fprintf(w, `{"direct": [{"startTime": "2026-11-10T17:00:00Z", "endTime": "2026-11-10T17:10:00Z", "legs": [
-				{"mode": %q, "startTime": "2026-11-10T17:00:00Z", "endTime": "2026-11-10T17:10:00Z",
-				 "legGeometry": {"points": "_p~iF~ps|U", "precision": 7}}]}]}`, query.Get("directModes"))
-		default:
-			t.Errorf("unexpected call %s", r.URL.Path)
-		}
-	})
-}
 
 func question(kind PlaceType, modes ...Mode) Question {
 	q := Question{MeetingTime: time.Date(2026, 11, 10, 19, 0, 0, 0, toulouse), PlaceType: kind}

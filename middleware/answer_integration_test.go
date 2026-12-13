@@ -2,7 +2,7 @@
 
 package main
 
-// Against a real MOTIS (not in CI): what an answer weighs, raw and compressed, and what the street paths cost
+// Against the real engine (not in CI): what an answer weighs, raw and compressed, and what the street paths cost
 // (docs/architecture.md § The answer). go test -tags integration -run IntegrationAnswer -v ./...
 
 import (
@@ -16,10 +16,6 @@ import (
 )
 
 func TestIntegrationAnswerSizeAndPathCost(t *testing.T) {
-	base := os.Getenv("MOTIS_URL")
-	if base == "" {
-		base = "http://localhost:8080"
-	}
 	engineURL := os.Getenv("ENGINE_URL")
 	if engineURL == "" {
 		engineURL = "http://localhost:8091"
@@ -29,7 +25,6 @@ func TestIntegrationAnswerSizeAndPathCost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := NewMotisClient(base, motisParallel)
 	day := time.Now().In(toulouse)
 	for day.Weekday() != time.Tuesday || !day.After(time.Now()) {
 		day = day.AddDate(0, 0, 1)
@@ -58,7 +53,7 @@ func TestIntegrationAnswerSizeAndPathCost(t *testing.T) {
 					t.Fatal(err)
 				}
 				computed := time.Since(start)
-				answer, err := buildAnswer(context.Background(), q, data, client, result)
+				answer, err := buildAnswer(context.Background(), q, data, engine, result)
 				if err != nil {
 					t.Fatal(err)
 				}

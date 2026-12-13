@@ -51,18 +51,19 @@ type AnswerTrip struct {
 	Travel    float64    `json:"travel"`  // shown: door to door
 	Departure *time.Time `json:"departure,omitempty"`
 	Arrival   *time.Time `json:"arrival,omitempty"`
-	Legs      []Leg      `json:"legs"` // with transit, the journey's; otherwise the street path; empty when MOTIS had none
+	Legs      []Leg      `json:"legs"` // with transit, the journey's; otherwise the street path; empty when the engine had none
 }
 
-// buildAnswer turns a result into the answer, asking MOTIS the street paths of every scored place (one call per
-// participant whose fastest mode there is walk, bike or car). A path MOTIS cannot give leaves the trip without legs.
-func buildAnswer(ctx context.Context, q Question, data *Data, motis *MotisClient, result *Result) (*Answer, error) {
+// buildAnswer turns a result into the answer, asking the engine the street paths of every scored place (in one call:
+// each participant whose fastest mode there is walk, bike or car). A path the engine cannot give leaves the trip without
+// legs.
+func buildAnswer(ctx context.Context, q Question, data *Data, engine *EngineClient, result *Result) (*Answer, error) {
 	answer := &Answer{MeetingTime: q.MeetingTime.Format(timeLayout), Proposals: []int{}, Zones: []AnswerZone{},
 		Places: []AnswerPlace{}, Data: data.Version}
 	type pathCall struct {
 		place, participant int
 		mode               Mode
-		to                 Point
+		to                 string // the place's id
 	}
 	var calls []*pathCall
 
@@ -86,7 +87,7 @@ func buildAnswer(ctx context.Context, q Question, data *Data, motis *MotisClient
 			for i, choice := range cand.Choices {
 				trip, street := tripOf(choice, cand.Trips[i])
 				if street {
-					calls = append(calls, &pathCall{place: index, participant: i, mode: choice.Mode, to: Point{p.Lat, p.Lon}})
+					calls = append(calls, &pathCall{place: index, participant: i, mode: choice.Mode, to: p.ID})
 				}
 				ap.Trips = append(ap.Trips, trip)
 			}
@@ -105,7 +106,7 @@ func buildAnswer(ctx context.Context, q Question, data *Data, motis *MotisClient
 		participant := q.Participants[call.participant]
 		paths[k] = streetPathCall{mode: call.mode, from: Point{participant.Lat, participant.Lon}, to: call.to}
 	}
-	if err := fillStreetPaths(ctx, motis, paths); err != nil {
+	if err := fillStreetPaths(ctx, engine, q.MeetingTime, paths); err != nil {
 		return nil, err
 	}
 	for k, call := range calls {
@@ -130,27 +131,38 @@ func tripOf(choice Choice, transit *Trip) (trip AnswerTrip, street bool) {
 }
 
 type streetPathCall struct {
-	mode     Mode
-	from, to Point
-	legs     []Leg
+	mode Mode
+	from Point
+	to   string // the place's id
+	legs []Leg
 }
 
-// fillStreetPaths asks MOTIS the street paths at once. A path MOTIS cannot give is left out: the
-// computation's end (cancelled, out of time) stops them all.
-func fillStreetPaths(ctx context.Context, motis *MotisClient, calls []streetPathCall) error {
-	tasks := make([]func(context.Context) error, len(calls))
-	for k := range calls {
-		call := &calls[k]
-		tasks[k] = func(ctx context.Context) error {
-			legs, err := motis.StreetPath(ctx, call.mode, call.from, call.to)
-			if err != nil && ctx.Err() != nil {
-				return ctx.Err()
-			}
-			call.legs = legs
-			return nil
-		}
+// streetLegModes are the names of the street legs, as MOTIS named them (the page reads them).
+var streetLegModes = map[Mode]string{ModeWalk: "WALK", ModeBike: "BIKE", ModeCar: "CAR"}
+
+// fillStreetPaths asks the engine the street paths, in one call: each a leg arriving at the meeting time. A path the
+// engine cannot give is left out, all of them if the call fails; the computation's end (cancelled, out of time) is an
+// error.
+func fillStreetPaths(ctx context.Context, engine *EngineClient, meeting time.Time, calls []streetPathCall) error {
+	if len(calls) == 0 {
+		return nil
 	}
-	return runAll(ctx, tasks)
+	requests := make([]PathRequest, len(calls))
+	for k, call := range calls {
+		requests[k] = PathRequest{From: call.from, To: call.to, Mode: call.mode}
+	}
+	paths, err := engine.Paths(ctx, requests)
+	if err != nil {
+		return ctx.Err()
+	}
+	for k, p := range paths {
+		if p == nil {
+			continue
+		}
+		departure := meeting.Add(-time.Duration(p.Seconds * float64(time.Second)))
+		calls[k].legs = []Leg{{Mode: streetLegModes[calls[k].mode], Departure: departure, Arrival: meeting, Path: p.Path}}
+	}
+	return nil
 }
 
 // PlaceAnswer is the answer of POST /v1/place: the trips to one other place of a kept zone, chosen in the page.
@@ -175,7 +187,7 @@ type PlaceTrips struct {
 
 // placeTrips computes one place's trips: street times, exact transit, each
 // participant's fastest mode, the score when everyone reaches it, the street paths.
-func placeTrips(ctx context.Context, q Question, data *Data, motis *MotisClient, engine *EngineClient, place int) (*PlaceAnswer, error) {
+func placeTrips(ctx context.Context, q Question, data *Data, engine *EngineClient, place int) (*PlaceAnswer, error) {
 	c := newComputation(q, data, engine)
 	cand := newCandidate(place, len(q.Participants))
 	if err := c.streetTimes(ctx, []*Candidate{cand}); err != nil {
@@ -203,7 +215,7 @@ func placeTrips(ctx context.Context, q Question, data *Data, motis *MotisClient,
 		trip, street := tripOf(choice, cand.Trips[i])
 		answer.Place.Trips[i] = &trip
 		if street {
-			paths = append(paths, streetPathCall{mode: choice.Mode, from: c.point(i), to: Point{p.Lat, p.Lon}})
+			paths = append(paths, streetPathCall{mode: choice.Mode, from: c.point(i), to: p.ID})
 			pathOf = append(pathOf, i)
 		}
 	}
@@ -211,7 +223,7 @@ func placeTrips(ctx context.Context, q Question, data *Data, motis *MotisClient,
 		score := scoreOf(seconds, people)
 		answer.Place.Reachable, answer.Place.Score = true, &score
 	}
-	if err := fillStreetPaths(ctx, motis, paths); err != nil {
+	if err := fillStreetPaths(ctx, engine, q.MeetingTime, paths); err != nil {
 		return nil, err
 	}
 	for k, i := range pathOf {

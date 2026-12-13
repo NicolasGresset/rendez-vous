@@ -108,7 +108,7 @@ func TestRetryAfterRoundsUp(t *testing.T) {
 	}
 }
 
-// proposalsHandler is the route on the fakes distanceMotis and distanceEngine, for limits tests.
+// proposalsHandler is the route on the fake distanceEngine, for limits tests.
 func proposalsHandler(t *testing.T) (http.Handler, *service) {
 	t.Helper()
 	data, err := loadData(repoPlacesFile)
@@ -116,7 +116,7 @@ func proposalsHandler(t *testing.T) (http.Handler, *service) {
 		t.Fatal(err)
 	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	svc := newService(data, distanceMotis(t), distanceEngine(t), logger)
+	svc := newService(data, distanceEngine(t), logger)
 	return newHandler(parseOrigins(siteOrigin), logger, svc), svc
 }
 

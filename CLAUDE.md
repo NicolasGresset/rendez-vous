@@ -36,9 +36,9 @@ This file is excluded from the deployment (`.vercelignore`) but versioned on Git
   `csa::profiles_of_group`); results in `docs/engine.md`. `serve <osm.pbf> <gtfs-dir> <places.json> [address:port]` (2026-12-10): the
   HTTP API for the middleware (`src/api.rs`, `src/engine.rs`: `GET /v1/health`, `POST /v1/times` every candidate of a type in the places
   file's order, `POST /v1/trips` with a simple trace, times in seconds from the meeting time; port 8091). Since 2026-12-13 the middleware
-  calls it for walk and transit, and bike and car since 2026-12-13 (`middleware/engine.go`, `ENGINE_URL`; MOTIS keeps only the street paths, its failure no longer fails a computation; car graph reduced to its largest strongly connected part; method (a): the zones kept,
-  no fallback on MOTIS), checked locally by the integration tests (they need `ENGINE_URL`, default localhost:8091; the local MOTIS of
-  `~/motis/kesako/data` listens on 8081 and has `onetomany_max_many: 4000`); image by `.github/workflows/engine.yml` (`engine/Dockerfile`, glibc on distroless `cc`: musl was 15-20 % slower), data in
+  calls it for walk and transit, and bike and car since 2026-12-13 (`middleware/engine.go`, `ENGINE_URL`; and the street paths (`POST /v1/paths`, the transit walks along the streets too): the service no longer calls MOTIS; car graph reduced to its largest strongly connected part; method (a): the zones kept,
+  no fallback on MOTIS), checked locally by the integration tests (they need `ENGINE_URL`, default localhost:8091, and no MOTIS; the local MOTIS of
+  `~/motis/kesako/data`, the oracle, listens on 8081 and has `onetomany_max_many: 4000`); image by `.github/workflows/engine.yml` (`engine/Dockerfile`, glibc on distroless `cc`: musl was 15-20 % slower), data in
   MOTIS's volume prepared by the nightly update (`~/repos/home-server`, runbook « Moteur »); deployed 2026-12-13 (the nightly metro check moved from D+21 to D+10 that day: Tisséo's feed had the metro only until 31 December). Tisséo's `transfers.txt` is used over our walks (`csa::Changes`). Dependencies `csv`, `osmpbf`,
   `serde_json`, `tiny_http`, `sha2`. Rust from rustup here (1.100, `~/.cargo/bin` ahead of Debian's 1.75 in fish's PATH;
   a Bash tool may need `PATH=$HOME/.cargo/bin:$PATH`): `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `cargo test`;
@@ -46,9 +46,9 @@ This file is excluded from the deployment (`.vercelignore`) but versioned on Git
 - `middleware/` (2026-11-07): the server side in Go, which the page calls (`docs/architecture.md`); `gofmt`, `go vet`, `go test` and,
   on `main`, an image pushed to GHCR tagged with the commit (`.github/workflows/middleware.yml`, not a Vercel check); excluded
   from Vercel (`.vercelignore`). No Docker in this WSL: images are built by the CI. Go 1.22 here, 1.27.3 in CI and the image.
-  `go test -tags integration -run Integration -v ./...` (not in CI) measures the method and the answers on a real MOTIS (`~/motis`:
-  `./motis server -d <data>`, stop it afterwards); it needs `onetomany_max_many: 4000` (the local `data/config.yml` had 128 on
-  2026-11-08, the user's experiments: run a copy of `data` with 4000 rather than editing it). The port was checked identical to the
+  `go test -tags integration -run Integration -v ./...` (not in CI) measures the method and the answers on the real engine
+  (`ENGINE_URL`). For MOTIS as an oracle (`~/motis`: `./motis server -d <data>`, stop it afterwards) `onetomany_max_many: 4000` is
+  needed (the local `data/config.yml` had 128 on 2026-11-08, the user's experiments: run a copy of `data` with 4000 rather than editing it). The port was checked identical to the
   former page on 90 questions (2026-11-08) before the page's engines were removed.
 - Vanilla HTML/CSS/JS, no build step, no server code (it is in `middleware/`): `index.html` (the tool), `legal.html` (legal
   notice and privacy) and `comment-ca-marche.html` (how it works, generated from `docs/kesako.md` by

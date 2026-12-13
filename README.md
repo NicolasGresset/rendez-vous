@@ -17,8 +17,8 @@ interface, Toulouse area only). A project by [Nicolas Gresset-Bourgeois](https:/
    station is a zone of its own. The places come from a local file of about 17,400 Toulouse places built from
    OpenStreetMap and the Tisséo GTFS feed.
 2. **Every place scored**: every place of the kind gets exact times, then the 3 best in distinct zones at least 500 m
-   apart are proposed, each with the best places of its zone. Walking, cycling, driving and public transport times come from a
-   home-made engine (`engine/`), street paths from a self-hosted [MOTIS](https://github.com/motis-project/motis) server. A journey may arrive up to 10 min after the meeting
+   apart are proposed, each with the best places of its zone. Walking, cycling, driving and public transport times, and the paths drawn, come from a
+   home-made engine (`engine/`); [MOTIS](https://github.com/motis-project/motis) served until it was ready and remains the reference of the measures. A journey may arrive up to 10 min after the meeting
    time; arriving before it counts as waiting.
 3. **Score**: the mean time per person plus half the excess of the longest trip over the mean, so that the one coming
    from far is not penalized much. The 3 best places are shown with each person's journey, step by step.
@@ -55,7 +55,7 @@ The server side (Go 1.22 or later):
 
 ```sh
 cd middleware && go test ./...
-ALLOWED_ORIGINS=http://localhost:3001 PLACES_FILE=../data/pois-toulouse.json MOTIS_URL=http://localhost:8080 ENGINE_URL=http://localhost:8091 LISTEN_ADDR=:8090 FEEDBACK_DIR=/tmp/feedback go run .
+ALLOWED_ORIGINS=http://localhost:3001 PLACES_FILE=../data/pois-toulouse.json ENGINE_URL=http://localhost:8091 LISTEN_ADDR=:8090 FEEDBACK_DIR=/tmp/feedback go run .
 ```
 
 The home-made routing engine (Rust, walk and transit for the middleware, deployed since 2026-12-13: `docs/engine.md`):

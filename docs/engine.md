@@ -2,8 +2,8 @@
 
 Working notes for the engine decided on 2026-12-09 (`docs/architecture.md` § A home-made engine, in Rust). The algorithm
 is not chosen yet: this file states the problem, its sizes and the bounds, so that each method read about can be judged
-on the same grid. First scope: walking and transit; then the bike and the car (2026-12-13, § Cycling, § Driving); the street paths
-stay with MOTIS.
+on the same grid. First scope: walking and transit; then the bike and the car (2026-12-13, § Cycling, § Driving) and the street paths
+(§ Street paths): since 2026-12-13 the service no longer calls MOTIS, kept as an oracle for the measures.
 
 ## What is computed
 
@@ -232,7 +232,32 @@ The car was MOTIS's last time computed for the service; with it in the engine, M
   30–60 min 0.83: the engine is faster on fast roads (`maxspeed`, default speeds), the extremes 10 min faster on 30–40
   min trips. Neither models traffic; speeds kept as they are (decided by the user). A computation with a car participant: 86–99 ms (with MOTIS's car times
   0.16–0.26 s).
-- MOTIS still draws the car's street path: it may differ from the route timed.
+
+## Street paths (decided by the user 2026-12-13)
+
+The paths drawn on the map, MOTIS's last part in the service (one `/plan` per participant and place shown).
+
+- **The geometry is already in the graph**: a segment joins two consecutive nodes of an OSM way, so the nodes passed
+  follow the streets' shapes, without a shapes file.
+- **Each search remembers where it came from**: the Dijkstra records, for each node reached, the node it was reached
+  from at the best cost (`Search::previous`, 4 bytes a node, kept with the distances by each thread and request). From
+  the place's foot on its street, the path goes back node by node to the origin's, then is reversed; the straight lines
+  from the points to their streets close it (on foot for the car: from the door to the road). `Graph::path` chooses the
+  way as `Graph::distance` does (`Graph::best`), so **the path drawn is the trip timed**.
+- **One search per participant and mode** for all the places shown (`Engine::paths`, in parallel), where MOTIS took
+  one call per pair. One leg per trip (as MOTIS's), polyline precision 5 (about a metre), every node kept.
+- **The walks of the transit trips** (to the first stop, between two lines, from the last stop) follow the streets too:
+  one search per distinct starting point (`walks_on_streets`), 15 min at most; a walk the graph cannot draw stays
+  straight (a change Tisséo's `transfers.txt` gives between stops our walks do not join).
+- **Measured** (PC, 2026-12-13). Against MOTIS's `/plan` paths (the 35 points of the evaluation groups x 8 bars spread
+  over the area; 99 walks, 247 rides, 280 drives both give): length engine / MOTIS median 0.98 on foot (p10 0.94, p90
+  1.02), 0.98 by bike, 1.00 by car (p90 1.12); the engine's points within 25 m of MOTIS's path: median 71 % on foot,
+  63 % by bike (in a grid of streets, two ways of the same length often differ), 98 % by car. A path: median 195 to
+  487 points, 0.5 to 1.2 KB encoded, 3.5 KB at most. `/v1/paths` of a computation: ~58 ms with bike or car
+  participants (whole-area searches: their cost to watch in the next load test), ~18 ms on foot only. Answers
+  (integration test, groups T1 and Q3): walk + transit 8 to 73 KB raw, 1 to 5 KB gzip (with MOTIS's straight walks 7 to
+  67 KB, 1 to 4); mixed 5 to 86 KB, 2 to 7 KB gzip (with MOTIS's paths 7 to 117 KB, 2 to 11: precision 7 there).
+  Computation then paths: 74 to 110 ms.
 
 ## The HTTP API (2026-12-10)
 
@@ -247,7 +272,11 @@ listens (127.0.0.1:8091 by default). Contract validated by the user on 2026-12-0
   restaurant; `participants` 1–10 of {`lat`, `lon`, `walk`, `transit`, `bike` and `car` (optional, false by default: a
   middleware of before them asks without)}} → {`places`, `gtfs`, `times`: per participant {`walk`: [seconds | null] | null,
   `transit`: [seconds | null] | null, `bike`: [seconds | null] | null, `car`: [seconds | null] | null}}. `car`: door to door,
-  without the parking time. One column per candidate of the type, **in the places
+  without the parking time.
+- `POST /v1/paths` {`paths` 1–500 of {`from` {`lat`, `lon`}, `to` a candidate's id, `mode` walk | bike | car}} → {`paths`: per
+  request {`seconds`, `path` {`points`, `precision`}} or null}: the trip on the streets as `times` counts it (90 min on foot
+  or by bike, 60 by car), drawn from the origin to the place (§ Street paths). No meeting time: the streets do not
+  depend on it. One column per candidate of the type, **in the places
   file's order** (the middleware's `ByType`; its version tells the middleware the columns are its own). `walk`: on foot all
   the way, **90 min at most** with the walk mode (decided by the user 2026-12-09, to improve later), 15 min at most for a
   participant with transit only (the middleware's short walk, decided by the user 2026-11-08), null without either mode.

@@ -75,6 +75,22 @@ impl Projection {
             (lat - self.lat0) * METRES_PER_DEGREE,
         )
     }
+
+    /// Back from the plane to a latitude and longitude.
+    fn unproject(&self, (x, y): (f64, f64)) -> (f64, f64) {
+        (
+            self.lat0 + y / METRES_PER_DEGREE,
+            self.lon0 + x / self.metres_per_degree_lon,
+        )
+    }
+}
+
+/// How the best way from a search's origin reaches a point: through a node of its segment, or
+/// along the segment both share, without reaching either end.
+#[derive(Debug, Clone, Copy)]
+enum Way {
+    Via(u32),
+    Along,
 }
 
 /// Ids (of segments or points) by square cell of the plane.
@@ -115,6 +131,8 @@ pub struct Snap {
 
 /// The cost of a closed direction.
 const CLOSED: u32 = u32::MAX;
+/// No node: where a search starts.
+const NO_NODE: u32 = u32::MAX;
 
 /// A segment between two points and its speed each way, in millimetres per unit of cost
 /// (`None`: closed that way).
@@ -331,10 +349,15 @@ impl Graph {
         let (forward, backward) = self.segment_cost[from.segment as usize];
         let off = self.off_graph(from);
         if backward != CLOSED {
-            search.seed(a, off + share(backward, from.along, length), max);
+            search.seed(a, off + share(backward, from.along, length), max, NO_NODE);
         }
         if forward != CLOSED {
-            search.seed(b, off + share(forward, length - from.along, length), max);
+            search.seed(
+                b,
+                off + share(forward, length - from.along, length),
+                max,
+                NO_NODE,
+            );
         }
         while let Some(Reverse((distance, node))) = search.heap.pop() {
             if distance > search.distance[node as usize] {
@@ -343,7 +366,7 @@ impl Graph {
             let edges = self.first[node as usize] as usize..self.first[node as usize + 1] as usize;
             for edge in edges {
                 let next = distance + self.cost[edge];
-                search.seed(self.neighbour[edge], next, max);
+                search.seed(self.neighbour[edge], next, max, node);
             }
         }
     }
@@ -351,16 +374,70 @@ impl Graph {
     /// After `walk(search, from, max)`: the cost from `from` to the point placed at `to`, if
     /// within `max`.
     pub fn distance(&self, search: &Search, from: &Snap, to: &Snap, max: u32) -> Option<u32> {
+        self.best(search, from, to, max).map(|(cost, _)| cost)
+    }
+
+    /// After `walk(search, from, max)`: the points (latitude, longitude) of the best way from
+    /// `from` to `to`, if within `max`: where `from` meets its street, the nodes passed, where
+    /// `to` meets its street (the straight lines to the points themselves are the caller's).
+    pub fn path(
+        &self,
+        search: &Search,
+        from: &Snap,
+        to: &Snap,
+        max: u32,
+    ) -> Option<Vec<(f64, f64)>> {
+        let (_, way) = self.best(search, from, to, max)?;
+        let mut xy = vec![self.foot(from)];
+        if let Way::Via(last) = way {
+            let mut nodes = vec![last];
+            let mut node = last;
+            while search.previous[node as usize] != NO_NODE {
+                node = search.previous[node as usize];
+                nodes.push(node);
+            }
+            xy.extend(nodes.iter().rev().map(|&n| self.xy[n as usize]));
+        }
+        xy.push(self.foot(to));
+        xy.dedup();
+        Some(
+            xy.into_iter()
+                .map(|p| self.projection.unproject(p))
+                .collect(),
+        )
+    }
+
+    /// Where a placed point meets its street, on the plane.
+    fn foot(&self, snap: &Snap) -> (f64, f64) {
+        let (a, b) = self.segments[snap.segment as usize];
+        let ((xa, ya), (xb, yb)) = (self.xy[a as usize], self.xy[b as usize]);
+        let length = self.segment_length[snap.segment as usize];
+        let f = if length == 0 {
+            0.0
+        } else {
+            snap.along as f64 / length as f64
+        };
+        (xa + (xb - xa) * f, ya + (yb - ya) * f)
+    }
+
+    /// The cost of the best way from the search's origin to `to`, and how it gets there.
+    fn best(&self, search: &Search, from: &Snap, to: &Snap, max: u32) -> Option<(u32, Way)> {
         let (a, b) = self.segments[to.segment as usize];
         let length = self.segment_length[to.segment as usize];
         let (forward, backward) = self.segment_cost[to.segment as usize];
         let via = |node: u32, rest: u32| search.distance[node as usize].saturating_add(rest);
-        let mut best = u32::MAX;
+        let mut best = (u32::MAX, Way::Along);
         if forward != CLOSED {
-            best = best.min(via(a, share(forward, to.along, length)));
+            let cost = via(a, share(forward, to.along, length));
+            if cost < best.0 {
+                best = (cost, Way::Via(a));
+            }
         }
         if backward != CLOSED {
-            best = best.min(via(b, share(backward, length - to.along, length)));
+            let cost = via(b, share(backward, length - to.along, length));
+            if cost < best.0 {
+                best = (cost, Way::Via(b));
+            }
         }
         if from.segment == to.segment {
             // Along their common segment, without reaching either end.
@@ -370,11 +447,14 @@ impl Graph {
                 (backward, from.along - to.along)
             };
             if cost != CLOSED {
-                best = best.min(self.off_graph(from) + share(cost, part, length));
+                let cost = self.off_graph(from) + share(cost, part, length);
+                if cost < best.0 {
+                    best = (cost, Way::Along);
+                }
             }
         }
-        let total = best.saturating_add(self.off_graph(to));
-        (total <= max).then_some(total)
+        let total = best.0.saturating_add(self.off_graph(to));
+        (total <= max).then_some((total, best.1))
     }
 }
 
@@ -383,6 +463,8 @@ impl Graph {
 #[derive(Default)]
 pub struct Search {
     distance: Vec<u32>,
+    /// The node each node reached was reached from (`NO_NODE` for the first ones), to draw paths.
+    previous: Vec<u32>,
     touched: Vec<u32>,
     heap: BinaryHeap<Reverse<(u32, u32)>>,
 }
@@ -391,6 +473,7 @@ impl Search {
     fn reset(&mut self, nodes: usize) {
         if self.distance.len() != nodes {
             self.distance = vec![u32::MAX; nodes];
+            self.previous = vec![NO_NODE; nodes];
         } else {
             for &node in &self.touched {
                 self.distance[node as usize] = u32::MAX;
@@ -400,14 +483,16 @@ impl Search {
         self.heap.clear();
     }
 
-    /// Records a distance to a node if it is within `max` and shorter than the one known.
-    fn seed(&mut self, node: u32, distance: u32, max: u32) {
+    /// Records a distance to a node, reached from `previous`, if it is within `max` and shorter
+    /// than the one known.
+    fn seed(&mut self, node: u32, distance: u32, max: u32, previous: u32) {
         let known = &mut self.distance[node as usize];
         if distance <= max && distance < *known {
             if *known == u32::MAX {
                 self.touched.push(node);
             }
             *known = distance;
+            self.previous[node as usize] = previous;
             self.heap.push(Reverse((distance, node)));
         }
     }
@@ -813,6 +898,34 @@ mod tests {
         graph.walk(&mut search, &q, u32::MAX - 1);
         let d = graph.distance(&search, &q, &p, u32::MAX - 1).unwrap();
         assert!(near(d, 20_000 + 632_456 + 50_000 + 20_000), "{d}");
+
+        // The paths: where the points meet the street, then the nodes passed.
+        let close = |path: Vec<(f64, f64)>, want: &[(f64, f64)]| {
+            path.len() == want.len()
+                && path
+                    .iter()
+                    .zip(want)
+                    .all(|(a, b)| (a.0 - b.0).abs() < 1e-7 && (a.1 - b.1).abs() < 1e-7)
+        };
+        let at_m = |metres: f64| (lat, lon + east(metres));
+        graph.walk(&mut search, &from, u32::MAX - 1);
+        let path = graph.path(&search, &from, &to, u32::MAX - 1).unwrap();
+        assert!(
+            close(path.clone(), &[at_m(50.0), points[1], at_m(150.0)]),
+            "{path:?}"
+        );
+        graph.walk(&mut search, &to, u32::MAX - 1);
+        let path = graph.path(&search, &to, &from, u32::MAX - 1).unwrap();
+        let round = [at_m(150.0), points[2], points[3], points[0], at_m(50.0)];
+        assert!(close(path.clone(), &round), "the way round: {path:?}");
+        graph.walk(&mut search, &p, u32::MAX - 1);
+        let path = graph.path(&search, &p, &q, u32::MAX - 1).unwrap();
+        assert!(close(path.clone(), &[at_m(120.0), at_m(180.0)]), "{path:?}");
+        assert_eq!(
+            graph.path(&search, &p, &q, 10_000),
+            None,
+            "beyond the limit"
+        );
     }
 
     #[test]

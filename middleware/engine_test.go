@@ -33,6 +33,14 @@ type engineTimesRequest struct {
 	} `json:"participants"`
 }
 
+type enginePathsRequest struct {
+	Paths []struct {
+		From struct{ Lat, Lon float64 } `json:"from"`
+		To   string                     `json:"to"`
+		Mode Mode                       `json:"mode"`
+	} `json:"paths"`
+}
+
 type engineTripsRequest struct {
 	MeetingTime string `json:"meetingTime"`
 	Trips       []struct {
@@ -41,9 +49,10 @@ type engineTripsRequest struct {
 	} `json:"trips"`
 }
 
-// A fake engine on the repository's places file whose times grow with the distance as the crow flies, as
-// distanceMotis: walking at 1.2 m/s (90 min at most, 15 min for transit only), transit at 5 m/s plus 5 min, the
-// trip arriving at the meeting time, cycling at 4.2 m/s (90 min at most), driving at 8 m/s (60 min at most). Enough for the method's rules, not for its results.
+// A fake engine on the repository's places file whose times grow with the distance as the crow flies: walking at
+// 1.2 m/s (90 min at most, 15 min for transit only), transit at 5 m/s plus 5 min, the trip arriving at the meeting
+// time, cycling at 4.2 m/s (90 min at most), driving at 8 m/s (60 min at most); every street path 10 min. Enough for
+// the method's rules, not for its results.
 func distanceEngine(t *testing.T) *EngineClient {
 	data, err := loadData(repoPlacesFile)
 	if err != nil {
@@ -53,12 +62,16 @@ func distanceEngine(t *testing.T) *EngineClient {
 }
 
 func distanceEngineOn(t *testing.T, data *Data, walkSpeed float64) *EngineClient {
+	return fakeEngine(t, distanceEngineHandler(t, data, walkSpeed))
+}
+
+func distanceEngineHandler(t *testing.T, data *Data, walkSpeed float64) http.HandlerFunc {
 	byID := map[string]Place{}
 	for _, p := range data.Places {
 		byID[p.ID] = p
 	}
 	transit := func(meters float64) float64 { return meters/5 + 300 }
-	return fakeEngine(t, func(w http.ResponseWriter, r *http.Request) {
+	return func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/times":
 			var q engineTimesRequest
@@ -117,10 +130,19 @@ func distanceEngineOn(t *testing.T, data *Data, walkSpeed float64) *EngineClient
 						"path": map[string]any{"points": "_p~iF~ps|U", "precision": 5}}}})
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"gtfs": "test", "trips": trips})
+		case "/v1/paths":
+			var q enginePathsRequest
+			_ = json.NewDecoder(r.Body).Decode(&q)
+			var paths []map[string]any
+			for range q.Paths {
+				paths = append(paths, map[string]any{"seconds": 600,
+					"path": map[string]any{"points": "_p~iF~ps|U_ulLnnqC", "precision": 5}})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"paths": paths})
 		default:
 			t.Errorf("unexpected call %s", r.URL.Path)
 		}
-	})
+	}
 }
 
 func engineQuestion() Question {
@@ -232,5 +254,39 @@ func TestEngineTripsBySeveralCalls(t *testing.T) {
 	trips, err := client.Trips(context.Background(), time.Now(), requests)
 	if err != nil || len(trips) != len(requests) || calls.Load() != 2 {
 		t.Errorf("%d trips, %d calls, err %v", len(trips), calls.Load(), err)
+	}
+}
+
+func TestEnginePathsAsksAndReads(t *testing.T) {
+	var got enginePathsRequest
+	client := fakeEngine(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/v1/paths" {
+			t.Errorf("%s %s", r.Method, r.URL.Path)
+		}
+		_ = json.NewDecoder(r.Body).Decode(&got)
+		io.WriteString(w, `{"paths": [{"seconds": 754, "path": {"points": "_p~iF~ps|U", "precision": 5}}, null]}`)
+	})
+	paths, err := client.Paths(context.Background(), []PathRequest{
+		{From: Point{43.6045, 1.4442}, To: "node/1", Mode: ModeCar},
+		{From: Point{43.5557, 1.4746}, To: "node/2", Mode: ModeBike},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Paths) != 2 || got.Paths[0].To != "node/1" || got.Paths[0].Mode != ModeCar || got.Paths[1].Mode != ModeBike ||
+		got.Paths[1].From.Lat != 43.5557 {
+		t.Errorf("request %+v", got)
+	}
+	if paths[0].Seconds != 754 || paths[0].Path.Points != "_p~iF~ps|U" || paths[0].Path.Precision != 5 || paths[1] != nil {
+		t.Errorf("paths %+v", paths)
+	}
+
+	var calls atomic.Int32
+	short := fakeEngine(t, func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		io.WriteString(w, `{"paths": []}`)
+	})
+	if _, err := short.Paths(context.Background(), onePath); !errors.Is(err, errEngine) || calls.Load() != 1 {
+		t.Errorf("no path for one asked: err %v, %d calls", err, calls.Load())
 	}
 }

@@ -22,7 +22,7 @@ const (
 	timeLayout    = "2006-01-02T15:04"
 )
 
-// The area where positions are accepted: the OpenStreetMap extract MOTIS routes on (docs/evaluation.md).
+// The area where positions are accepted: the OpenStreetMap extract the engine routes on (docs/evaluation.md).
 const (
 	minLat, maxLat = 43.32, 43.85
 	minLon, maxLon = 1.10, 1.72

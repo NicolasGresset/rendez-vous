@@ -1,0 +1,100 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// onePath is a request for one street path.
+var onePath = []PathRequest{{From: Point{43.6045, 1.4442}, To: "node/1", Mode: ModeWalk}}
+
+func TestAFailedCallIsTriedOnceMore(t *testing.T) {
+	var calls atomic.Int32
+	client := fakeEngine(t, func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 1 {
+			http.Error(w, "busy", http.StatusServiceUnavailable)
+			return
+		}
+		io.WriteString(w, `{"paths": [null]}`)
+	})
+	if paths, err := client.Paths(context.Background(), onePath); err != nil || paths[0] != nil {
+		t.Errorf("paths %v, err %v", paths, err)
+	}
+	if calls.Load() != 2 {
+		t.Errorf("%d calls", calls.Load())
+	}
+}
+
+func TestTwoFailuresAreAnError(t *testing.T) {
+	var calls atomic.Int32
+	client := fakeEngine(t, func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		http.Error(w, "broken", http.StatusInternalServerError)
+	})
+	_, err := client.Paths(context.Background(), onePath)
+	if !errors.Is(err, errEngine) || calls.Load() != 2 {
+		t.Errorf("err %v, %d calls", err, calls.Load())
+	}
+}
+
+func TestACancelledComputationStopsItsCalls(t *testing.T) {
+	var calls atomic.Int32
+	release := make(chan struct{})
+	client := fakeEngine(t, func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		select { // a slow engine
+		case <-release:
+		case <-r.Context().Done():
+		}
+	})
+	defer close(release)
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() { time.Sleep(50 * time.Millisecond); cancel() }()
+	_, err := client.Paths(ctx, onePath)
+	if !errors.Is(err, context.Canceled) && !errors.Is(err, errEngine) {
+		t.Errorf("err %v", err)
+	}
+	if ctx.Err() == nil || calls.Load() != 1 {
+		t.Errorf("%d calls: no retry once cancelled", calls.Load())
+	}
+}
+
+func TestCallsInFlightAreBounded(t *testing.T) {
+	const parallel = 3
+	var inFlight, most atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := inFlight.Add(1)
+		for {
+			m := most.Load()
+			if n <= m || most.CompareAndSwap(m, n) {
+				break
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+		inFlight.Add(-1)
+		io.WriteString(w, `{"paths": [null]}`)
+	}))
+	t.Cleanup(server.Close)
+	client := NewEngineClient(server.URL, parallel)
+	var wg sync.WaitGroup
+	for i := 0; i < 12; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := client.Paths(context.Background(), onePath); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	if most.Load() != parallel {
+		t.Errorf("at most %d calls at once, want %d", most.Load(), parallel)
+	}
+}
