@@ -467,3 +467,25 @@ One person of group K19, `one-to-many-intermodal` forward from 18:00 on 2026-12-
 20 bars). So about 10 ms once and 3.9 ms per destination: almost linear, yet 3.5 times less than 316 calls toward
 one bar. Figure: `python3 scripts/plot_kesako.py compare.json --estimate-cost estimate-cost.json`
 (`assets/img/comment-ca-marche/kesako-cout-estimation.webp`).
+
+### The service on the home-made engine against the MOTIS oracle (`kesako.js compare`, 2026-12-13)
+
+The 30 groups of `kesako.js` again (Tuesday 2026-12-15 at 19:00, timetable of 2026-12-08, bars, score équitable), the local
+middleware now asking walk and transit of the engine (`engine/`, same timetable), the oracle still MOTIS's exact times.
+
+| on foot + transit | gap median / mean / max | groups exact | time median / max |
+|---|---|---|---|
+| the service on MOTIS (2026-12-08) | 0.0 / 0.1 / 1.5 min | 28 / 30 | 0.84 s |
+| the service on the engine | 0.0 / 0.9 / 17.8 min | 19 / 30 | 0.09 / 0.11 s |
+
+Bike, still on MOTIS, unchanged (0.0 / 0.0 / 0.2). The gap split in two (scratch script, not kept):
+
+- **The zone method judged by the engine's own times**: 26 groups of 30 exact, mean 0.1 min, max 3.8 (K27).
+- **The engine's best bar judged by MOTIS**: 17 of 30 the same bar, mean 0.3 min, max 2.7: both engines agree on what is
+  best within a few minutes.
+- **The T + 10 min limit turns small differences into 20 minutes.** K27: metro A reaches Jean Jaurès at 19:08:39 (the
+  GTFS has seconds), 95 s on foot to Dream O'Clock: 19:10:14, 14 s late, so the bus half an hour earlier (52.7 min instead
+  of 32.7); MOTIS rounds to the minute (19:08 + 2 min = 19:10, accepted). Dream O'Clock represents its zone, which is
+  dropped, though Le Dauphin, 150 m away, is the engine's best bar. The other way, Roseraie → Foyer: 5.3 min on foot at
+  5 km/h in the engine (19:09:38, accepted), 8 min at 1.2 m/s in MOTIS (19:12, refused): Foyer is proposed, 17.8 min worse
+  by MOTIS's times.
