@@ -217,6 +217,9 @@ Tisséo network only (no TER / liO), departure time only.
   16 px on phones, a step count, and trip cards as blocks tinted with the participant's color (10 % of it on the page's
   background, darker muted text inside) (no border, no left stripe: the
   user chose it among three variants, 2026-12-08).
+- Engine audit (2026-12-14, `docs/engine.md` § Open and § Decided): the score stays raw door-to-door times, changes do not weigh in
+  it (to see later); driving realism (lights, turns, real-time traffic) a subject of its own, according to the feedback; points
+  kept on their closest street (measured: multi-street snapping changes little).
 - "Comment ça marche" (`docs/kesako.md`) stays as it is (decided by the user 2026-12-14): it tells how, with limited
   means and by reusing what exists (MOTIS), ingenuity gives satisfying results; that it is outdated by the home-made engine
   is accepted. Do not propose to update it to the engine.

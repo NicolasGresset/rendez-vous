@@ -77,6 +77,10 @@ Proposed order: (a) first, simplest, and the reference that validates the others
 ## Open
 
 - Walking speed (and minimum change time), a quality-of-experience choice to state.
+- Realism of driving (stated by the user 2026-12-14, a subject of its own, to take up according to the feedback): speed limits
+  without traffic lights, turns nor traffic make car times optimistic, which moves the proposals away from drivers (the score
+  weighs the longest trip); with a model of real-time traffic. Seen while measuring the snapping: a `primary` without
+  `maxspeed` counts 80 km/h, even in town.
 ## The code (`engine/`)
 
 - `src/gtfs.rs`: loads unzipped feeds (stops where vehicles stop, trips, stop times, calendars with their exceptions;
@@ -431,3 +435,11 @@ listens (127.0.0.1:8091 by default). Contract validated by the user on 2026-12-0
   at 10 min the walks between stops are few (a bounded Dijkstra per stop). It would matter if walks, or bike, between stops
   were unbounded (2026-12-09).
 - The code lives in `engine/` in this repository, to move if it grows (2026-12-09).
+- The number of changes does not weigh in a place's score (stated by the user 2026-12-14, to see later): the score stays
+  made of raw times (mean and longest door-to-door trip, all modes), easier to interpret than a metric derived from others;
+  changes only choose the trip shown.
+- Each point placed on its closest street only (2026-12-14, measured): reaching a place from any street within 20 or 50 m more
+  than its closest one (3,808 candidate places, 40 origins, walk 30 min, bike and car 45 min) shortens 1 % of the times by
+  more than 1 to 1.5 min (walk, bike, car), 0.1 to 1 % by more than 3 min; these are upper bounds, since a farther street may
+  be across a wall or water. Driving: no place snaps to a motorway or trunk; 4 bus stops to a road of 90 km/h, 185 places to
+  a `primary` or `secondary` (70–80 km/h), where one can stop. Not worth the extra searches.
