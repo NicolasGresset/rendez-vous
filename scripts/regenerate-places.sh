@@ -6,11 +6,11 @@
 #      craft features, exported as GeoJSON with their OSM ids;
 #   3. scripts/build-places.js: categories, duplicate merging, Tisséo GTFS stops, addresses
 #      (IGN Géoplateforme bulk reverse geocoder) and their normalization, then writes the file;
-#   4. scripts/build-zones.js: groups the bars into zones, added to the file (needs a local MOTIS
-#      server for the walking times, see docs/evaluation.md).
+#   4. scripts/build-zones.js: groups the bars, cafés and restaurants into zones, added to the file
+#      (walking times from the home-made engine, engine/, on the Tisséo area's extract).
 # Rules and fields: docs/pipeline.md § 6.
 #
-# Needs: curl, osmium (osmium-tool), node >= 18, unzip. Network: Geofabrik, Tisséo open data,
+# Needs: curl, osmium (osmium-tool), node >= 18, unzip, cargo (Rust, for the engine). Network: Geofabrik, Tisséo open data,
 # IGN Géoplateforme (~4 bulk calls and ~200 single calls).
 #
 # Usage: scripts/regenerate-places.sh [--pbf <extract.osm.pbf>] [--work-dir <dir>]
@@ -34,7 +34,7 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-for tool in curl osmium node unzip; do
+for tool in curl osmium node unzip cargo; do
     command -v "$tool" > /dev/null || { echo "Missing tool: $tool" >&2; exit 1; }
 done
 
@@ -67,4 +67,4 @@ osmium tags-filter --overwrite area.osm.pbf nwr/amenity nwr/office nwr/shop nwr/
 osmium export --overwrite tagged.osm.pbf -f geojsonseq -u type_id --geometry-types=point,polygon -o tagged.geojsonseq
 
 node "$REPO_DIR/scripts/build-places.js" tagged.geojsonseq "$osm_date"
-node "$REPO_DIR/scripts/build-zones.js"
+node "$REPO_DIR/scripts/build-zones.js" area.osm.pbf

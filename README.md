@@ -93,7 +93,7 @@ Development scripts (not deployed):
   letters the expected suggestion appears; with texts, both endpoints' suggestions for them.
 - `scripts/search-queries.js [query…]`: rankings of the local address search for reference queries.
 - `scripts/regenerate-places.sh`: rebuilds `data/pois-toulouse.json` from scratch (downloads, osmium,
-  `scripts/build-places.js`, then `scripts/build-zones.js`, which needs MOTIS).
+  `scripts/build-places.js`, then `scripts/build-zones.js`, whose walking times come from the engine, run by cargo).
 - `scripts/eval/`: the measures of `docs/evaluation.md`, on fixed test groups (needs MOTIS; `baseline.js` asks a local
   middleware).
 - `scripts/build-explainer.mjs`: after editing `docs/kesako.md` or its figures, rebuilds `comment-ca-marche.html` (marked);

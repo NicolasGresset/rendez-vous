@@ -4,9 +4,10 @@
 
 use std::path::Path;
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
+use crate::walk::{self, Graph};
 use crate::{Error, Result};
 
 #[derive(Debug, Clone)]
@@ -56,4 +57,71 @@ pub fn parse_targets(text: &str) -> Result<Vec<Target>> {
         });
     }
     Ok(targets)
+}
+
+/// The walks of at most `max_seconds` between the candidate places, for the zones of
+/// `scripts/build-zones.js`: `{id: {id reached: seconds}}`, each place with the others it reaches
+/// on foot (itself left out). A place reaching none, or too far from any street, is left out.
+pub fn walks_between_places(graph: &Graph, targets: &[Target], max_seconds: u32) -> Value {
+    let placed: Vec<walk::Placed> = targets
+        .iter()
+        .map(|t| (t.lat, t.lon, graph.snap(t.lat, t.lon)))
+        .collect();
+    let walks = walk::walks_between(graph, &placed, &placed, max_seconds, true);
+    let mut all = Map::new();
+    for (target, reached) in targets.iter().zip(walks) {
+        if reached.is_empty() {
+            continue;
+        }
+        let reached: Map<String, Value> = reached
+            .into_iter()
+            .map(|(i, seconds)| (targets[i as usize].id.clone(), Value::from(seconds)))
+            .collect();
+        all.insert(target.id.clone(), Value::Object(reached));
+    }
+    Value::Object(all)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A place `metres` east of 43.6° N, 1.44° E.
+    fn east(id: &str, metres: f64) -> Target {
+        Target {
+            id: id.to_string(),
+            category: "amenity=bar".to_string(),
+            lat: 43.6,
+            lon: 1.44 + metres / (111_195.0 * 43.6f64.to_radians().cos()),
+        }
+    }
+
+    #[test]
+    fn walks_between_places_by_id() {
+        // One street of 1 km, west to east; a fourth place 5 km away, off any street.
+        let points = [east("", 0.0), east("", 1000.0)].map(|t| (t.lat, t.lon));
+        let graph = Graph::new(&points, &[(0, 1)]);
+        let targets = [
+            east("a", 0.0),
+            east("b", 100.0),
+            east("c", 900.0),
+            east("far", 5000.0),
+        ];
+        // 300 s at 5 km/h: 416 m. a and b, 100 m apart (72 s); c alone; far not placed.
+        let walks = walks_between_places(&graph, &targets, 300);
+        let object = walks.as_object().unwrap();
+        assert_eq!(object.keys().collect::<Vec<_>>(), ["a", "b"]);
+        assert_eq!(walks["a"].as_object().unwrap().len(), 1);
+        assert!(
+            walks["a"]["b"].as_u64().unwrap().abs_diff(72) <= 1,
+            "{}",
+            walks["a"]["b"]
+        );
+        assert_eq!(walks["a"]["b"], walks["b"]["a"]);
+        // 1 km: c reaches a and b, and they reach it.
+        let walks = walks_between_places(&graph, &targets, 1000);
+        assert_eq!(walks["c"].as_object().unwrap().len(), 2);
+        assert!(walks["a"]["c"].is_u64());
+        assert!(walks.get("far").is_none());
+    }
 }

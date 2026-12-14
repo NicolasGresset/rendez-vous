@@ -93,7 +93,9 @@ Proposed order: (a) first, simplest, and the reference that validates the others
   kept. Speed **5 km/h**. A point (stop, place, later a participant) is placed on the **closest point of the closest
   segment** (within 500 m), the straight line to it walked too. A bounded Dijkstra from such a point (distances in whole
   millimetres) gives the walks within reach; only the points within reach as the crow flies are looked at.
-  `src/places.rs`: the candidate places of `data/pois-toulouse.json` (those with an `id`), read with `serde_json`.
+  `src/places.rs`: the candidate places of `data/pois-toulouse.json` (those with an `id`), read with `serde_json`;
+  `engine zone-walks <osm> <places.json> <seconds>` gives the walks of at most that long between them, as JSON, for
+  `scripts/build-zones.js` (2026-12-14: 3.1 s for the 3,808 places at 300 s, OSM read included).
 - Measured 2026-12-09 on the PC (`engine walks ~/motis/toulouse.osm.pbf <gtfs> data/pois-toulouse.json`, 5.6 s in all,
   150 MB at most): OSM read in 3.0 s, 920,313 points and 1,001,887 segments, 907,139 nodes and 989,670 segments kept in the
   largest part (every OSM node of a way is a node of the graph: intersections only would be ~200,000, to do if a search

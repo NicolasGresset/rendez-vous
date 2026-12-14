@@ -2,20 +2,18 @@
 // restaurants, each kind apart, of data/pois-toulouse.json into zones of places within a short walk of each other,
 // and rewrites the file with each place's `zone` (an index in the new top-level table `zones`).
 // Rules: docs/pipeline.md § 6.
-// Needs a local MOTIS server for the walking times (default http://localhost:8080, MOTIS_URL to
-// change; docs/evaluation.md). Can be run alone on the current file (it replaces any previous zones).
-// Usage: node scripts/build-zones.js
+// The walking times come from the home-made engine (`engine zone-walks`, built and run by cargo, which must be
+// installed: rustup), on an OpenStreetMap extract of the area. Can be run alone on the current file
+// (it replaces any previous zones).
+// Usage: node scripts/build-zones.js <extract.osm.pbf>
 
 const fs = require('fs');
 const path = require('path');
+const { execFileSync } = require('child_process');
 
 const FILE = path.join(__dirname, '..', 'data', 'pois-toulouse.json');
-const MOTIS_URL = process.env.MOTIS_URL || 'http://localhost:8080';
+const ENGINE_MANIFEST = path.join(__dirname, '..', 'engine', 'Cargo.toml');
 const ZONE_WALK_S = 5 * 60; // no two places of a zone further apart than this on foot, either way
-// Only pairs this close are asked to MOTIS: walking at 1.2 m/s, ZONE_WALK_S covers 360 m at most
-const WALK_REACH_M = 400;
-const MATCHING_DISTANCE_M = 250; // as scripts/eval/motis.js
-const PARALLEL = 4;
 // Kinds of zones, as the keys and categories of the engine's CATEGORIES
 const ZONE_KINDS = {
     bar: new Set(['amenity=bar', 'amenity=pub', 'amenity=biergarten']),
@@ -35,29 +33,20 @@ function distanceM(a, b) {
 const closest = (point, places) => places.reduce((best, p) =>
     (distanceM(point, p) < distanceM(point, best) ? p : best));
 
-// Walking seconds from each place to the places within WALK_REACH_M: a Map per place index
-async function walkingTimes(places) {
-    const times = places.map(() => new Map());
-    let next = 0;
-    const worker = async () => {
-        while (next < places.length) {
-            const i = next++;
-            const near = places.map((_, j) => j)
-                .filter(j => j !== i && distanceM(places[i], places[j]) <= WALK_REACH_M);
-            if (!near.length) continue;
-            const res = await fetch(`${MOTIS_URL}/api/v1/one-to-many`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ one: `${places[i].lat};${places[i].lon}`,
-                    many: near.map(j => `${places[j].lat};${places[j].lon}`), mode: 'WALK',
-                    max: 2 * ZONE_WALK_S, maxMatchingDistance: MATCHING_DISTANCE_M, arriveBy: false }),
-            });
-            if (!res.ok) throw new Error(`MOTIS ${res.status}: ${await res.text()}`);
-            (await res.json()).forEach((d, k) => { if (d.duration != null) times[i].set(near[k], d.duration); });
-        }
-    };
-    await Promise.all(Array.from({ length: PARALLEL }, worker));
-    return times;
+// The engine's walks of at most ZONE_WALK_S between the candidate places of the places file:
+// {id: {id reached: seconds}}. A walk beyond ZONE_WALK_S could never join two places of a zone
+function engineWalks(osmPath) {
+    const output = execFileSync('cargo', ['run', '--release', '--quiet', '--manifest-path', ENGINE_MANIFEST, '--',
+        'zone-walks', osmPath, FILE, String(ZONE_WALK_S)], { stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 1 << 28 });
+    return JSON.parse(output);
+}
+
+// Walking seconds from each place to the others it reaches (a Map per index in places), from the engine's walks
+function walkingTimes(places, walks) {
+    const index = new Map(places.map((p, i) => [p.id, i]));
+    return places.map(p => new Map(Object.entries(walks[p.id] || {})
+        .filter(([id]) => index.has(id))
+        .map(([id, seconds]) => [index.get(id), seconds])));
 }
 
 // Complete linkage: starting from one group per place, merges the two groups whose longest walk
@@ -142,14 +131,17 @@ function nameZones(zones, stops) {
 
 const round5 = x => Math.round(x * 1e5) / 1e5;
 
-const main = async () => {
+const main = () => {
+    const osmPath = process.argv[2];
+    if (!osmPath || !fs.existsSync(osmPath)) throw new Error('usage: node scripts/build-zones.js <extract.osm.pbf>');
+    const walks = engineWalks(osmPath);
     const data = JSON.parse(fs.readFileSync(FILE, 'utf8'));
     data.places.forEach(p => { delete p.zone; });
     const stops = data.places.filter(p => STOP_CATEGORIES.has(p.category));
     const zones = [];
     for (const [kind, categories] of Object.entries(ZONE_KINDS)) {
         const members = data.places.filter(p => categories.has(p.category));
-        const times = await walkingTimes(members);
+        const times = walkingTimes(members, walks);
         const ofKind = clusterPlaces(members.length, times, ZONE_WALK_S).map(indices => {
             const group = indices.map(i => members[i]);
             return { kind, group, rep: representative(group) };
@@ -173,10 +165,12 @@ const main = async () => {
 };
 
 if (require.main === module) {
-    main().catch(err => {
-        console.error(err);
+    try {
+        main();
+    } catch (err) {
+        console.error(err.message);
         process.exit(1);
-    });
+    }
 }
 
-module.exports = { ZONE_KINDS, ZONE_WALK_S, walkingTimes, clusterPlaces };
+module.exports = { ZONE_KINDS, ZONE_WALK_S, engineWalks, walkingTimes, clusterPlaces };

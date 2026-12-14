@@ -137,9 +137,24 @@ Each entry: what was decided, the options considered, and why.
 
 ### Zones stay precomputed offline
 
-`scripts/build-zones.js` builds them once (walking times from MOTIS) into the places file. The middleware
+`scripts/build-zones.js` builds them once (walking times from the engine since 2026-12-14, below; from MOTIS before) into the
+places file. The middleware
 loads that file at start-up and only *uses* the zones at each request (estimate every zone, exact times
 for the best, 3 distinct zones, then their places: `docs/evaluation.md` § Zones).
+
+### Zones from the engine's walks (2026-12-14)
+
+The last use of MOTIS: `scripts/build-zones.js` asked a local MOTIS for the walks between neighbouring places. Options:
+the engine's HTTP API (`/v1/times`, each place as a participant on foot: no new code, but an engine to start and stop),
+`/v1/paths` pair by pair (a path drawn for each pair, thrown away), or a command of the engine. Chosen by the user: a
+command, `engine zone-walks <osm.pbf> <places.json> <seconds>` (the walks between candidate places as JSON), which
+`build-zones.js` runs through cargo: the zones are an important step of the service, and the whole regeneration runs in
+one go, without a server. 3.1 s for the 3,808 places, 7 s for the whole script.
+
+The engine walks at 5 km/h, MOTIS at 1.2 m/s (4.3 km/h): 5 min cover 417 m instead of 360 m, so zones grow (bars 161 → 149
+zones, cafés 109 → 99, restaurants 581 → 532; 260 s would have given back MOTIS's distance and most of its zones). Kept by the
+user: 5 min, the page saying "à moins de 5 min à pied" with the engine's times; what matters is how the zones work, not their
+names or shapes. The article's figures of the zones (`docs/kesako.md`, `scripts/zones-steps.js`) still show MOTIS's.
 
 ### One score (2026-11-08)
 

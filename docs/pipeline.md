@@ -78,7 +78,7 @@ flowchart TB
         STOPS["scripts/build-places.js:<br/>stop areas, metro if a metro line stops,<br/>else bus; tram / cable car only dropped"]:::algo
         REVCSV[("IGN Géoplateforme<br/>reverse/csv, bulk")]:::api
         ADDR["address of every place: OSM address<br/>when it has a street, else nearest BAN address,<br/>'près de' beyond 30 m"]:::algo
-        ZONES["scripts/build-zones.js (local MOTIS):<br/>bars, cafés, restaurants grouped into zones<br/>within 5 min on foot"]:::algo
+        ZONES["scripts/build-zones.js (the engine's walks):<br/>bars, cafés, restaurants grouped into zones<br/>within 5 min on foot"]:::algo
         GEOFABRIK --> OSMIUM --> OSMPLACES
         GTFS --> STOPS
         OSMPLACES --> MERGE["one list"]
@@ -332,15 +332,16 @@ Fields (generation normalizes them, the browser only reads them):
 | `oldNames` | ~140 | OSM `old_name`, kept apart: it sometimes names the previous business at the address |
 | `zone` | bars, cafés, restaurants | index in the top-level `zones` table |
 
-Zones (`scripts/build-zones.js`, last step of the regeneration, needs a local MOTIS; alone: ~20 s), one
+Zones (`scripts/build-zones.js <extract.osm.pbf>`, last step of the regeneration; alone: ~7 s), one
 kind at a time (bars, cafés, restaurants): complete linkage, so that no two places of a zone are more than 5 min apart on foot, either
-way, with MOTIS's walking times (no chaining: it runs away, `docs/evaluation.md` § Clusters); lone
+way, with the engine's walking times (`engine zone-walks`, run by cargo: the walks of at most 5 min between the candidate places,
+the times the service shows; MOTIS's until 2026-12-14) (no chaining: it runs away, `docs/evaluation.md` § Clusters); lone
 places are zones of one. Top-level `zones`: `[{ kind, name, lat, lon }]`, the position of the representative,
 the place closest to the zone's centroid. Names, automatic: a lone place's own name; otherwise the metro station or bus stop closest
 to the representative; several zones on one stop: the closest to it keeps the name, the others
 take their most represented street not taken yet (ties in alphabetical order), else the stop and a number.
-161 zones of bars (36 of 3 places or more, 21 of 2, 104 of 1; largest 12), 109 of cafés (31, 17, 61; 15),
-581 of restaurants (153, 124, 304; 31). Used by the service (`middleware/zones.go`, § 3): the middleware loads the file
+149 zones of bars (35 of 3 places or more, 18 of 2, 96 of 1; largest 10), 99 of cafés (31, 13, 55; 15),
+532 of restaurants (140, 124, 268; 42) (with MOTIS's times: 161, 109 and 581). Used by the service (`middleware/zones.go`, § 3): the middleware loads the file
 at start-up, keeps the candidates, and refuses to start on an inconsistent one. Every place is scored; a proposed zone shows its 5 best places
 with their trips (until 2026-12-13: the representative and 4 places farthest first, `docs/evaluation.md` § A maximum
 of places). The others are listed without a trip: choosing one asks `POST /v1/place`, without changing the proposals.

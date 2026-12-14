@@ -6,13 +6,13 @@
 // checks: it stops if the file, the replay of build-zones.js or these steps disagree.
 // Writes the images docs/kesako.md shows (FIGURE_DIR/zones-etapes-*.webp): the start, the merges made at the first
 // three steps and the final zones.
-// Needs a local MOTIS (MOTIS_URL), the dev server (BASE_URL), Firefox and ImageMagick's `convert`.
+// Needs cargo for the engine's walking times and an OpenStreetMap extract of the area, the dev server (BASE_URL), Firefox and ImageMagick's `convert`.
 // About 20 map tiles from openstreetmap.org, once per run.
-// Usage: node scripts/zones-steps.js
+// Usage: node scripts/zones-steps.js <extract.osm.pbf>
 
 const fs = require('fs');
 const path = require('path');
-const { ZONE_KINDS, ZONE_WALK_S, walkingTimes, clusterPlaces } = require('./build-zones.js');
+const { ZONE_KINDS, ZONE_WALK_S, engineWalks, walkingTimes, clusterPlaces } = require('./build-zones.js');
 const { withFirefox } = require('./firefox-bidi.js');
 const { FIGURE_DIR, toWebp } = require('./webp.js');
 
@@ -181,7 +181,7 @@ function buildFrames(bars, { steps, link }, finalZones) {
 (async () => {
     const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'pois-toulouse.json'), 'utf8'));
     const members = data.places.filter(p => ZONE_KINDS.bar.has(p.category));
-    const times = await walkingTimes(members);
+    const times = walkingTimes(members, engineWalks(process.argv[2]));
 
     const key = group => [...group].sort((a, b) => a - b).join();
     const inFile = new Map();

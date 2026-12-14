@@ -31,7 +31,9 @@ This file is excluded from the deployment (`.vercelignore`) but versioned on Git
   <YYYYMMDD> [HH:MM HH:MM]`), builds the walking graph from OSM and the walks between stops and from places to stops
   (`walks <osm.pbf> <gtfs-dir> <places.json> [<stop> <stop>]`, measures in `docs/engine.md`), and Connection Scan at a fixed
   departure (`route <osm.pbf> <gtfs-dir> <YYYYMMDD> <HH:MM> <lat,lon> <lat,lon>`) and the profile of one participant toward
-  every place (`profile <osm.pbf> <gtfs-dir> <places.json> <YYYYMMDD> <HH:MM> <lat,lon> [category or place id]`); `oracle …`
+  every place (`profile <osm.pbf> <gtfs-dir> <places.json> <YYYYMMDD> <HH:MM> <lat,lon> [category or place id]`); `zone-walks <osm.pbf> <places.json> <seconds>`
+  the walks between candidate places, which `scripts/build-zones.js <osm.pbf>` runs through cargo (2026-12-14: the zones no longer need
+  MOTIS; 5 min at the engine's 5 km/h, the zones grew a little; the article's zone figures still show MOTIS's); `oracle …`
   compares with the MOTIS oracle of `scripts/eval/kesako.js`, `bench …` times a request of k people (one pass for the group,
   `csa::profiles_of_group`); results in `docs/engine.md`. `serve <osm.pbf> <gtfs-dir> <places.json> [address:port]` (2026-12-10): the
   HTTP API for the middleware (`src/api.rs`, `src/engine.rs`: `GET /v1/health`, `POST /v1/times` every candidate of a type in the places

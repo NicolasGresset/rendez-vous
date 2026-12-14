@@ -18,6 +18,9 @@
 //!   k at a time), each participant scanned alone, then all in one pass.
 //! - `engine serve <osm.pbf> <gtfs-dir> <places.json> [address:port]`: the HTTP API (`api.rs`),
 //!   on 127.0.0.1:8091 by default.
+//! - `engine zone-walks <osm.pbf> <places.json> <seconds>`: the walks of at most that many seconds
+//!   between the candidate places, as JSON on the standard output (`places::walks_between_places`),
+//!   for the zones of `scripts/build-zones.js`; what it did on the error output.
 //! - `engine health [address:port]`: exits 0 when the service there answers `GET /v1/health` with 200
 //!   (127.0.0.1:8091 by default). Docker's health check: the image has no shell nor HTTP client.
 
@@ -46,6 +49,7 @@ const USAGE: &str = "usage:
   engine oracle <osm.pbf> <gtfs-dir> <places.json> <groups.json> <oracle-dir> <YYYYMMDD> <HH:MM>
   engine bench <osm.pbf> <gtfs-dir> <places.json> <groups.json> <YYYYMMDD> <HH:MM> <category> <k>
   engine serve <osm.pbf> <gtfs-dir> <places.json> [address:port]
+  engine zone-walks <osm.pbf> <places.json> <seconds>
   engine health [address:port]";
 
 /// Walks between stops, and between a place and a stop (stated by the user 2026-12-09).
@@ -78,6 +82,7 @@ fn main() -> ExitCode {
         }
         ["serve", osm, gtfs, places] => serve(osm, gtfs, places, "127.0.0.1:8091"),
         ["serve", osm, gtfs, places, address] => serve(osm, gtfs, places, address),
+        ["zone-walks", osm, places, seconds] => zone_walks(osm, places, seconds),
         ["health"] => health("127.0.0.1:8091"),
         ["health", address] => health(address),
         _ => Err(USAGE.to_string()),
@@ -89,6 +94,26 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn zone_walks(osm_path: &str, places_path: &str, seconds: &str) -> Result<(), String> {
+    let seconds: u32 = seconds
+        .parse()
+        .map_err(|_| format!("not a number of seconds: {seconds}\n{USAGE}"))?;
+    let start = Instant::now();
+    let network = osm::read(Path::new(osm_path)).map_err(|e| e.to_string())?;
+    let graph = Graph::new(&network.points, &network.segments);
+    drop(network);
+    let targets = places::load_targets(Path::new(places_path)).map_err(|e| e.to_string())?;
+    let walks = places::walks_between_places(&graph, &targets, seconds);
+    eprintln!(
+        "walks of at most {seconds} s between {} places, {} of them reaching another, in {:.1} s",
+        targets.len(),
+        walks.as_object().map_or(0, |o| o.len()),
+        start.elapsed().as_secs_f64()
+    );
+    println!("{walks}");
+    Ok(())
 }
 
 fn load_feed(dir: &str) -> Result<Feed, String> {
