@@ -9,7 +9,8 @@
 //! A connection can be taken when its vehicle has already been boarded, or when one is ready at
 //! its stop by its departure. Ready means: arrived on foot from the origin, arrived by another
 //! vehicle at that stop at least `CHANGE` before, or arrived by a vehicle at a stop within a walk,
-//! the walk counting at least `CHANGE` (at most one walk between two vehicles). Taking a
+//! the walk counting at least `CHANGE` (at most one walk between two vehicles); `TRAIN_CHANGE`
+//! instead of `CHANGE` toward a stop of trains. Taking a
 //! connection improves the arrival at its next stop, then readiness there and at the stops
 //! within a walk.
 
@@ -21,11 +22,16 @@ use crate::gtfs::{Connection, Time, Transfer, TransferKind};
 /// (decided by the user 2026-12-09).
 pub const CHANGE: Time = 120;
 
+/// The least time of a change toward a stop where trains stop, from any vehicle (decided by the
+/// user 2026-12-14): the stop is the station's centre, not the platform, and a train leaves on
+/// time. Two trains of a station are two stops at the same place (one per kind of train).
+pub const TRAIN_CHANGE: Time = 5 * 60;
+
 /// How long changing vehicles takes, between two stops or at the same one. Tisséo's
 /// `transfers.txt` first, where it gives a time or forbids a change (the operator's data, which
 /// knows how deep a metro station is; decided by the user 2026-12-09); otherwise `CHANGE` at the
 /// same stop, and the walks between stops, counted at least `CHANGE` (a walk of 1 min between the
-/// metro A and B at Jean Jaurès is not a change of 1 min).
+/// metro A and B at Jean Jaurès is not a change of 1 min); `TRAIN_CHANGE` toward a stop of trains.
 pub struct Changes {
     /// At each stop, the time to change vehicles there, `None` when one may not.
     same_stop: Vec<Option<Time>>,
@@ -37,14 +43,18 @@ pub struct Changes {
 }
 
 impl Changes {
-    /// From the walks between stops (`walks[s]`: stops and seconds, from `walk::walks_between`)
-    /// and the rows of `transfers.txt`.
-    pub fn new(stops: usize, walks: &[Vec<(u32, u32)>], transfers: &[Transfer]) -> Changes {
-        let mut same_stop = vec![Some(CHANGE); stops];
+    /// From the stops where trains stop (`Feed::train_stops`, one per stop), the walks between
+    /// stops (`walks[s]`: stops and seconds, from `walk::walks_between`) and the rows of
+    /// `transfers.txt`.
+    pub fn new(trains: &[bool], walks: &[Vec<(u32, u32)>], transfers: &[Transfer]) -> Changes {
+        let stops = trains.len();
+        let least = |to: usize| if trains[to] { TRAIN_CHANGE } else { CHANGE };
+        let mut same_stop: Vec<Option<Time>> = (0..stops).map(|s| Some(least(s))).collect();
         let mut between: BTreeMap<(u32, u32), Option<Time>> = BTreeMap::new();
         for (from, list) in walks.iter().enumerate() {
             for &(to, seconds) in list {
-                between.insert((from as u32, to), Some((seconds as Time).max(CHANGE)));
+                let time = (seconds as Time).max(least(to as usize));
+                between.insert((from as u32, to), Some(time));
             }
         }
         for t in transfers {
@@ -412,7 +422,7 @@ mod tests {
     }
 
     fn changes(walks: &[Vec<(u32, u32)>]) -> Changes {
-        Changes::new(walks.len(), walks, &[])
+        Changes::new(&vec![false; walks.len()], walks, &[])
     }
 
     fn walks() -> Vec<Vec<(u32, u32)>> {
@@ -457,7 +467,7 @@ mod tests {
         ];
         let at = |from, to, kind| Transfer { from, to, kind };
         let changes = Changes::new(
-            4,
+            &[false; 4],
             &walks,
             &[
                 at(0, 0, TransferKind::AtLeast(180)),
@@ -484,6 +494,37 @@ mod tests {
     }
 
     #[test]
+    fn five_minutes_toward_a_train() {
+        // Stops 1 and 2 are a station's two stops of trains, at the same place; stop 0 a bus
+        // stop 2 min away, 3 a bus stop 6 min away. transfers.txt: 1 min from 3 to 2.
+        let walks = vec![
+            vec![(1, 120), (2, 120)],
+            vec![(0, 120), (2, 0)],
+            vec![(0, 120), (1, 0), (3, 360)],
+            vec![(2, 360)],
+        ];
+        let one_minute = Transfer {
+            from: 3,
+            to: 2,
+            kind: TransferKind::AtLeast(60),
+        };
+        let changes = Changes::new(&[false, true, true, false], &walks, &[one_minute]);
+        assert_eq!(
+            changes.same_stop,
+            [
+                Some(CHANGE),
+                Some(TRAIN_CHANGE),
+                Some(TRAIN_CHANGE),
+                Some(CHANGE)
+            ]
+        );
+        assert_eq!(changes.from(0), [(1, TRAIN_CHANGE), (2, TRAIN_CHANGE)]);
+        assert_eq!(changes.from(1), [(0, CHANGE), (2, TRAIN_CHANGE)]);
+        assert_eq!(changes.from(2), [(0, CHANGE), (1, TRAIN_CHANGE), (3, 360)]);
+        assert_eq!(changes.from(3), [(2, 60)], "the operator's time prevails");
+    }
+
+    #[test]
     fn the_time_to_change_at_a_stop_decides() {
         // Run 0 reaches stop 1 at 08:04; run 1 leaves it at 08:06, run 2 at 08:08, both to 2.
         let connections = vec![
@@ -494,7 +535,7 @@ mod tests {
         let walks = vec![vec![]; 3];
         let at_stop_1 = |kind| {
             Changes::new(
-                3,
+                &[false; 3],
                 &walks,
                 &[Transfer {
                     from: 1,
@@ -671,7 +712,7 @@ mod tests {
                     kind,
                 });
             }
-            let changes = Changes::new(stops as usize, &walks, &transfers);
+            let changes = Changes::new(&vec![false; stops as usize], &walks, &transfers);
             let access: Vec<(u32, u32)> = (0..3)
                 .map(|_| (rng.below(stops), 60 * rng.below(10)))
                 .collect();

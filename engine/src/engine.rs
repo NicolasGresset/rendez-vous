@@ -182,14 +182,15 @@ pub struct Engine {
 }
 
 impl Engine {
-    /// Reads the OSM extract, the unzipped feed and the places file, then builds the engine.
-    pub fn load(osm_path: &Path, gtfs: &Path, places_path: &Path) -> Result<Engine> {
+    /// Reads the OSM extract, the unzipped feeds (`Feed::load_all`) and the places file, then
+    /// builds the engine.
+    pub fn load(osm_path: &Path, gtfs: &[&Path], places_path: &Path) -> Result<Engine> {
         let network = osm::read(osm_path)?;
         let graph = Graph::new(&network.points, &network.segments);
         let bike = bike::graph(&network);
         let car = car::graph(&network);
         drop(network);
-        let feed = Feed::load(gtfs)?;
+        let feed = Feed::load_all(gtfs)?;
         let bytes = std::fs::read(places_path)
             .map_err(|e| Error(format!("{}: {e}", places_path.display())))?;
         let text = String::from_utf8(bytes)
@@ -219,7 +220,7 @@ impl Engine {
         let place = |lat: f64, lon: f64| (lat, lon, graph.snap(lat, lon));
         let stops: Vec<Placed> = feed.stops.iter().map(|s| place(s.lat, s.lon)).collect();
         let walks = walk::walks_between(&graph, &stops, &stops, MAX_TRANSFER, true);
-        let changes = Changes::new(feed.stops.len(), &walks, &feed.transfers);
+        let changes = Changes::new(&feed.train_stops(), &walks, &feed.transfers);
         let placed: Vec<Placed> = targets.iter().map(|t| place(t.lat, t.lon)).collect();
         let egress = walk::walks_between(&graph, &placed, &stops, MAX_ACCESS, false);
         let bike_placed = targets.iter().map(|t| bike.snap(t.lat, t.lon)).collect();
@@ -237,10 +238,24 @@ impl Engine {
             .enumerate()
             .map(|(i, t)| (t.id.clone(), i as u32))
             .collect();
-        let gtfs_version = match feed.service_days() {
-            Some((first, last)) => format!("{first}-{last}"),
-            None => "empty".to_string(),
-        };
+        // Each feed's days, "20261208-20270115" alone, "20261208-20270115 sncf 20261213-20270531"
+        let gtfs_version = feed
+            .sources
+            .iter()
+            .enumerate()
+            .map(|(n, (name, days))| {
+                let days = match days {
+                    Some((first, last)) => format!("{first}-{last}"),
+                    None => "empty".to_string(),
+                };
+                if n == 0 {
+                    days
+                } else {
+                    format!("{name} {days}")
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
         Engine {
             graph,
             bike,

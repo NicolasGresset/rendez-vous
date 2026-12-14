@@ -1,0 +1,5 @@
+route_id,service_id,trip_id,trip_headsign
+A,WEEK,T1,Halte
+V,WEEK,T2,Halte
+C,WEEK,T3,Halte
+V,WEEK,T4,Gare

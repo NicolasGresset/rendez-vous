@@ -1,5 +1,9 @@
-//! Loading a GTFS feed (an unzipped directory): stops, trips, their stop times, their shapes and
+//! Loading GTFS feeds (unzipped directories): stops, trips, their stop times, their shapes and
 //! the days each trip runs; then the connections of a time window, the input of a timetable scan.
+//!
+//! Several feeds make one timetable (Tisséo's, then the SNCF's for the regional trains): the first
+//! one is the network served, the others are cut to the box of its stops, their ids prefixed with
+//! their directory's name (`sncf:`) so that they cannot collide with the first one's.
 //!
 //! A connection is a vehicle going from one stop to the next one of its trip: the timetable as
 //! a list of such hops, sorted by departure, is what Connection Scan (CSA) reads, and RAPTOR's
@@ -23,6 +27,11 @@ pub type Time = i32;
 
 const DAY: Time = 24 * 3600;
 
+/// A `route_type` of trains: 2, or an extended railway type (100 to 199).
+pub fn is_train(kind: u32) -> bool {
+    matches!(kind, 2 | 100..=199)
+}
+
 /// A place where vehicles stop (`location_type` 0 or empty; stations, entrances… are left out).
 #[derive(Debug)]
 pub struct Stop {
@@ -30,6 +39,8 @@ pub struct Stop {
     pub name: String,
     pub lat: f64,
     pub lon: f64,
+    /// `parent_station`, possibly empty.
+    pub station: String,
 }
 
 /// A line (`routes.txt`).
@@ -126,160 +137,252 @@ pub struct Feed {
     pub trips: Vec<Trip>,
     /// The routes by `route_id`.
     pub routes: HashMap<String, Route>,
-    /// The rows of `transfers.txt` between stops of `stops` (rows about stations, or of types
-    /// other than 0 to 3, are left out).
+    /// The rows of the feeds' `transfers.txt` between stops of `stops` (rows about stations, or
+    /// of types other than 0 to 3, are left out).
     pub transfers: Vec<Transfer>,
     pub stop_times: Vec<StopTime>,
     pub shapes: Vec<Shape>,
-    /// For each service, the days it runs.
+    /// For each service, the days it runs (none for a service no trip kept uses).
     services: Vec<HashSet<Date>>,
+    /// Each feed in the order loaded: its directory's name and the first and last days its trips
+    /// run, `None` without any.
+    pub sources: Vec<(String, Option<(Date, Date)>)>,
 }
 
-impl Feed {
-    /// Reads `stops.txt`, `trips.txt`, `stop_times.txt`, the calendars (`calendar.txt`,
-    /// `calendar_dates.txt`, either may be missing) and `shapes.txt` (may be missing) of an
-    /// unzipped feed.
-    pub fn load(dir: &Path) -> Result<Feed> {
-        let mut services = Services::load(dir)?;
+/// The box of a feed's stops: south, west, north, east.
+type Bounds = (f64, f64, f64, f64);
 
+impl Feed {
+    /// Loads one unzipped feed (`load_all` with it alone).
+    pub fn load(dir: &Path) -> Result<Feed> {
+        Feed::load_all(&[dir])
+    }
+
+    /// Reads `stops.txt`, `trips.txt`, `stop_times.txt`, the calendars (`calendar.txt`,
+    /// `calendar_dates.txt`, either may be missing), `shapes.txt` and `transfers.txt` (may be
+    /// missing) of unzipped feeds. The stops of the later feeds outside the box of the first
+    /// one's are left out, and so are trips left with fewer than two stops; a later feed whose
+    /// directory is missing is left out (without days in `sources`).
+    pub fn load_all(dirs: &[&Path]) -> Result<Feed> {
+        let mut services = Services::default();
         let mut stops = Vec::new();
         let mut stop_index = HashMap::new();
-        read_table(dir, "stops.txt", true, |row| {
-            if !matches!(row.optional("location_type"), "" | "0") {
-                return Ok(());
-            }
-            let id = row.get("stop_id")?.to_string();
-            stop_index.insert(id.clone(), stops.len() as u32);
-            stops.push(Stop {
-                id,
-                name: row.get("stop_name")?.to_string(),
-                lat: row.number("stop_lat")?,
-                lon: row.number("stop_lon")?,
-            });
-            Ok(())
-        })?;
-
         let mut routes = HashMap::new();
-        read_table(dir, "routes.txt", true, |row| {
-            let color = row.optional("route_color");
-            let valid = color.len() == 6 && color.bytes().all(|b| b.is_ascii_hexdigit());
-            routes.insert(
-                row.get("route_id")?.to_string(),
-                Route {
-                    name: row.optional("route_short_name").to_string(),
-                    kind: row.number("route_type")?,
-                    color: valid.then(|| color.to_ascii_uppercase()),
-                },
-            );
-            Ok(())
-        })?;
+        let mut shapes = Vec::new();
+        let mut shape_index = HashMap::new();
+        let mut trips = Vec::new();
+        let mut trip_index = HashMap::new();
+        let mut rows: Vec<(u32, u32, StopTime)> = Vec::new();
+        let mut transfers = Vec::new();
+        // For each feed, its name and the first of its services (theirs are numbered in order)
+        let mut feeds = Vec::new();
+        let mut bounds: Option<Bounds> = None;
 
-        // The rows of a shape need not be together nor in order either: gather, then sort.
-        let mut shape_rows: HashMap<String, Vec<(u32, f64, f64, f32)>> = HashMap::new();
-        read_table(dir, "shapes.txt", false, |row| {
-            let distance = row
-                .optional("shape_dist_traveled")
-                .parse()
-                .unwrap_or(f32::NAN);
-            shape_rows
-                .entry(row.get("shape_id")?.to_string())
-                .or_default()
-                .push((
+        for (n, dir) in dirs.iter().enumerate() {
+            let name = dir
+                .file_name()
+                .map_or_else(String::new, |f| f.to_string_lossy().into_owned());
+            // The first feed keeps its ids (the places file names its stops)
+            let prefix = if n == 0 {
+                String::new()
+            } else {
+                format!("{name}:")
+            };
+            let id = |row: &Row, column: &str| -> Result<String> {
+                Ok(format!("{prefix}{}", row.get(column)?))
+            };
+            feeds.push((name, services.days.len()));
+            // A later feed missing serves without it (its trains), told on the error output
+            if n > 0 && !dir.is_dir() {
+                eprintln!("{}: no such feed, left out", dir.display());
+                continue;
+            }
+            services.load(dir, &prefix)?;
+
+            // Stops outside the box are left out, their stop times then ignored
+            let mut outside = HashSet::new();
+            let first_stop = stops.len();
+            read_table(dir, "stops.txt", true, |row| {
+                if !matches!(row.optional("location_type"), "" | "0") {
+                    return Ok(());
+                }
+                let id = id(row, "stop_id")?;
+                let (lat, lon) = (row.number("stop_lat")?, row.number("stop_lon")?);
+                if let Some((south, west, north, east)) = bounds {
+                    if !(south <= lat && lat <= north && west <= lon && lon <= east) {
+                        outside.insert(id);
+                        return Ok(());
+                    }
+                }
+                let parent = row.optional("parent_station");
+                stop_index.insert(id.clone(), stops.len() as u32);
+                stops.push(Stop {
+                    id,
+                    name: row.get("stop_name")?.to_string(),
+                    lat,
+                    lon,
+                    station: if parent.is_empty() {
+                        String::new()
+                    } else {
+                        format!("{prefix}{parent}")
+                    },
+                });
+                Ok(())
+            })?;
+            if n == 0 {
+                bounds = stops[first_stop..].iter().fold(None, |b, s| {
+                    let (south, west, north, east) = b.unwrap_or((s.lat, s.lon, s.lat, s.lon));
+                    Some((
+                        south.min(s.lat),
+                        west.min(s.lon),
+                        north.max(s.lat),
+                        east.max(s.lon),
+                    ))
+                });
+            }
+
+            read_table(dir, "routes.txt", true, |row| {
+                let color = row.optional("route_color");
+                let valid = color.len() == 6 && color.bytes().all(|b| b.is_ascii_hexdigit());
+                routes.insert(
+                    id(row, "route_id")?,
+                    Route {
+                        name: row.optional("route_short_name").to_string(),
+                        kind: row.number("route_type")?,
+                        color: valid.then(|| color.to_ascii_uppercase()),
+                    },
+                );
+                Ok(())
+            })?;
+
+            // The rows of a shape need not be together nor in order either: gather, then sort.
+            let mut shape_rows: HashMap<String, Vec<(u32, f64, f64, f32)>> = HashMap::new();
+            read_table(dir, "shapes.txt", false, |row| {
+                let distance = row
+                    .optional("shape_dist_traveled")
+                    .parse()
+                    .unwrap_or(f32::NAN);
+                shape_rows.entry(id(row, "shape_id")?).or_default().push((
                     row.number("shape_pt_sequence")?,
                     row.number("shape_pt_lat")?,
                     row.number("shape_pt_lon")?,
                     distance,
                 ));
-            Ok(())
-        })?;
-        let mut shapes = Vec::with_capacity(shape_rows.len());
-        let mut shape_index = HashMap::new();
-        for (id, mut rows) in shape_rows {
-            rows.sort_unstable_by_key(|r| r.0);
-            let mut distances: Vec<f32> = rows.iter().map(|r| r.3).collect();
-            if distances.iter().any(|d| d.is_nan()) {
-                distances.clear();
+                Ok(())
+            })?;
+            for (id, mut rows) in shape_rows {
+                rows.sort_unstable_by_key(|r| r.0);
+                let mut distances: Vec<f32> = rows.iter().map(|r| r.3).collect();
+                if distances.iter().any(|d| d.is_nan()) {
+                    distances.clear();
+                }
+                shape_index.insert(id, shapes.len() as u32);
+                shapes.push(Shape {
+                    points: rows.iter().map(|r| (r.1, r.2)).collect(),
+                    distances,
+                });
             }
-            shape_index.insert(id, shapes.len() as u32);
-            shapes.push(Shape {
-                points: rows.iter().map(|r| (r.1, r.2)).collect(),
-                distances,
-            });
+
+            read_table(dir, "trips.txt", true, |row| {
+                let id = id(row, "trip_id")?;
+                trip_index.insert(id.clone(), trips.len() as u32);
+                let shape = row.optional("shape_id");
+                trips.push(Trip {
+                    id,
+                    route_id: format!("{prefix}{}", row.get("route_id")?),
+                    headsign: row.optional("trip_headsign").to_string(),
+                    // A service without any day (absent from the calendars) never runs.
+                    service: services.index(&format!("{prefix}{}", row.get("service_id")?)),
+                    stop_times: 0..0,
+                    shape: shape_index.get(&format!("{prefix}{shape}")).copied(),
+                });
+                Ok(())
+            })?;
+
+            // The rows of a trip need not be together nor in order: gather, then sort.
+            read_table(dir, "stop_times.txt", true, |row| {
+                let trip = *trip_index
+                    .get(&id(row, "trip_id")?)
+                    .ok_or_else(|| row.error("unknown trip_id"))?;
+                let stop_id = id(row, "stop_id")?;
+                let Some(&stop) = stop_index.get(&stop_id) else {
+                    if outside.contains(&stop_id) {
+                        return Ok(());
+                    }
+                    return Err(row.error("unknown stop_id, or not a stop point"));
+                };
+                let sequence = row.number("stop_sequence")?;
+                rows.push((
+                    trip,
+                    sequence,
+                    StopTime {
+                        stop,
+                        arrival: row.time("arrival_time")?,
+                        departure: row.time("departure_time")?,
+                        pickup: row.optional("pickup_type") != "1",
+                        drop_off: row.optional("drop_off_type") != "1",
+                        distance: row
+                            .optional("shape_dist_traveled")
+                            .parse()
+                            .unwrap_or(f32::NAN),
+                    },
+                ));
+                Ok(())
+            })?;
+
+            read_table(dir, "transfers.txt", false, |row| {
+                let (Some(&from), Some(&to)) = (
+                    stop_index.get(&id(row, "from_stop_id")?),
+                    stop_index.get(&id(row, "to_stop_id")?),
+                ) else {
+                    return Ok(());
+                };
+                let kind = match row.optional("transfer_type") {
+                    "" | "0" | "1" => TransferKind::Possible,
+                    "2" => TransferKind::AtLeast(row.number("min_transfer_time")?),
+                    "3" => TransferKind::Forbidden,
+                    _ => return Ok(()),
+                };
+                transfers.push(Transfer { from, to, kind });
+                Ok(())
+            })?;
         }
 
-        let mut trips = Vec::new();
-        let mut trip_index = HashMap::new();
-        read_table(dir, "trips.txt", true, |row| {
-            let id = row.get("trip_id")?.to_string();
-            trip_index.insert(id.clone(), trips.len() as u32);
-            trips.push(Trip {
-                id,
-                route_id: row.get("route_id")?.to_string(),
-                headsign: row.optional("trip_headsign").to_string(),
-                // A service without any day (absent from the calendars) never runs.
-                service: services.index(row.get("service_id")?),
-                stop_times: 0..0,
-                shape: shape_index.get(row.optional("shape_id")).copied(),
-            });
-            Ok(())
-        })?;
-
-        // The rows of a trip need not be together nor in order: gather, then sort.
-        let mut rows: Vec<(u32, u32, StopTime)> = Vec::new();
-        read_table(dir, "stop_times.txt", true, |row| {
-            let trip = *trip_index
-                .get(row.get("trip_id")?)
-                .ok_or_else(|| row.error("unknown trip_id"))?;
-            let stop = *stop_index
-                .get(row.get("stop_id")?)
-                .ok_or_else(|| row.error("unknown stop_id, or not a stop point"))?;
-            let sequence = row.number("stop_sequence")?;
-            rows.push((
-                trip,
-                sequence,
-                StopTime {
-                    stop,
-                    arrival: row.time("arrival_time")?,
-                    departure: row.time("departure_time")?,
-                    pickup: row.optional("pickup_type") != "1",
-                    drop_off: row.optional("drop_off_type") != "1",
-                    distance: row
-                        .optional("shape_dist_traveled")
-                        .parse()
-                        .unwrap_or(f32::NAN),
-                },
-            ));
-            Ok(())
-        })?;
+        // Each trip's stop times together, in order; a trip of fewer than two stops (all the
+        // others outside the box) has no connection, and is left out.
         rows.sort_unstable_by_key(|&(trip, sequence, _)| (trip, sequence));
-
         let mut stop_times = Vec::with_capacity(rows.len());
-        let mut start = 0;
-        for (i, &(trip, _, stop_time)) in rows.iter().enumerate() {
-            stop_times.push(stop_time);
-            if i + 1 == rows.len() || rows[i + 1].0 != trip {
-                trips[trip as usize].stop_times = start..i + 1;
-                start = i + 1;
+        for group in rows.chunk_by(|a, b| a.0 == b.0) {
+            if group.len() >= 2 {
+                let start = stop_times.len();
+                stop_times.extend(group.iter().map(|r| r.2));
+                trips[group[0].0 as usize].stop_times = start..stop_times.len();
             }
         }
+        drop(rows);
+        trips.retain(|t| !t.stop_times.is_empty());
 
-        let mut transfers = Vec::new();
-        read_table(dir, "transfers.txt", false, |row| {
-            let (Some(&from), Some(&to)) = (
-                stop_index.get(row.get("from_stop_id")?),
-                stop_index.get(row.get("to_stop_id")?),
-            ) else {
-                return Ok(());
-            };
-            let kind = match row.optional("transfer_type") {
-                "" | "0" | "1" => TransferKind::Possible,
-                "2" => TransferKind::AtLeast(row.number("min_transfer_time")?),
-                "3" => TransferKind::Forbidden,
-                _ => return Ok(()),
-            };
-            transfers.push(Transfer { from, to, kind });
-            Ok(())
-        })?;
+        // The services of the trips kept only: a national feed has many more
+        let mut used = vec![false; services.days.len()];
+        for trip in &trips {
+            used[trip.service] = true;
+        }
+        for (days, used) in services.days.iter_mut().zip(used) {
+            if !used {
+                *days = HashSet::new();
+            }
+        }
+        let sources = feeds
+            .iter()
+            .enumerate()
+            .map(|(n, (name, start))| {
+                let end = feeds.get(n + 1).map_or(services.days.len(), |f| f.1);
+                (
+                    name.clone(),
+                    span(services.days[*start..end].iter().flatten()),
+                )
+            })
+            .collect();
 
         Ok(Feed {
             routes,
@@ -289,13 +392,31 @@ impl Feed {
             stop_times,
             shapes,
             services: services.days,
+            sources,
         })
     }
 
-    /// The first and last days any trip runs, `None` for a feed without any.
+    /// The first and last days the first feed's trips run (the network served; the others may
+    /// end sooner, without their trips then), `None` without any.
     pub fn service_days(&self) -> Option<(Date, Date)> {
-        let days = self.services.iter().flatten();
-        Some((*days.clone().min()?, *days.max()?))
+        self.sources.first()?.1
+    }
+
+    /// For each stop, whether trains stop there (`is_train`).
+    pub fn train_stops(&self) -> Vec<bool> {
+        let mut trains = vec![false; self.stops.len()];
+        for trip in &self.trips {
+            if self
+                .routes
+                .get(&trip.route_id)
+                .is_some_and(|r| is_train(r.kind))
+            {
+                for stop_time in self.stop_times_of(trip) {
+                    trains[stop_time.stop as usize] = true;
+                }
+            }
+        }
+        trains
     }
 
     /// Whether a trip runs on a service day.
@@ -381,19 +502,23 @@ impl Feed {
     }
 }
 
+/// The first and last of some days.
+fn span<'a>(days: impl Iterator<Item = &'a Date> + Clone) -> Option<(Date, Date)> {
+    Some((*days.clone().min()?, *days.max()?))
+}
+
 /// The days of each service, from `calendar.txt` (weekdays over a date range), then the
 /// exceptions of `calendar_dates.txt` (1 adds a day, 2 removes one).
+#[derive(Default)]
 struct Services {
     index: HashMap<String, usize>,
     days: Vec<HashSet<Date>>,
 }
 
 impl Services {
-    fn load(dir: &Path) -> Result<Services> {
-        let mut services = Services {
-            index: HashMap::new(),
-            days: Vec::new(),
-        };
+    /// Reads a feed's calendars, its service ids prefixed with `prefix`.
+    fn load(&mut self, dir: &Path, prefix: &str) -> Result<()> {
+        let services = self; // borrowed by both closures below
         const WEEKDAYS: [&str; 7] = [
             "monday",
             "tuesday",
@@ -404,7 +529,7 @@ impl Services {
             "sunday",
         ];
         read_table(dir, "calendar.txt", false, |row| {
-            let service = services.index(row.get("service_id")?);
+            let service = services.index(&format!("{prefix}{}", row.get("service_id")?));
             let mut runs_on = [false; 7];
             for (weekday, name) in WEEKDAYS.iter().enumerate() {
                 runs_on[weekday] = row.get(name)? == "1";
@@ -420,7 +545,7 @@ impl Services {
             Ok(())
         })?;
         read_table(dir, "calendar_dates.txt", false, |row| {
-            let service = services.index(row.get("service_id")?);
+            let service = services.index(&format!("{prefix}{}", row.get("service_id")?));
             let day = row.date("date")?;
             match row.get("exception_type")? {
                 "1" => services.days[service].insert(day),
@@ -429,7 +554,7 @@ impl Services {
             };
             Ok(())
         })?;
-        Ok(services)
+        Ok(())
     }
 
     /// The index of a service, created empty when first seen.

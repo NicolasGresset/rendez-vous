@@ -100,7 +100,7 @@ flowchart TB
     subgraph SERVER["Home server (Docker), behind Caddy"]
         direction TB
         MW["middleware (Go): validation, limits,<br/>3. method by zones, score, answer"]:::algo
-        ENGINE[("engine (Rust)<br/>walk, transit, bike, car, paths,<br/>Tisséo GTFS + OSM extract")]:::api
+        ENGINE[("engine (Rust)<br/>walk, transit, bike, car, paths,<br/>Tisséo and SNCF GTFS + OSM extract")]:::api
         MW --> ENGINE
     end
 
@@ -273,7 +273,7 @@ copies them to the clipboard where there is none (most computers).
 | Bars, restaurants, companies, shops, schools… | OpenStreetMap via Geofabrik, extract of 2026-10-28 | ODbL |
 | Metro stations, bus stops | Tisséo GTFS, 2026-11-02 | ODbL |
 | Place addresses | OpenStreetMap, else IGN Géoplateforme (Base Adresse Nationale), 2026-11-02 | ODbL / Licence Ouverte |
-| Walk, transit, bike, car, paths | the home-made engine on the Tisséo GTFS (updated every night) and an OpenStreetMap extract | ODbL |
+| Walk, transit, bike, car, paths | the home-made engine on the Tisséo GTFS and the SNCF's (its trains in the Tisséo box: the TER; both updated every night) and an OpenStreetMap extract | ODbL |
 
 The places file's dates are in its `sources` field (and in every answer of the API, `data.sources`).
 | Map tiles | OpenStreetMap | tile usage policy |

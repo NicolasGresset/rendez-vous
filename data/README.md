@@ -18,6 +18,16 @@ The dates of each source are in the file's `sources` field. It is regenerated fr
 [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/), unlike the rest of
 this repository, whose code is under the MIT licence (`LICENSE`).
 
+## Timetables of the routing engine (not in this repository)
+
+The engine (`engine/`) reads two GTFS feeds, downloaded each night on the server: the network's, then the
+trains', cut to the box of the network's stops (`engine/src/gtfs.rs`, `Feed::load_all`).
+
+| Data | Source | Licence |
+|---|---|---|
+| Tisséo's timetables (metro, tram, bus) | [Tisséo GTFS](https://data.toulouse-metropole.fr/explore/dataset/tisseo-gtfs/), Toulouse Métropole open data | ODbL 1.0, © Tisséo |
+| Regional trains (TER) | [Réseau SNCF TGV, Intercités et TER](https://transport.data.gouv.fr/datasets/horaires-sncf), transport.data.gouv.fr | ODbL 1.0, © SNCF |
+
 ## `tisseo-area.json`
 
 The bounding box of the OpenStreetMap export (the Tisséo network's area), read by

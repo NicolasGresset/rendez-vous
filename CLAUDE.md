@@ -41,7 +41,7 @@ This file is excluded from the deployment (`.vercelignore`) but versioned on Git
   calls it for walk and transit, and bike and car since 2026-12-13 (`middleware/engine.go`, `ENGINE_URL`; and the street paths (`POST /v1/paths`, the transit walks along the streets too): the service no longer calls MOTIS; car graph reduced to its largest strongly connected part; method (a): the zones kept,
   no fallback on MOTIS), checked locally by the integration tests (they need `ENGINE_URL`, default localhost:8091, and no MOTIS; the local MOTIS of
   `~/motis/kesako/data`, the oracle, listens on 8081 and has `onetomany_max_many: 4000`); image by `.github/workflows/engine.yml` (`engine/Dockerfile`, glibc on distroless `cc`: musl was 15-20 % slower), data in
-  a folder of `vm` prepared by the nightly `engine-update` (MOTIS removed from the server 2026-12-13; `~/repos/home-server`, runbook « Moteur »); deployed 2026-12-13 (the nightly metro check moved from D+21 to D+10 that day: Tisséo's feed had the metro only until 31 December). Tisséo's `transfers.txt` is used over our walks (`csa::Changes`). Dependencies `csv`, `osmpbf`,
+  a folder of `vm` prepared by the nightly `engine-update` (MOTIS removed from the server 2026-12-13; `~/repos/home-server`, runbook « Moteur »); deployed 2026-12-13 (the nightly metro check moved from D+21 to D+10 that day: Tisséo's feed had the metro only until 31 December). Tisséo's `transfers.txt` is used over our walks (`csa::Changes`); `<gtfs-dir>` may list several feeds (`gtfs,sncf`, regional trains, 2026-12-14). Dependencies `csv`, `osmpbf`,
   `serde_json`, `tiny_http`, `sha2`. Rust from rustup here (1.100, `~/.cargo/bin` ahead of Debian's 1.75 in fish's PATH;
   a Bash tool may need `PATH=$HOME/.cargo/bin:$PATH`): `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `cargo test`;
   no CI job yet. Excluded from Vercel. The user learns Rust with it: explain its idioms as they come.
@@ -199,8 +199,10 @@ Tisséo network only (no TER / liO), departure time only.
 
 ## Open topics (update when they move)
 
-- Later (stated by the user 2026-12-13, after the engine's street paths, the cleanup and a new load test): the TER's GTFS
-  beside Tisséo's, so that trips may use regional trains.
+- Regional trains (decided by the user 2026-12-14, `docs/engine.md` § Regional trains): the SNCF's GTFS (transport.data.gouv.fr,
+  ODbL) beside Tisséo's, `<gtfs-dirs>` = `gtfs,sncf`; the later feeds cut to the box of the first one's stops, ids prefixed
+  (`sncf:`), a missing one left out; the days served are Tisséo's; at least 5 min for any change toward a train
+  (`csa::TRAIN_CHANGE`); stations not candidates for now. Server side (`engine-update`, compose command) in `~/repos/home-server`.
 - A meeting time already past today means tomorrow (done 2026-12-14, the page only: the API and the engine already took any
   day of the timetable): the list holds 24 hours of quarter hours from the one already begun, Toulouse time; "demain" only as
   a mark at midnight in the list, nowhere else (stated by the user: people want a place for a typical time, not a date).

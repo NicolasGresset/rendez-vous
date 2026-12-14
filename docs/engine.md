@@ -79,7 +79,8 @@ Proposed order: (a) first, simplest, and the reference that validates the others
 - Walking speed (and minimum change time), a quality-of-experience choice to state.
 ## The code (`engine/`)
 
-- `src/gtfs.rs`: loads an unzipped feed (stops where vehicles stop, trips, stop times, calendars with their exceptions);
+- `src/gtfs.rs`: loads unzipped feeds (stops where vehicles stop, trips, stop times, calendars with their exceptions;
+  several feeds since 2026-12-14, § Regional trains);
   `Feed::connections(date, from, to)` lists the connections of a window sorted by departure, times counted from the
   date's midnight, trips of the day before included (they run past midnight: 107 runs on a Tuesday), each with its run
   (a trip on one service day) and whether boarding and getting off are allowed. `src/date.rs`: dates without a dependency.
@@ -298,6 +299,49 @@ contraction hierarchies (perhaps for Paris).
   on foot 32 → 11, by car 47 → 9, summed over the participants), `/v1/paths` 16.6 → 6.4 ms, `/v1/trips` 20 → 18 ms; the
   engine's memory at most 864 → 532 MB (16 threads); loading unchanged (4.4 s).
 
+## Regional trains (decided by the user 2026-12-14)
+
+Tisséo's feed has the metro, the trams and the buses, not the TER: from Muret, Colomiers or Labège, the train is often the
+fastest way into Toulouse. The SNCF publishes one feed for all its trains (TGV, Intercités, TER, and some coaches),
+[on transport.data.gouv.fr](https://transport.data.gouv.fr/datasets/horaires-sncf) (ODbL, updated daily; the former
+`export-ter-gtfs-last.zip` addresses still answer, with timetables of 2025). Measured on the feed of 2026-12-13 (until
+2027-05-31), Tuesday 2026-12-15: 4.8 MB zipped, 60 MB of `stop_times.txt` for the whole of France; inside the box of
+Tisséo's stops, 26 stations and 296 trains a day stopping at least twice there (294 TER trains, 2 TER coaches; no TGV nor
+Intercités: they stop at Matabiau only). Its `transfers.txt` is empty.
+
+Decided by the user:
+
+- **Several feeds given to the engine** (`<gtfs-dirs>`: `gtfs,sncf`), rather than a script merging them into one
+  beforehand (one step less in the nightly update, the cut tested in Rust). The first feed is the network: its ids are
+  kept (the places file names its stops), the others' are prefixed with their directory's name (`sncf:`), and their stops
+  outside the box of the first one's stops are left out, then the trips left with fewer than two stops (a train from
+  Bordeaux keeps its stops from Montauban's side of the box on). Riding between two stops of the box through stops
+  outside it stays one ride.
+- **The days served are the first feed's** (rather than the days both cover): a day without the trains' timetable gives
+  trips without trains, worse but never wrong; the nightly update warns when the trains' feed is missing. For the same
+  reason a later feed whose directory is missing is left out (said on the error output, `sncf empty` in the version):
+  only the first one is needed to serve.
+- **5 min at least for any change toward a train** (`csa::TRAIN_CHANGE`; 2 min, `CHANGE`, otherwise): a station's stop is
+  its centre, not the platform, and a train leaves on time. From a bus at Portet, 3 min on foot, the train 4 min after
+  the bus's arrival is missed; between two trains of a station (one stop per kind of train, at the same place) too. A
+  feed's `transfers.txt` still prevails for its stops. First decided between trains only, widened once the Portet trip
+  was seen.
+- **Stations are not candidate places for now**: the trains serve the trips only, the places file and the zones are
+  unchanged.
+
+Measured (PC, the kesako groups' 90 people, Tuesday 2026-12-15, on foot and transit):
+
+- Loading: 0.56 → 0.85 s for the feeds (49 stops, 568 trips, 2,590 stop times more), peak memory +25 MB; a day's
+  connections 270,422 → 271,582. A request of 10 people for the bars at 19:00: 44.1 → 45.1 ms (`engine bench`).
+- No time gets worse, and many get better: at 19:00, 15 % of the (person, bar) times shorter by at least 30 s (median
+  11.7 min) before the 5 min rule, every person faster somewhere. Examples at 07:45: Muret → Capitole 63 → 43 min (P5 to
+  Matabiau, metro A), Colomiers → Matabiau 57 → 41 min (C16 to Saint-Cyprien Arènes, metro A), Labège Innopole → Capitole
+  53 → 35 min (C3).
+- The proposals of the 30 groups (`scripts/eval/kesako.js` groups, through two local middlewares), with the 5 min rule:
+  bars at 19:00, the best place changes for 5 groups (gain up to 3.0 min of score), a train in the proposals of 6;
+  restaurants at 12:30, 2 groups (3.5 min), 3; stations at 19:00, 8 groups (9.5 min), 12. With 2 min toward a train
+  rather than 5, bars at 19:00 changed for 7 groups, up to 8.6 min (K09, by the bus 316 and the train at Portet above).
+
 ## The HTTP API (2026-12-10)
 
 `src/engine.rs` answers, `src/api.rs` reads and writes JSON, `engine serve <osm> <gtfs> <places.json> [address:port]`
@@ -306,7 +350,8 @@ listens (127.0.0.1:8091 by default). Contract validated by the user on 2026-12-0
 
 - `GET /v1/health`: `status`, the versions (`places`: the first 12 hexadecimal digits of the SHA-256 of the places file, as
   the middleware's; `gtfs`: the timetable's first and last days, `20261207-20270110`, Tisséo's feed having no
-  `feed_info.txt`) and `days`.
+  `feed_info.txt`; each other feed's name and days after it, `20261207-20270110 sncf 20261213-20270531`) and `days` (the
+  first feed's).
 - `POST /v1/times` {`meetingTime` "YYYY-MM-DDTHH:MM" Toulouse time, a day of the timetable; `placeType` station | bar | cafe |
   restaurant; `participants` 1–10 of {`lat`, `lon`, `walk`, `transit`, `bike` and `car` (optional, false by default: a
   middleware of before them asks without)}} → {`places`, `gtfs`, `times`: per participant {`walk`: [seconds | null] | null,

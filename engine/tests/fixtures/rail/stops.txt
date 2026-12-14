@@ -1,0 +1,7 @@
+stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station
+G,Gare,43.5990,1.4400,1,
+GT,"Gare, TER",43.5990,1.4400,0,G
+GV,"Gare, TGV",43.5990,1.4400,0,G
+GC,"Gare, car",43.5990,1.4401,0,G
+A,Halte,43.5995,1.4350,0,
+F,Loin,44.0000,2.0000,0,

@@ -1,28 +1,31 @@
 //! Measures on real data, for development:
 //!
-//! - `engine stats <gtfs-dir> <YYYYMMDD> [HH:MM HH:MM]`: a feed's size, the connections of a
+//! - `engine stats <gtfs-dirs> <YYYYMMDD> [HH:MM HH:MM]`: a feed's size, the connections of a
 //!   day (from its midnight to the next one) and those of a window.
-//! - `engine walks <osm.pbf> <gtfs-dir> <places.json> [<stop name> <stop name>]`: the walking
+//! - `engine walks <osm.pbf> <gtfs-dirs> <places.json> [<stop name> <stop name>]`: the walking
 //!   graph, the stops and places placed on it, the walks between stops (10 min at most) and
 //!   between places and stops (15 min); with two stop names or ids, the walk between them.
-//! - `engine route <osm.pbf> <gtfs-dir> <YYYYMMDD> <HH:MM> <lat,lon> <lat,lon>`: the earliest
+//! - `engine route <osm.pbf> <gtfs-dirs> <YYYYMMDD> <HH:MM> <lat,lon> <lat,lon>`: the earliest
 //!   arrival leaving at that time (Connection Scan), and its steps.
-//! - `engine profile <osm.pbf> <gtfs-dir> <places.json> <YYYYMMDD> <HH:MM> <lat,lon> [category]`:
+//! - `engine profile <osm.pbf> <gtfs-dirs> <places.json> <YYYYMMDD> <HH:MM> <lat,lon> [category]`:
 //!   one participant on foot and transit, a meeting at that time: the best time to every place
 //!   (the profile scan), the best places of a category, and the trip to the first one.
-//! - `engine oracle <osm.pbf> <gtfs-dir> <places.json> <groups.json> <oracle-dir> <YYYYMMDD> <HH:MM>`:
+//! - `engine oracle <osm.pbf> <gtfs-dirs> <places.json> <groups.json> <oracle-dir> <YYYYMMDD> <HH:MM>`:
 //!   for the groups of `scripts/eval/kesako.js` (`drawGroups`, as JSON), each person's transit and
 //!   walking times to every bar of its oracle, beside MOTIS's; tab-separated, for comparison.
-//! - `engine bench <osm.pbf> <gtfs-dir> <places.json> <groups.json> <YYYYMMDD> <HH:MM> <category> <k>`:
+//! - `engine bench <osm.pbf> <gtfs-dirs> <places.json> <groups.json> <YYYYMMDD> <HH:MM> <category> <k>`:
 //!   the work of a request for k participants on foot and transit (the people of the groups taken
 //!   k at a time), each participant scanned alone, then all in one pass.
-//! - `engine serve <osm.pbf> <gtfs-dir> <places.json> [address:port]`: the HTTP API (`api.rs`),
+//! - `engine serve <osm.pbf> <gtfs-dirs> <places.json> [address:port]`: the HTTP API (`api.rs`),
 //!   on 127.0.0.1:8091 by default.
 //! - `engine zone-walks <osm.pbf> <places.json> <seconds>`: the walks of at most that many seconds
 //!   between the candidate places, as JSON on the standard output (`places::walks_between_places`),
 //!   for the zones of `scripts/build-zones.js`; what it did on the error output.
 //! - `engine health [address:port]`: exits 0 when the service there answers `GET /v1/health` with 200
 //!   (127.0.0.1:8091 by default). Docker's health check: the image has no shell nor HTTP client.
+//!
+//! `<gtfs-dirs>`: one unzipped feed, or several separated by commas, the network's first
+//! (`gtfs/,sncf/`: Tisséo's, then the SNCF's cut to its area; `Feed::load_all`).
 
 use std::collections::{BTreeMap, HashSet};
 use std::io::Read;
@@ -43,15 +46,16 @@ use engine::stages;
 use engine::walk::{self, Graph, Search, Snap};
 
 const USAGE: &str = "usage:
-  engine stats <gtfs-dir> <YYYYMMDD> [HH:MM HH:MM]
-  engine walks <osm.pbf> <gtfs-dir> <places.json> [<stop name or id> <stop name or id>]
-  engine route <osm.pbf> <gtfs-dir> <YYYYMMDD> <HH:MM> <lat,lon> <lat,lon>
-  engine profile <osm.pbf> <gtfs-dir> <places.json> <YYYYMMDD> <HH:MM> <lat,lon> [category]
-  engine oracle <osm.pbf> <gtfs-dir> <places.json> <groups.json> <oracle-dir> <YYYYMMDD> <HH:MM>
-  engine bench <osm.pbf> <gtfs-dir> <places.json> <groups.json> <YYYYMMDD> <HH:MM> <category> <k>
-  engine serve <osm.pbf> <gtfs-dir> <places.json> [address:port]
+  engine stats <gtfs-dirs> <YYYYMMDD> [HH:MM HH:MM]
+  engine walks <osm.pbf> <gtfs-dirs> <places.json> [<stop name or id> <stop name or id>]
+  engine route <osm.pbf> <gtfs-dirs> <YYYYMMDD> <HH:MM> <lat,lon> <lat,lon>
+  engine profile <osm.pbf> <gtfs-dirs> <places.json> <YYYYMMDD> <HH:MM> <lat,lon> [category]
+  engine oracle <osm.pbf> <gtfs-dirs> <places.json> <groups.json> <oracle-dir> <YYYYMMDD> <HH:MM>
+  engine bench <osm.pbf> <gtfs-dirs> <places.json> <groups.json> <YYYYMMDD> <HH:MM> <category> <k>
+  engine serve <osm.pbf> <gtfs-dirs> <places.json> [address:port]
   engine zone-walks <osm.pbf> <places.json> <seconds>
-  engine health [address:port]";
+  engine health [address:port]
+<gtfs-dirs>: unzipped feeds separated by commas, the network's first";
 
 /// Walks between stops, and between a place and a stop (stated by the user 2026-12-09).
 const MAX_TRANSFER: u32 = 10 * 60;
@@ -117,9 +121,14 @@ fn zone_walks(osm_path: &str, places_path: &str, seconds: &str) -> Result<(), St
     Ok(())
 }
 
-fn load_feed(dir: &str) -> Result<Feed, String> {
+/// `<gtfs-dirs>`: unzipped feeds separated by commas, the network's first (`Feed::load_all`).
+fn feed_dirs(list: &str) -> Vec<&Path> {
+    list.split(',').map(Path::new).collect()
+}
+
+fn load_feed(dirs: &str) -> Result<Feed, String> {
     let start = Instant::now();
-    let feed = Feed::load(Path::new(dir)).map_err(|e| e.to_string())?;
+    let feed = Feed::load_all(&feed_dirs(dirs)).map_err(|e| e.to_string())?;
     println!(
         "feed loaded in {:.2} s: {} stops, {} trips, {} stop times",
         start.elapsed().as_secs_f64(),
@@ -343,14 +352,14 @@ fn load_network(osm_path: &str, gtfs: &str) -> Result<Network, String> {
     let read = osm::read(Path::new(osm_path)).map_err(|e| e.to_string())?;
     let graph = Graph::new(&read.points, &read.segments);
     drop(read);
-    let feed = Feed::load(Path::new(gtfs)).map_err(|e| e.to_string())?;
+    let feed = Feed::load_all(&feed_dirs(gtfs)).map_err(|e| e.to_string())?;
     let stops: Vec<_> = feed
         .stops
         .iter()
         .map(|s| (s.lat, s.lon, graph.snap(s.lat, s.lon)))
         .collect();
     let walks = walk::walks_between(&graph, &stops, &stops, MAX_TRANSFER, true);
-    let changes = Changes::new(feed.stops.len(), &walks, &feed.transfers);
+    let changes = Changes::new(&feed.train_stops(), &walks, &feed.transfers);
     println!(
         "graph, feed, walks between stops and changes ready in {:.1} s",
         start.elapsed().as_secs_f64()
@@ -871,8 +880,12 @@ fn bench(
 /// working memory.
 fn serve(osm_path: &str, gtfs: &str, places_path: &str, address: &str) -> Result<(), String> {
     let start = Instant::now();
-    let engine = Engine::load(Path::new(osm_path), Path::new(gtfs), Path::new(places_path))
-        .map_err(|e| e.to_string())?;
+    let engine = Engine::load(
+        Path::new(osm_path),
+        &feed_dirs(gtfs),
+        Path::new(places_path),
+    )
+    .map_err(|e| e.to_string())?;
     let server = tiny_http::Server::http(address).map_err(|e| format!("{address}: {e}"))?;
     let (engine, server) = (Arc::new(engine), Arc::new(server));
     let workers = std::thread::available_parallelism().map_or(2, |n| n.get());

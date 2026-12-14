@@ -1,0 +1,4 @@
+route_id,route_short_name,route_type
+A,C1,2
+V,TGV,2
+C,P1,3

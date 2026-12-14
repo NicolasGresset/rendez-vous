@@ -278,3 +278,95 @@ fn shapes_cut_between_two_stops() {
     assert_eq!(feed.shape_between(trip("T2"), 0, 1), None, "no shape");
     assert_eq!(feed.shape_between(trip("T3"), 0, 2), None, "no distances");
 }
+
+/// `tests/fixtures/rail` after `mini`: its own ids (the same as mini's) prefixed with `rail:`,
+/// cut to the box of mini's stops; the stops where trains stop.
+fn mini_and_rail() -> Feed {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    Feed::load_all(&[&fixtures.join("mini"), &fixtures.join("rail")]).unwrap()
+}
+
+#[test]
+fn a_second_feed_is_prefixed_and_cut_to_the_first_ones_box() {
+    let feed = mini_and_rail();
+    let ids: Vec<&str> = feed.stops.iter().map(|s| s.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        ["A", "B", "C", "rail:GT", "rail:GV", "rail:GC", "rail:A"],
+        "the first feed's ids kept, Loin (outside) left out"
+    );
+    assert_eq!(feed.stops[3].station, "rail:G");
+    assert_eq!(feed.routes["rail:A"].name, "C1");
+    assert_eq!(feed.routes["A"].name, "A");
+    let trips: Vec<&str> = feed.trips.iter().map(|t| t.id.as_str()).collect();
+    assert_eq!(
+        trips,
+        ["T1", "T2", "T3", "rail:T1", "rail:T2", "rail:T3"],
+        "rail:T4 left with one stop, and out"
+    );
+    let stops = |trip: usize| -> Vec<&str> {
+        let trip = &feed.trips[trip];
+        feed.stop_times_of(trip)
+            .iter()
+            .map(|s| feed.stops[s.stop as usize].id.as_str())
+            .collect()
+    };
+    assert_eq!(stops(3), ["rail:GT", "rail:A"]);
+}
+
+#[test]
+fn the_days_served_are_the_first_feeds() {
+    let feed = mini_and_rail();
+    let mini = Some((date("20261201"), date("20261231")));
+    assert_eq!(feed.service_days(), mini);
+    assert_eq!(
+        feed.sources,
+        [
+            ("mini".to_string(), mini),
+            (
+                "rail".to_string(),
+                Some((date("20261214"), date("20270530")))
+            )
+        ]
+    );
+    // The services keep apart: rail's WEEK runs on Monday 14 only, mini's WEEK every weekday
+    let (connections, _) = feed.connections(date("20261214"), 0, DAY);
+    assert_eq!(
+        connections.len(),
+        2 + 3,
+        "mini's T1 (T3 ends past midnight), rail:T1, T2, T3"
+    );
+    let (connections, _) = feed.connections(date("20261216"), 0, DAY);
+    assert!(hops(&feed, &connections)
+        .iter()
+        .all(|h| !h.0.starts_with("rail:")));
+}
+
+#[test]
+fn the_stops_of_trains() {
+    let feed = mini_and_rail();
+    let trains: Vec<&str> = feed
+        .train_stops()
+        .iter()
+        .zip(&feed.stops)
+        .filter(|&(&train, _)| train)
+        .map(|(_, stop)| stop.id.as_str())
+        .collect();
+    assert_eq!(
+        trains,
+        ["rail:GT", "rail:GV", "rail:A"],
+        "not the coach's stop of the station, nor mini's metro and tram"
+    );
+}
+
+#[test]
+fn a_later_feed_missing_is_left_out() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let feed = Feed::load_all(&[&fixtures.join("mini"), &fixtures.join("absent")]).unwrap();
+    assert_eq!(feed.stops.len(), 3);
+    assert_eq!(feed.sources[1], ("absent".to_string(), None));
+    assert!(
+        Feed::load_all(&[&fixtures.join("absent"), &fixtures.join("mini")]).is_err(),
+        "the first one is needed"
+    );
+}

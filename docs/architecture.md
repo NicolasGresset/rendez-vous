@@ -532,6 +532,17 @@ The middleware no longer calls MOTIS: `motis.go`, its client, `MOTIS_URL` and `r
 tests run on the engine's client. A path the engine cannot give leaves the trip without legs, as before; the footer
 credits our own engine instead of MOTIS.
 
+### Regional trains in the engine (decided by the user 2026-12-14)
+
+The engine reads the SNCF's feed beside Tisséo's, so that trips may take the TER (`docs/engine.md` § Regional trains,
+with the measures). Options and choices: several feeds loaded by the engine, the others cut to the box of the first
+one's stops and their ids prefixed (rather than a merging script, one more step with its own failures in the nightly
+update); the days served are Tisséo's, the trains when their feed has them (rather than only the days both cover, where
+a failure on the SNCF's side would close the service); at least 5 min for any change toward a train (rather than the walk
+alone, which let a bus at Portet catch a train 1 min after a 3 min walk); stations not yet candidate places. The feed is
+downloaded each night with Tisséo's (data only: no new service called by the page nor by the API; the footer and
+`data/README.md` credit the SNCF, ODbL). One request of 10 people: +1 ms.
+
 ### Every place scored, the zones for diversity (decided by the user 2026-12-13)
 
 With the engine, every place's walk and transit times are exact and come in one call: the first round of the method by
@@ -724,7 +735,8 @@ when a second city comes.
 ### What the service depends on
 
 The home connection (Orange, public IPv4 not guaranteed fixed: a dynamic DNS record follows it), the domain's
-DNS (OVH), Let's Encrypt for the certificate, Vercel for the page, OpenStreetMap for the tiles. Self-hosting
+DNS (OVH), Let's Encrypt for the certificate, Vercel for the page, OpenStreetMap for the tiles, and each night the
+timetables' publishers (Toulouse Métropole's open data for Tisséo's, the SNCF's on transport.data.gouv.fr). Self-hosting
 on a residential line: no contract clause found allowing or forbidding it; a non-commercial, low-traffic
 service is assumed acceptable.
 
