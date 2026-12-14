@@ -1,3 +1,5 @@
+// Kept for the record (2026-12-14): measures of the method before 2026-12-13 (an estimate, then exact times for the
+// best zones), with MOTIS; the service now scores every place exactly with its own engine (docs/architecture.md).
 // clusters.js - Measures for the idea of proposing clusters of bars (not implemented), replayed on
 // the stored oracle (oracle.js; no MOTIS needed): the clusters each rule makes, how interchangeable
 // their members are, and a pipeline (spaced representatives scored, then the best member of the 3

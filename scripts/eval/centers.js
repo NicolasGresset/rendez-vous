@@ -1,3 +1,5 @@
+// Kept for the record (2026-12-14): measures of the method before 2026-12-13 (an estimate, then exact times for the
+// best zones), with MOTIS; the service now scores every place exactly with its own engine (docs/architecture.md).
 // centers.js - Which center should the zones be searched around (or no center at all, every zone
 // ranked with the cheap estimate), and how far apart should the zones kept be? Replayed on the stored oracle (oracle.js; no MOTIS needed), bars, same method as zones.js:
 // each representative within the radius scored, the best 3 zones, every bar of these 3 scored. Also

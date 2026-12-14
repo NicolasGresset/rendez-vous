@@ -1,3 +1,5 @@
+// Kept for the record (2026-12-14): measures of the method before 2026-12-13 (an estimate, then exact times for the
+// best zones), with MOTIS; the service now scores every place exactly with its own engine (docs/architecture.md).
 // zones-gain.js - What do the zones bring? One estimate's time by number of destinations, then the same
 // method with and without zones, replayed on the oracle (oracle.js; estimates from the local MOTIS,
 // forward, 60 min before the meeting time). With zones: every representative estimated, the 20 best

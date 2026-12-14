@@ -1,3 +1,5 @@
+// Kept for the record (2026-12-14): measures of the method before 2026-12-13 (an estimate, then exact times for the
+// best zones), with MOTIS; the service now scores every place exactly with its own engine (docs/architecture.md).
 // oracle.js - Exact travel times of every participant of every case (cases.js) to every candidate
 // place of data/pois-toulouse.json, from a local MOTIS server (motis.js): walk, bike, car (raw,
 // without the parking time), and transit computed as the service does (common.js transitTrip:

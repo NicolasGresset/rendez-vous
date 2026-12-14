@@ -1,3 +1,5 @@
+// Kept for the record (2026-12-14): measures of the method before 2026-12-13 (an estimate, then exact times for the
+// best zones), with MOTIS; the service now scores every place exactly with its own engine (docs/architecture.md).
 // estimates.js - Is the estimate of the zones good enough off-peak? For other meeting times than the
 // oracle's, every bar's exact transit time (transit.js as the tool, walking included as the fastest
 // other mode), and each estimate used to shortlist the zones, then the method's result against the best

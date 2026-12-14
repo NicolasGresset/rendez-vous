@@ -1,3 +1,5 @@
+// Kept for the record (2026-12-14): measures of the method before 2026-12-13 (an estimate, then exact times for the
+// best zones), with MOTIS; the service now scores every place exactly with its own engine (docs/architecture.md).
 // diversity.js - Rules to spread the evaluated candidates and the proposals, replayed on the stored
 // oracle (oracle.js; no MOTIS needed, 2 s): the former rule ("actuel", the closest places), minimum
 // spacings, farthest-point selection, the whole file; each with a minimum distance between the 3

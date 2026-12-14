@@ -1,3 +1,5 @@
+// Kept for the record (2026-12-14): measures of the method before 2026-12-13 (an estimate, then exact times for the
+// best zones), with MOTIS; the service now scores every place exactly with its own engine (docs/architecture.md).
 // sensitivity.js - Do the arrival rules change the proposed places? From the oracle (street
 // times) and the stored transit journeys (journeys.js), every candidate place is ranked under
 // several definitions of a participant's time, and each is compared with the tool's (reference:

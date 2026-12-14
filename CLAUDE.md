@@ -91,7 +91,7 @@ This file is excluded from the deployment (`.vercelignore`) but versioned on Git
   interface figures of `docs/kesako.md` if they show it (`scripts/eval/kesako-search-shots.js`, `kesako-recherche-*.webp`).
   The article's figures are WebP files in `assets/img/comment-ca-marche/`, written there by their scripts (`scripts/webp.js`,
   `webp.py`) and pointed to by the article; a test fails on an image the article does not use.
-- Evaluation of the proposals (since 2026-10-30, `docs/evaluation.md`): `scripts/eval/` compares proposals with the best candidate places of
+- Evaluation of the proposals (since 2026-10-30, `docs/evaluation.md`; most scripts measure the method before 2026-12-13, kept for the record): `scripts/eval/` compares proposals with the best candidate places of
   the whole file, on 10 fixed groups x 3 mode configurations, with exact times from a **local MOTIS** (`~/motis`, Tisséo GTFS + OSM extract, port
   8080, setup in the doc; no quota). Oracle files in `~/motis/eval`. Shared helpers: `common.js`. `baseline.js` asks a local middleware
   (`API_URL`, default port 8090) through the API, which refuses a past date: build the oracle for a date to come in a directory of its own (`EVAL_DATE`, `EVAL_DIR`).

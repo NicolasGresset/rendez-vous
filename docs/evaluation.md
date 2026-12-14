@@ -5,6 +5,12 @@ Scripts in `scripts/eval/` (not deployed), started 2026-10-30. The question behi
 another way of choosing where to look (weighted geometric median, cheap estimate over every
 place, a second round…) propose better places, in particular in degenerate cases?
 
+**The method measured here is the one before 2026-12-13** (an estimate for every zone, then exact times for the best
+ones), with a local MOTIS as the oracle. Since then the service scores every place exactly with its own engine
+(`docs/architecture.md` § Every place scored, the zones for diversity), so most of `scripts/eval/` (`estimates`, `zones-gain`, `zone-cap`,
+`centers`, `clusters`, `diversity`, `sensitivity`, `journeys`, `baseline`, `oracle`, `motis`) only serves that method:
+kept for the record and to redo its measures, not used by the service.
+
 ## Vocabulary
 
 - **starting point**: where a participant leaves from (a group of people may share one);

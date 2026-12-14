@@ -1,3 +1,5 @@
+// Kept for the record (2026-12-14): measures of the method before 2026-12-13 (an estimate, then exact times for the
+// best zones), with MOTIS; the service now scores every place exactly with its own engine (docs/architecture.md).
 // zone-cap.js - A maximum of places scored exactly per zone, kept in the third phase of the method by
 // zones (js/debug-motis.js scoreZones), against every place of the 3 zones kept. The places are picked
 // around the representative, already exact: the closest ones, or farthest first (each time the place

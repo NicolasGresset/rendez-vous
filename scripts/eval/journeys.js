@@ -1,3 +1,5 @@
+// Kept for the record (2026-12-14): measures of the method before 2026-12-13 (an estimate, then exact times for the
+// best zones), with MOTIS; the service now scores every place exactly with its own engine (docs/architecture.md).
 // journeys.js - The transit journeys themselves (departure and arrival times, not only the best
 // time) of every participant of every case to every candidate place, to study the arrival rules
 // without new calls (sensitivity.js): late tolerance from 0 to 15 min, waiting of the first one

@@ -1,3 +1,5 @@
+// Kept for the record (2026-12-14): measures of the method before 2026-12-13 (an estimate, then exact times for the
+// best zones), with MOTIS; the service now scores every place exactly with its own engine (docs/architecture.md).
 // motis.js - Calls to a local MOTIS server (default http://localhost:8080, MOTIS_URL to change),
 // the routing engine behind Transitous, run on the Tisséo GTFS and an OpenStreetMap extract of
 // the Tisséo area. Set up: docs/evaluation.md.

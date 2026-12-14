@@ -1,3 +1,5 @@
+// Kept for the record (2026-12-14): measures of the method before 2026-12-13 (an estimate, then exact times for the
+// best zones), with MOTIS; the service now scores every place exactly with its own engine (docs/architecture.md).
 // baseline.js - The service's proposals on every case and configuration, for every place type, scored with the
 // oracle's times (oracle.js) against the best places of the whole file. The questions go to the API, so what is measured
 // is what is deployed: a middleware (API_URL, default http://localhost:8090) on a MOTIS with the same timetable as the
