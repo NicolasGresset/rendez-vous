@@ -65,31 +65,42 @@ func (c *jsonClient) callOnce(ctx context.Context, newRequest func(context.Conte
 	defer func() { <-c.slots }()
 	waited := time.Since(start)
 
-	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	callCtx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
-	req, err := newRequest(ctx)
+	req, err := newRequest(callCtx)
 	if err != nil {
 		return err
 	}
 	sent := time.Now()
+	// fail records a failed attempt (its kind, a fixed word, and how long it took) and wraps its cause.
+	fail := func(kind string, cause any) error {
+		switch {
+		case ctx.Err() != nil:
+			kind = "cancelled" // the visitor left, or the computation's deadline passed
+		case callCtx.Err() != nil:
+			kind = "timeout"
+		}
+		recordFailure(ctx, req.URL.Path, kind, time.Since(sent))
+		return fmt.Errorf("%w: %v", c.failure, cause)
+	}
 	res, err := c.http.Do(req)
 	if err != nil {
-		return fmt.Errorf("%w: %v", c.failure, err)
+		return fail("network", err)
 	}
 	defer res.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(res.Body, int64(c.maxAnswer)+1))
 	if err != nil {
-		return fmt.Errorf("%w: %v", c.failure, err)
+		return fail("network", err)
 	}
 	if len(body) > c.maxAnswer {
-		return fmt.Errorf("%w: answer too large", c.failure)
+		return fail("too_large", "answer too large")
 	}
 	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("%w: status %d", c.failure, res.StatusCode)
+		return fail(fmt.Sprintf("status_%d", res.StatusCode), fmt.Sprintf("status %d", res.StatusCode))
 	}
 	received := time.Now()
 	if err := json.Unmarshal(body, out); err != nil {
-		return fmt.Errorf("%w: %v", c.failure, err)
+		return fail("decode", err)
 	}
 	recordCall(ctx, req.URL.Path, waited, received.Sub(sent), time.Since(received))
 	return nil

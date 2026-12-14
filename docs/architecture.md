@@ -128,7 +128,10 @@ Each entry: what was decided, the options considered, and why.
   shared (`client.go`); at most 4 calls to the engine at once (one per computation; the engine spreads a request's walks
   over its threads itself). Since 2026-12-14 each computation logs a line `computation` (route, outcome, wait for a place,
   time, and for each route of the engine the calls, their time, their wait for a slot and the decoding: `stages.go`),
-  nothing of the question. `ENGINE_URL`, default `http://engine:8091`.
+  nothing of the question; and since the same day each failed attempt of a call (retried once), its time and its kind, a
+  fixed word: `timeout`, `network`, `status_503`…, `too_large`, `decode`, `cancelled` (as `paths_failed 1`,
+  `paths_failed_ms 10000.2`, `paths_failures timeout`: the 14.4 s computation of the load test left no trace of its
+  failed call). `ENGINE_URL`, default `http://engine:8091`.
 - Measured on the 16-core PC (engine and MOTIS local, the integration tests, Tuesday 2026-12-15 19:00, 3 or 4
   participants on walk + transit): a whole computation **70–100 ms** for every place type (MOTIS alone: bars
   0.96–1.21 s, restaurants 1.80–2.15 s, stations 3.16–3.55 s); with bike and car participants 0.26–0.37 s. On the

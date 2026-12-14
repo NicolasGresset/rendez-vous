@@ -18,6 +18,10 @@ type callStats struct {
 	wait   time.Duration // waiting for one of the client's slots
 	http   time.Duration // the request sent and the answer read: the engine's work and the network
 	decode time.Duration // the answer's JSON decoded
+
+	failed     int           // attempts that failed (each retried once, or the computation failed)
+	failedTime time.Duration // the time the failed attempts took, from the request sent to the failure
+	failures   []string      // their kinds, in order: timeout, network, status_503, too_large, decode, cancelled
 }
 
 // stages collects the calls of one computation; the calls may run at once.
@@ -54,8 +58,29 @@ func recordCall(ctx context.Context, path string, wait, http, decode time.Durati
 	c.decode += decode
 }
 
+// recordFailure adds a failed attempt of a call to the context's stages, if it has any. kind: a fixed word, never
+// text from the answer.
+func recordFailure(ctx context.Context, path, kind string, took time.Duration) {
+	s, ok := ctx.Value(stagesKey{}).(*stages)
+	if !ok {
+		return
+	}
+	name := strings.TrimPrefix(path, "/v1/")
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c := s.byPath[name]
+	if c == nil {
+		c = &callStats{}
+		s.byPath[name] = c
+	}
+	c.failed++
+	c.failedTime += took
+	c.failures = append(c.failures, kind)
+}
+
 // attrs: for each route called, in alphabetical order, <route>_calls, <route>_ms (the requests), <route>_wait_ms and
-// <route>_decode_ms, in milliseconds with a decimal.
+// <route>_decode_ms, in milliseconds with a decimal (the calls that succeeded); after a failed attempt,
+// <route>_failed, <route>_failed_ms and <route>_failures (their kinds, separated by commas).
 func (s *stages) attrs() []any {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -69,6 +94,11 @@ func (s *stages) attrs() []any {
 		c := s.byPath[name]
 		attrs = append(attrs, slog.Int(name+"_calls", c.calls), slog.Float64(name+"_ms", milliseconds(c.http)),
 			slog.Float64(name+"_wait_ms", milliseconds(c.wait)), slog.Float64(name+"_decode_ms", milliseconds(c.decode)))
+		if c.failed > 0 {
+			attrs = append(attrs, slog.Int(name+"_failed", c.failed),
+				slog.Float64(name+"_failed_ms", milliseconds(c.failedTime)),
+				slog.String(name+"_failures", strings.Join(c.failures, ",")))
+		}
 	}
 	return attrs
 }
