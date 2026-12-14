@@ -98,8 +98,8 @@ Proposed order: (a) first, simplest, and the reference that validates the others
   `scripts/build-zones.js` (2026-12-14: 3.1 s for the 3,808 places at 300 s, OSM read included).
 - Measured 2026-12-09 on the PC (`engine walks ~/motis/toulouse.osm.pbf <gtfs> data/pois-toulouse.json`, 5.6 s in all,
   150 MB at most): OSM read in 3.0 s, 920,313 points and 1,001,887 segments, 907,139 nodes and 989,670 segments kept in the
-  largest part (every OSM node of a way is a node of the graph: intersections only would be ~200,000, to do if a search
-  is too slow); all 3,890 stops placed (to the street: median 3 m, max 34 m) and all 3,808 places (median 4 m, max 120 m);
+  largest part (every OSM node of a way was then a node of the graph; reduced to its intersections on 2026-12-14,
+  § The graph reduced to intersections); all 3,890 stops placed (to the street: median 3 m, max 34 m) and all 3,808 places (median 4 m, max 120 m);
   **walks between stops within 10 min: 59,834 pairs** (median 14 per stop, 8 stops with none) in 0.5 s; **places to stops
   within 15 min: 163,512 pairs** (median 37 per place) in 1.4 s; places without any stop within 15 min: 3 bars of 241, 2
   beer gardens of 11, 3 cafés of 257, 38 restaurants of 1,456. Metro B at Carmes to metro A at Esquirol (the user's
@@ -169,7 +169,7 @@ Proposed order: (a) first, simplest, and the reference that validates the others
   So the 100 ms of a request are met for 10 people on foot and transit, the window (connections listed and sorted by
   arrival) aside, which is the same for every request at the same date and meeting time. With 3 people, bars at 19:00:
   15.5 ms (one pass 10.6 ms, alone 13.4). Left to gain if needed: the walks to stops (a Dijkstra on every OSM node;
-  intersections only would be ~5 times fewer nodes), keeping the window from one request to the next.
+  done 2026-12-14, the graph reduced to its intersections), keeping the window from one request to the next.
 - Dependencies: `csv` (GTFS fields may be quoted), `osmpbf`, `serde_json`, `tiny_http` (the HTTP server), `sha2` (the places
   file's version, as the middleware computes it); 47 crates in all with what they need (protobuf, rayon, flate2…). The
   feed is read unzipped: unzipping is the import's job.
@@ -239,8 +239,8 @@ The car was MOTIS's last time computed for the service; with it in the engine, M
 
 The paths drawn on the map, MOTIS's last part in the service (one `/plan` per participant and place shown).
 
-- **The geometry is already in the graph**: a segment joins two consecutive nodes of an OSM way, so the nodes passed
-  follow the streets' shapes, without a shapes file.
+- **The geometry is already in the graph**: a segment follows the OSM nodes of its way (since 2026-12-14 between two
+  intersections, through the points of its pieces), so the path follows the streets' shapes, without a shapes file.
 - **Each search remembers where it came from**: the Dijkstra records, for each node reached, the node it was reached
   from at the best cost (`Search::previous`, 4 bytes a node, kept with the distances by each thread and request). From
   the place's foot on its street, the path goes back node by node to the origin's, then is reversed; the straight lines
@@ -256,7 +256,7 @@ The paths drawn on the map, MOTIS's last part in the service (one `/plan` per pa
 - **Not for the times toward every place** (measured the same day): stopping once every candidate of the type is reached
   would settle 95–100 % of the nodes on foot and by bike (candidates are everywhere within the 90 min), 78–82 % by car,
   and checking hundreds of targets at each step costs more than it saves. The way to faster times is a smaller graph
-  (the intersections only).
+  (the intersections only, done the same day, below).
 - **The walks of the transit trips** (to the first stop, between two lines, from the last stop) follow the streets too:
   one search per distinct starting point (`walks_on_streets`), 15 min at most; a walk the graph cannot draw stays
   straight (a change Tisséo's `transfers.txt` gives between stops our walks do not join).
@@ -277,6 +277,26 @@ The paths drawn on the map, MOTIS's last part in the service (one `/plan` per pa
   Cambo 1.2 KB encoded; an answer of three participants (two by metro, one by bike) 53 KB raw, 5.6 KB gzip; live memory
   unchanged (253 MB with large allocations returned at once; 389 MB resident at start on the PC's 16 threads, the
   predecessors of the paths' searches kept by the allocator, as without the shapes).
+
+## The graph reduced to intersections (2026-12-14)
+
+Decided by the user after the load test (the searches toward every place being most of the engine's work), before
+contraction hierarchies (perhaps for Paris).
+
+- **Nodes**: the points of the largest connected part that join one, three or more OSM segments, or two whose way through
+  differs (another speed or opening each way, a loop back to the point). A loop without any such point gets one of its
+  points as a node. OSM has no tag for an intersection: two ways cross where they share a node, which is how OSM draws
+  them (a missing shared node, a bridge or a mapping error, was a missing crossing before too).
+- **Segments**: the chains of OSM segments (the *pieces*) between two nodes, one cost each way, the sum of the pieces'
+  costs. The pieces stay for placing points (on the closest piece, as before) and drawing paths; a point's place on a
+  segment is its distance from the first node, and the costs to the ends are summed piece by piece, so **every cost is the
+  same as before, to the millimetre or millisecond**. A search records for each node the arc it came by (no longer the
+  previous node: two segments may join the same nodes).
+- **Measured** (PC, the 120 questions of the load test asked twice, one at a time, against the engine before the change):
+  the same 240 answers; nodes 907,139 → 206,407 on foot, ~897,000 → 208,889 by bike, ~598,000 → 124,040 by car (989,670,
+  977,045 and 629,696 pieces); `/v1/times` 53 → 23 ms on average (the street searches 42 → 12 ms: by bike 106 → 29,
+  on foot 32 → 11, by car 47 → 9, summed over the participants), `/v1/paths` 16.6 → 6.4 ms, `/v1/trips` 20 → 18 ms; the
+  engine's memory at most 864 → 532 MB (16 threads); loading unchanged (4.4 s).
 
 ## The HTTP API (2026-12-10)
 

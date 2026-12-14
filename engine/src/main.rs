@@ -177,12 +177,13 @@ fn walks(
     let graph = Graph::new(&network.points, &network.segments);
     println!(
         "OSM read in {read:.1} s: {} points, {} segments; graph built in {:.1} s: {} nodes, {} segments \
-         in its largest connected part",
+         ({} OSM segments) in its largest connected part",
         network.points.len(),
         network.segments.len(),
         start.elapsed().as_secs_f64() - read,
         graph.node_count(),
-        graph.segment_count()
+        graph.segment_count(),
+        graph.piece_count()
     );
     drop(network);
 

@@ -382,13 +382,16 @@ the user.
   ~5 ms a computation.
 - **Where the engine's CPU goes**: the bike 60 % (the search toward every place for the times, then the same search again
   for the paths), walking 16 %, the car 12 %, transit 9 %. The paths weigh 38 %.
-- **Memory**: each parallel search has its arrays over the graph's ~900,000 nodes; once freed, glibc keeps them (an arena
+- **Memory**: each parallel search has its arrays over the graph's ~900,000 nodes (~206,000 since the graph's reduction to
+  intersections); once freed, glibc keeps them (an arena
   per thread), so the engine grows with the load and does not shrink: 516 MB with one client, over the 512 MB limit.
 - One computation of 14.4 s: one call unanswered for 10 s (the call's timeout), retried 2 s later; the engine itself never
   took more than half a second.
 - Decided by the user: the engine's memory to 1.5 GB; **4 computations at once kept** (some room for the machine's other
   services, ~3 % of throughput less); the middleware unchanged. Next: stop the searches once their targets are reached
-  (the paths first), and a graph reduced to intersections.
+  (the paths first), and a graph reduced to intersections. Both done the same day and measured locally (`docs/engine.md`
+  § Street paths and § The graph reduced to intersections): the same answers, the engine's work per computation about
+  halved on the 120 questions, its memory at most 864 → 532 MB; not yet deployed.
 
 ### Deployment of the middleware (2026-11-07)
 

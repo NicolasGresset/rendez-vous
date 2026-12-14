@@ -28,7 +28,7 @@ This file is excluded from the deployment (`.vercelignore`) but versioned on Git
 
 - `engine/` (2026-12-09): the home-made routing engine in Rust, walking and transit first (`docs/engine.md`: the problem, bounds,
   trade-offs); for now loads an unzipped GTFS feed and lists the connections of a window (`cargo run --release -- stats <dir>
-  <YYYYMMDD> [HH:MM HH:MM]`), builds the walking graph from OSM and the walks between stops and from places to stops
+  <YYYYMMDD> [HH:MM HH:MM]`), builds the walking graph from OSM (reduced to its intersections since 2026-12-14, the same costs) and the walks between stops and from places to stops
   (`walks <osm.pbf> <gtfs-dir> <places.json> [<stop> <stop>]`, measures in `docs/engine.md`), and Connection Scan at a fixed
   departure (`route <osm.pbf> <gtfs-dir> <YYYYMMDD> <HH:MM> <lat,lon> <lat,lon>`) and the profile of one participant toward
   every place (`profile <osm.pbf> <gtfs-dir> <places.json> <YYYYMMDD> <HH:MM> <lat,lon> [category or place id]`); `zone-walks <osm.pbf> <places.json> <seconds>`
