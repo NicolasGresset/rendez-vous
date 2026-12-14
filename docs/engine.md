@@ -376,6 +376,11 @@ listens (127.0.0.1:8091 by default). Contract validated by the user on 2026-12-0
   the middleware's; `gtfs`: the timetable's first and last days, `20261207-20270110`, Tisséo's feed having no
   `feed_info.txt`; each other feed's name and days after it, `20261207-20270110 sncf 20261213-20270531`) and `days` (the
   first feed's).
+- `POST /v1/reload` (2026-12-14), from the loopback only (404 otherwise): reads the files again from the same paths and
+  serves them without a restart; answers once done with `/v1/health`'s body, 409 `reload_in_progress` during another,
+  500 `reload_failed` when the load fails (the reason in the log, the old data still served). `engine reload
+  [address:port]` asks it, as `engine health` asks the health (`docs/architecture.md` § The engine's data reloaded
+  without a restart).
 - `POST /v1/times` {`meetingTime` "YYYY-MM-DDTHH:MM" Toulouse time, a day of the timetable; `placeType` station | bar | cafe |
   restaurant; `participants` 1–10 of {`lat`, `lon`, `walk`, `transit`, `bike` and `car` (optional, false by default: a
   middleware of before them asks without)}} → {`places`, `gtfs`, `times`: per participant {`walk`: [seconds | null] | null,

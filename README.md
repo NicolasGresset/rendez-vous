@@ -68,6 +68,7 @@ cargo run --release -- route <extract.osm.pbf> <unzipped-gtfs-dir> 20261215 18:0
 cargo run --release -- profile <extract.osm.pbf> <unzipped-gtfs-dir> ../data/pois-toulouse.json 20261215 19:00 43.5799,1.4420 amenity=bar
 cargo run --release -- serve <extract.osm.pbf> <unzipped-gtfs-dir> ../data/pois-toulouse.json   # HTTP API on 127.0.0.1:8091
 curl -s localhost:8091/v1/health
+cargo run --release -- reload                 # the running engine reads its files again, without a restart
 ```
 
 Tests (not deployed; the site itself still has no dependency and no build step):

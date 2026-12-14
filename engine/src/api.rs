@@ -60,7 +60,8 @@ pub fn handle(engine: &Engine, method: &str, path: &str, body: Option<&[u8]>) ->
     }
 }
 
-fn health(engine: &Engine) -> Value {
+/// The data versions and the timetable's days.
+pub fn health(engine: &Engine) -> Value {
     let days = engine
         .days()
         .map(|(first, last)| json!([first.to_string(), last.to_string()]));

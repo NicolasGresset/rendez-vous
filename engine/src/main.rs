@@ -17,12 +17,16 @@
 //!   the work of a request for k participants on foot and transit (the people of the groups taken
 //!   k at a time), each participant scanned alone, then all in one pass.
 //! - `engine serve <osm.pbf> <gtfs-dirs> <places.json> [address:port]`: the HTTP API (`api.rs`),
-//!   on 127.0.0.1:8091 by default.
+//!   on 127.0.0.1:8091 by default; `POST /v1/reload`, from the machine itself only (the
+//!   container's), reads the files again and serves them without a restart (`live.rs`).
 //! - `engine zone-walks <osm.pbf> <places.json> <seconds>`: the walks of at most that many seconds
 //!   between the candidate places, as JSON on the standard output (`places::walks_between_places`),
 //!   for the zones of `scripts/build-zones.js`; what it did on the error output.
 //! - `engine health [address:port]`: exits 0 when the service there answers `GET /v1/health` with 200
 //!   (127.0.0.1:8091 by default). Docker's health check: the image has no shell nor HTTP client.
+//! - `engine reload [address:port]`: asks the service there to read its files again (`POST
+//!   /v1/reload`), waits for it, prints its new versions and exits 0 once it serves them; else 1,
+//!   the old data still served.
 //!
 //! `<gtfs-dirs>`: one unzipped feed, or several separated by commas, the network's first
 //! (`gtfs/,sncf/`: Tisséo's, then the SNCF's cut to its area; `Feed::load_all`).
@@ -32,10 +36,11 @@ use std::io::Read;
 use std::path::Path;
 use std::process::ExitCode;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use engine::api;
 use engine::engine::Engine;
+use engine::live::{Live, ReloadError};
 
 use engine::csa::{self, Changes, Step};
 use engine::date::Date;
@@ -55,6 +60,7 @@ const USAGE: &str = "usage:
   engine serve <osm.pbf> <gtfs-dirs> <places.json> [address:port]
   engine zone-walks <osm.pbf> <places.json> <seconds>
   engine health [address:port]
+  engine reload [address:port]
 <gtfs-dirs>: unzipped feeds separated by commas, the network's first";
 
 /// Walks between stops, and between a place and a stop (stated by the user 2026-12-09).
@@ -90,6 +96,8 @@ fn main() -> ExitCode {
         ["zone-walks", osm, places, seconds] => zone_walks(osm, places, seconds),
         ["health"] => health("127.0.0.1:8091"),
         ["health", address] => health(address),
+        ["reload"] => reload("127.0.0.1:8091"),
+        ["reload", address] => reload(address),
         _ => Err(USAGE.to_string()),
     };
     match outcome {
@@ -880,43 +888,106 @@ fn bench(
 /// working memory.
 fn serve(osm_path: &str, gtfs: &str, places_path: &str, address: &str) -> Result<(), String> {
     let start = Instant::now();
-    let engine = Engine::load(
-        Path::new(osm_path),
-        &feed_dirs(gtfs),
-        Path::new(places_path),
-    )
+    let (osm_path, gtfs, places_path) = (
+        osm_path.to_string(),
+        gtfs.to_string(),
+        places_path.to_string(),
+    );
+    // The same paths at each reload: engine-update puts the new files there before asking
+    let live = Live::new(move || {
+        Engine::load(
+            Path::new(&osm_path),
+            &feed_dirs(&gtfs),
+            Path::new(&places_path),
+        )
+    })
     .map_err(|e| e.to_string())?;
     let server = tiny_http::Server::http(address).map_err(|e| format!("{address}: {e}"))?;
-    let (engine, server) = (Arc::new(engine), Arc::new(server));
+    let (live, server) = (Arc::new(live), Arc::new(server));
     let workers = std::thread::available_parallelism().map_or(2, |n| n.get());
+    let engine = live.get();
     eprintln!(
         "ready in {:.1} s, listening on {address} with {workers} threads (places {}, GTFS {})",
         start.elapsed().as_secs_f64(),
         engine.places_version,
         engine.gtfs_version
     );
+    drop(engine);
     // The other threads, then this one, take requests as they come.
     for _ in 1..workers {
-        let (engine, server) = (Arc::clone(&engine), Arc::clone(&server));
-        std::thread::spawn(move || work(&engine, &server));
+        let (live, server) = (Arc::clone(&live), Arc::clone(&server));
+        std::thread::spawn(move || work(&live, &server));
     }
-    work(&engine, &server)
+    work(&live, &server)
 }
 
-fn work(engine: &Engine, server: &tiny_http::Server) -> ! {
+fn work(live: &Live<Engine>, server: &tiny_http::Server) -> ! {
     loop {
         match server.recv() {
-            Ok(request) => respond(engine, request),
+            Ok(request) => respond(live, request),
             Err(e) => eprintln!("receiving a request: {e}"),
         }
     }
 }
 
+/// `POST /v1/reload`: from the machine itself only (in Docker, a `docker exec` of `engine
+/// reload`; the middleware, on another container, is refused as for an unknown path). Answers
+/// once the new data is served, with its health; the error itself goes to the log only.
+fn reload_request(live: &Live<Engine>, method: &str, local: bool) -> api::Answer {
+    let error =
+        |status: u16, code: &str| (status, serde_json::json!({ "error": code }).to_string());
+    if !local {
+        return error(404, "not_found");
+    }
+    if method != "POST" {
+        return error(405, "method_not_allowed");
+    }
+    let start = Instant::now();
+    eprintln!("reloading the data");
+    match live.reload() {
+        Ok(engine) => {
+            release_free_memory();
+            eprintln!(
+                "reloaded in {:.1} s (places {}, GTFS {})",
+                start.elapsed().as_secs_f64(),
+                engine.places_version,
+                engine.gtfs_version
+            );
+            (200, api::health(&engine).to_string())
+        }
+        Err(ReloadError::Busy) => error(409, "reload_in_progress"),
+        Err(ReloadError::Failed(e)) => {
+            eprintln!("reload failed, the old data still served: {e}");
+            error(500, "reload_failed")
+        }
+    }
+}
+
+/// Gives the memory freed by the old data back to the system. glibc keeps memory freed in the
+/// allocation arena of the thread that took it (one per thread taking requests, as many as the
+/// cores), for that thread's next needs: each reload, run by any of them, would otherwise keep
+/// the old data's ~400 MB (measured: +400 MB a reload, 3.2 GB after 7). `malloc_trim` is a C
+/// function of glibc that Rust's standard library does not wrap: declared here, and `unsafe`
+/// because the compiler cannot check a foreign function (this one takes a number and touches no
+/// Rust memory).
+#[cfg(target_env = "gnu")]
+fn release_free_memory() {
+    extern "C" {
+        fn malloc_trim(pad: usize) -> i32;
+    }
+    unsafe {
+        malloc_trim(0);
+    }
+}
+
+#[cfg(not(target_env = "gnu"))]
+fn release_free_memory() {}
+
 /// Reads a request's body (`api::MAX_BODY` at most), answers it, and logs one line: method,
 /// path when it is one of the API's, status, time, then the time of each stage of the
 /// computation (`stages`, such as `| walk 12.0 profiles 30.5`; walk, bike and car: the work
 /// summed over the participants or origins, spread over threads). Nothing of the body is logged.
-fn respond(engine: &Engine, mut request: tiny_http::Request) {
+fn respond(live: &Live<Engine>, mut request: tiny_http::Request) {
     let start = Instant::now();
     stages::take();
     let method = request.method().as_str().to_string();
@@ -927,9 +998,15 @@ fn respond(engine: &Engine, mut request: tiny_http::Request) {
         .take(api::MAX_BODY as u64 + 1)
         .read_to_end(&mut body);
     let (status, text) = match read {
+        Ok(_) if path == "/v1/reload" => {
+            let local = request.remote_addr().is_some_and(|a| a.ip().is_loopback());
+            reload_request(live, &method, local)
+        }
         Ok(_) => {
             let body = (body.len() <= api::MAX_BODY).then_some(body.as_slice());
-            api::handle(engine, &method, &path, body)
+            // Kept to the request's end, even if a reload swaps the data meanwhile
+            let engine = live.get();
+            api::handle(&engine, &method, &path, body)
         }
         Err(_) => (400, r#"{"error":"bad_request"}"#.to_string()),
     };
@@ -940,7 +1017,14 @@ fn respond(engine: &Engine, mut request: tiny_http::Request) {
     if let Err(e) = request.respond(response) {
         eprintln!("answering a request: {e}");
     }
-    let known = ["/v1/health", "/v1/times", "/v1/trips", "/v1/paths"].contains(&path.as_str());
+    let known = [
+        "/v1/health",
+        "/v1/times",
+        "/v1/trips",
+        "/v1/paths",
+        "/v1/reload",
+    ]
+    .contains(&path.as_str());
     let spent: String = stages::take()
         .iter()
         .map(|(name, d)| format!(" {name} {:.1}", d.as_secs_f64() * 1000.0))
@@ -957,35 +1041,49 @@ fn respond(engine: &Engine, mut request: tiny_http::Request) {
     );
 }
 
-/// Asks the service at `address` its health: `Ok` when it answers 200 within 2 s. A plain HTTP/1.0
-/// request on a socket: the only client the engine needs, so no HTTP client crate.
+/// Asks the service at `address` its health: `Ok` when it answers 200 within 2 s.
 fn health(address: &str) -> Result<(), String> {
+    ask(address, "GET /v1/health", Duration::from_secs(2)).map(|_| ())
+}
+
+/// Asks the service at `address` to read its files again, and prints its new versions. Loading
+/// takes some 20 s on Toulouse: 5 min allowed.
+fn reload(address: &str) -> Result<(), String> {
+    let versions = ask(address, "POST /v1/reload", Duration::from_secs(300))?;
+    println!("{versions}");
+    Ok(())
+}
+
+/// Sends `request` (method and path, no body) to the service at `address` and returns the body of
+/// its answer when its status is 200. A plain HTTP/1.0 request on a socket: the only client the
+/// engine needs, so no HTTP client crate.
+fn ask(address: &str, request: &str, timeout: Duration) -> Result<String, String> {
     use std::io::Write;
     use std::net::{TcpStream, ToSocketAddrs};
-    use std::time::Duration;
 
-    let timeout = Duration::from_secs(2);
     let socket = address
         .to_socket_addrs()
         .map_err(|e| format!("{address}: {e}"))?
         .next()
         .ok_or(format!("{address}: no address"))?;
-    let mut stream =
-        TcpStream::connect_timeout(&socket, timeout).map_err(|e| format!("{address}: {e}"))?;
+    let mut stream = TcpStream::connect_timeout(&socket, Duration::from_secs(2))
+        .map_err(|e| format!("{address}: {e}"))?;
     stream
         .set_read_timeout(Some(timeout))
         .map_err(|e| e.to_string())?;
+    // HTTP/1.0: the service closes the connection after its answer, which ends the read
     stream
-        .write_all(b"GET /v1/health HTTP/1.0\r\n\r\n")
+        .write_all(format!("{request} HTTP/1.0\r\nContent-Length: 0\r\n\r\n").as_bytes())
         .map_err(|e| e.to_string())?;
     let mut answer = String::new();
     stream
-        .take(4096)
+        .take(64 * 1024)
         .read_to_string(&mut answer)
         .map_err(|e| e.to_string())?;
     let status = answer.lines().next().unwrap_or("");
+    let body = answer.split_once("\r\n\r\n").map_or("", |(_, body)| body);
     match status.split_whitespace().nth(1) {
-        Some("200") => Ok(()),
-        _ => Err(format!("{address}: {status}")),
+        Some("200") => Ok(body.to_string()),
+        _ => Err(format!("{address}: {status} {body}")),
     }
 }

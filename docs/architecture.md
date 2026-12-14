@@ -173,14 +173,23 @@ before switching (as for the port to Go, 2026-11-08). The isolation stays: two p
 engine never exposed. Steps: the method in the engine and the comparison; Go switched to the new route; the Go code no
 longer used and the places file of its image removed.
 
-### The engine's data reloaded without a restart (decided by the user 2026-12-14, to do)
+### The engine's data reloaded without a restart (decided by the user 2026-12-14, done the same day)
 
-Every night the new timetable meant restarting the engine (a few seconds without it, the requests in flight cut). Now:
-the engine keeps its data behind an `Arc` it can replace; `engine-update` asks it to reload (`docker exec … /engine
-reload`, which calls the engine from inside its container, as `/engine health` does; the route accepts only requests
-from `127.0.0.1`); the engine loads the new generation on a thread of its own, then switches: requests in flight finish
-on the old data, the next ones use the new. Both are in memory meanwhile (~400–500 MB more, within the 1.5 GB). The
-check after the switch reads the timetable's days from `/v1/health`. Independent of the merge above.
+Every night the new timetable meant restarting the engine (a few seconds without it, the requests in flight cut). Now
+the engine keeps its data behind an `Arc` it can replace (`engine/src/live.rs`); `engine-update` asks it to reload
+(`/engine reload` run inside its container, as `/engine health` is; `POST /v1/reload` answers only the loopback, a
+request from another container gets 404 as an unknown path). The engine loads the new generation from the same paths
+on a thread of its own, then switches: requests in flight finish on the old data, the next ones use the new; the
+answer comes once the old data is freed, with the new versions (`/v1/health`'s). A failed load changes nothing: the old
+data stays served, the command exits 1 and `engine-update` only renames its folders back. One reload at a time (another
+gets 409). Independent of the merge above.
+
+Measured on the PC (Toulouse, 16 threads): 4.5 s a reload; 40 requests sent during reloads all answered (57 ms at most);
+memory 390 MB at rest, 877 MB at the peak of a reload (both generations), within the 1.5 GB. A first version gained
+400 MB a reload (3.2 GB after 7): glibc keeps memory freed in the allocation arena of the thread that took it, and each
+reload ran on another of the threads taking requests. Now the load runs on a thread that ends with it (a new thread
+takes the arena a finished one left, so each load reuses the room of the one before) and `malloc_trim` gives the free
+pages back afterwards: 350–390 MB over 20 reloads.
 
 ### Zones stay precomputed offline
 
@@ -477,7 +486,7 @@ core. Alone (one client), by place type: bars 55 ms, cafés 53, restaurants 63, 
   closed after it (`DisableKeepAlives`), so a thread is freed after each answer: no loss in 5 local bursts of 100,
   throughput unchanged (1,482 against 1,454 a minute alone, 4,625 against 4,560 at 8, the PC). To deploy.
 - Next, already decided: the method in the engine (the trips reusing the times' profile scan: about 8 % of the
-  engine's work saved) and the data reloaded without a restart.
+  engine's work saved) and the data reloaded without a restart (done since).
 
 ### Deployment of the middleware (2026-11-07)
 

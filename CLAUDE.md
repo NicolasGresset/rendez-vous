@@ -38,7 +38,7 @@ This file is excluded from the deployment (`.vercelignore`) but versioned on Git
   `csa::profiles_of_group`); results in `docs/engine.md`; since 2026-12-14 a day's connections are listed once and kept (`csa::Day`, the last 3 days),
   and a request's bike and car searches run beside its walks and transit scan (`docs/engine.md` § The day's connections kept). `serve <osm.pbf> <gtfs-dir> <places.json> [address:port]` (2026-12-10): the
   HTTP API for the middleware (`src/api.rs`, `src/engine.rs`: `GET /v1/health`, `POST /v1/times` every candidate of a type in the places
-  file's order, `POST /v1/trips` with a simple trace, times in seconds from the meeting time; port 8091). Since 2026-12-13 the middleware
+  file's order, `POST /v1/trips` with a simple trace, times in seconds from the meeting time; port 8091; `POST /v1/reload` from the loopback only, `engine reload`: the files read again without a restart, `src/live.rs`, 2026-12-14). Since 2026-12-13 the middleware
   calls it for walk and transit, and bike and car since 2026-12-13 (`middleware/engine.go`, `ENGINE_URL`; and the street paths (`POST /v1/paths`, the transit walks along the streets too): the service no longer calls MOTIS; car graph reduced to its largest strongly connected part; method (a): the zones kept,
   no fallback on MOTIS), checked locally by the integration tests (they need `ENGINE_URL`, default localhost:8091, and no MOTIS; the local MOTIS of
   `~/motis/kesako/data`, the oracle, listens on 8081 and has `onetomany_max_many: 4000`); image by `.github/workflows/engine.yml` (`engine/Dockerfile`, glibc on distroless `cc`: musl was 15-20 % slower), data in
