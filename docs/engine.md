@@ -248,6 +248,15 @@ The paths drawn on the map, MOTIS's last part in the service (one `/plan` per pa
   way as `Graph::distance` does (`Graph::best`), so **the path drawn is the trip timed**.
 - **One search per participant and mode** for all the places shown (`Engine::paths`, in parallel), where MOTIS took
   one call per pair. One leg per trip (as MOTIS's), polyline precision 5 (about a metre), every node kept.
+- **Stopped once its places are reached** (2026-12-14, after the load test, where the paths took 38 % of the engine's
+  CPU): `Graph::walk_toward` runs the same Dijkstra but stops at the first node taken from the heap whose distance, plus
+  the straight line to each place, is no less than the best way known to it (every way still to come passes through a
+  node at least that far). Measured on the 120 questions of the load test, on the PC: the same 240 answers, a paths call
+  2.5 times faster (mean 49 → 19 ms), its work 6 times smaller on foot, 3.4 by bike, 2.8 by car.
+- **Not for the times toward every place** (measured the same day): stopping once every candidate of the type is reached
+  would settle 95–100 % of the nodes on foot and by bike (candidates are everywhere within the 90 min), 78–82 % by car,
+  and checking hundreds of targets at each step costs more than it saves. The way to faster times is a smaller graph
+  (the intersections only).
 - **The walks of the transit trips** (to the first stop, between two lines, from the last stop) follow the streets too:
   one search per distinct starting point (`walks_on_streets`), 15 min at most; a walk the graph cannot draw stays
   straight (a change Tisséo's `transfers.txt` gives between stops our walks do not join).

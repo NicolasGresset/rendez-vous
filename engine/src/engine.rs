@@ -439,7 +439,8 @@ impl Engine {
 
     /// For each request (an origin, a candidate's id and a mode), the trip on the streets as
     /// `times` counts it, with its path; `None` out of reach (90 min on foot or by bike, 60 by
-    /// car) or too far from any street. One search per distinct origin and mode, in parallel.
+    /// car) or too far from any street. One search per distinct origin and mode, in parallel,
+    /// each stopped once its places are reached.
     ///
     /// # Panics
     /// On an id that is not a candidate (check with `knows`).
@@ -480,7 +481,9 @@ impl Engine {
                         members.iter().map(|&k| (k, None)).collect::<Vec<_>>(),
                     );
                 };
-                graph.walk(search, &snapped, max);
+                // Only these places matter: the search stops once their best ways are known.
+                let targets: Vec<Snap> = members.iter().filter_map(|&k| placed(k)).collect();
+                graph.walk_toward(search, &snapped, max, &targets);
                 let found = members
                     .iter()
                     .map(|&k| {

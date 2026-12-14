@@ -343,6 +343,35 @@ impl Graph {
     /// Fills `search` with the cost from `from` to every node within `max` (the straight line
     /// to the street included): for the walking graph, the distance in millimetres.
     pub fn walk(&self, search: &mut Search, from: &Snap, max: u32) {
+        self.search(search, from, max, |_, _| false);
+    }
+
+    /// As `walk`, but stops as soon as the best way to each of `targets` is known: `distance` and
+    /// `path` then answer for these targets only (other points may be left with a longer way, or
+    /// none). For a few targets close to the origin, a fraction of the work.
+    pub fn walk_toward(&self, search: &mut Search, from: &Snap, max: u32, targets: &[Snap]) {
+        let mut pending: Vec<&Snap> = targets.iter().collect();
+        self.search(search, from, max, |search, reached| {
+            // A target is settled once its best way known so far costs no more than any way still
+            // to come: every such way passes through a node at least `reached` away, then a
+            // part of the target's segment and the straight line to it, both never negative.
+            pending.retain(|to| {
+                self.best(search, from, to, u32::MAX)
+                    .is_none_or(|(cost, _)| cost > reached.saturating_add(self.off_graph(to)))
+            });
+            pending.is_empty()
+        });
+    }
+
+    /// Dijkstra from `from` within `max`, until the nodes run out or `done(search, distance)`,
+    /// asked at each node taken from the heap with its distance, says to stop.
+    fn search(
+        &self,
+        search: &mut Search,
+        from: &Snap,
+        max: u32,
+        mut done: impl FnMut(&Search, u32) -> bool,
+    ) {
         search.reset(self.node_count());
         let (a, b) = self.segments[from.segment as usize];
         let length = self.segment_length[from.segment as usize];
@@ -359,9 +388,16 @@ impl Graph {
                 NO_NODE,
             );
         }
+        if done(search, 0) {
+            return;
+        }
         while let Some(Reverse((distance, node))) = search.heap.pop() {
             if distance > search.distance[node as usize] {
                 continue; // an older, longer entry for a node reached since by a shorter way
+            }
+            search.settled += 1;
+            if done(search, distance) {
+                return;
             }
             let edges = self.first[node as usize] as usize..self.first[node as usize + 1] as usize;
             for edge in edges {
@@ -467,6 +503,8 @@ pub struct Search {
     previous: Vec<u32>,
     touched: Vec<u32>,
     heap: BinaryHeap<Reverse<(u32, u32)>>,
+    /// The nodes taken from the heap by the last search: its work.
+    settled: usize,
 }
 
 impl Search {
@@ -481,6 +519,12 @@ impl Search {
         }
         self.touched.clear();
         self.heap.clear();
+        self.settled = 0;
+    }
+
+    /// The nodes the last search settled (took from its heap): a measure of its work.
+    pub fn settled(&self) -> usize {
+        self.settled
     }
 
     /// Records a distance to a node, reached from `previous`, if it is within `max` and shorter
@@ -926,6 +970,139 @@ mod tests {
             None,
             "beyond the limit"
         );
+    }
+
+    #[test]
+    fn a_search_toward_targets_stops_early_with_the_same_ways() {
+        // A street of 2 km eastwards, a point every 10 m; from its start, targets at 95 and 305 m.
+        let (lat, lon) = (43.6, 1.44);
+        let points: Vec<(f64, f64)> = (0..=200)
+            .map(|i| (lat, lon + east(10.0 * i as f64)))
+            .collect();
+        let segments: Vec<(u32, u32)> = (0..200).map(|i| (i, i + 1)).collect();
+        let graph = Graph::new(&points, &segments);
+        let at = |metres: f64| graph.snap(lat + north(3.0), lon + east(metres)).unwrap();
+        let (from, targets) = (at(0.0), [at(95.0), at(305.0)]);
+        let max = reach(3600);
+        let mut search = Search::default();
+        graph.walk(&mut search, &from, max);
+        let everywhere = search.settled();
+        let full: Vec<_> = targets
+            .iter()
+            .map(|t| {
+                (
+                    graph.distance(&search, &from, t, max),
+                    graph.path(&search, &from, t, max),
+                )
+            })
+            .collect();
+        graph.walk_toward(&mut search, &from, max, &targets);
+        let toward: Vec<_> = targets
+            .iter()
+            .map(|t| {
+                (
+                    graph.distance(&search, &from, t, max),
+                    graph.path(&search, &from, t, max),
+                )
+            })
+            .collect();
+        assert_eq!(toward, full);
+        assert_eq!(everywhere, 201);
+        assert!(search.settled() <= 33, "{} nodes settled", search.settled());
+        // No target: nothing to search.
+        graph.walk_toward(&mut search, &from, max, &[]);
+        assert_eq!(search.settled(), 0);
+    }
+
+    #[test]
+    fn a_search_toward_targets_waits_for_shorter_ways() {
+        // 0 —— 2 —— 3 eastwards (200 m, then 100 m); 0-2 slow (0.6 mm per unit: 333,333 units),
+        // the detour by 1, 100 m north of the middle, at 1 mm per unit (2 x 141,421). A target at
+        // 250 m: reached first through the slow street, best by the detour.
+        let (lat, lon) = (43.6, 1.44);
+        let points = [
+            (lat, lon),
+            (lat + north(100.0), lon + east(100.0)),
+            (lat, lon + east(200.0)),
+            (lat, lon + east(300.0)),
+        ];
+        let link = |a, b, speed| Link {
+            a,
+            b,
+            forward: Some(speed),
+            backward: Some(speed),
+        };
+        let links = [
+            link(0, 2, 0.6),
+            link(0, 1, 1.0),
+            link(1, 2, 1.0),
+            link(2, 3, 1.0),
+        ];
+        let graph = Graph::with_links(&points, &links, 1.0);
+        let from = graph.snap(lat, lon + east(1.0)).unwrap();
+        let to = graph.snap(lat + north(3.0), lon + east(250.0)).unwrap();
+        let max = u32::MAX - 1;
+        let mut search = Search::default();
+        graph.walk(&mut search, &from, max);
+        let full = graph.distance(&search, &from, &to, max).unwrap();
+        assert!(
+            full.abs_diff(1_000 + 282_843 + 50_000 + 3_000) <= 3_000,
+            "{full}"
+        );
+        graph.walk_toward(&mut search, &from, max, &[to]);
+        assert_eq!(graph.distance(&search, &from, &to, max), Some(full));
+    }
+
+    #[test]
+    fn a_search_toward_targets_through_one_way_streets() {
+        // The loop of `one_way_segments_and_costs`: 0 -> 1 both ways, 1 -> 2 -> 3 -> 0 one way.
+        let (lat, lon) = (43.6, 1.44);
+        let points = [
+            (lat, lon),
+            (lat, lon + east(100.0)),
+            (lat, lon + east(200.0)),
+            (lat - north(300.0), lon + east(100.0)),
+        ];
+        let link = |a, b, backward| Link {
+            a,
+            b,
+            forward: Some(1.0),
+            backward,
+        };
+        let links = [
+            link(0, 1, Some(1.0)),
+            link(1, 2, None),
+            link(2, 3, None),
+            link(3, 0, None),
+        ];
+        let graph = Graph::with_links(&points, &links, 0.5);
+        let places: Vec<Snap> = [
+            (0.0, 30.0),
+            (0.0, 120.0),
+            (0.0, 180.0),
+            (-150.0, 150.0),
+            (-100.0, 20.0),
+        ]
+        .iter()
+        .map(|&(n, e)| graph.snap(lat + north(n), lon + east(e)).unwrap())
+        .collect();
+        let max = u32::MAX - 1;
+        let mut search = Search::default();
+        for from in &places {
+            for to in &places {
+                graph.walk(&mut search, from, max);
+                let full = (
+                    graph.distance(&search, from, to, max),
+                    graph.path(&search, from, to, max),
+                );
+                graph.walk_toward(&mut search, from, max, std::slice::from_ref(to));
+                let toward = (
+                    graph.distance(&search, from, to, max),
+                    graph.path(&search, from, to, max),
+                );
+                assert_eq!(toward, full, "{from:?} -> {to:?}");
+            }
+        }
     }
 
     #[test]
