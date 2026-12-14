@@ -17,6 +17,7 @@
 
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Walking speed, 5 km/h (stated by the user 2026-12-09), in millimetres per second.
 pub const WALK_SPEED: f64 = 5_000_000.0 / 3600.0;
@@ -939,8 +940,13 @@ pub fn walks_between(
     })
 }
 
-/// `work` on every item, the items shared between as many threads as the machine has cores,
+/// `work` on every item, on as many threads as the machine has cores (fewer for fewer items),
 /// each thread with its own `Search`; the results in the items' order.
+///
+/// Each thread takes the next item not taken yet, until none is left: items of unequal work (a
+/// bike search takes twice a car's) keep every thread busy until the end, which fixed shares of
+/// the items would not. The next item is a counter shared by the threads (`AtomicUsize`:
+/// `fetch_add` hands each number out once, without a lock).
 ///
 /// `std::thread::scope` lets the threads borrow `items` and `work` (they are sure to end
 /// before the function returns), so nothing needs to be copied or wrapped in an `Arc`.
@@ -948,26 +954,35 @@ pub fn in_parallel<T: Sync, R: Send>(
     items: &[T],
     work: impl Fn(&mut Search, &T) -> R + Sync,
 ) -> Vec<R> {
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
-    let chunk = items.len().div_ceil(threads).max(1);
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let next = AtomicUsize::new(0);
+    let mut results: Vec<Option<R>> = items.iter().map(|_| None).collect();
     std::thread::scope(|scope| {
-        let handles: Vec<_> = items
-            .chunks(chunk)
-            .map(|part| {
-                let work = &work;
+        let handles: Vec<_> = (0..cores.min(items.len()))
+            .map(|_| {
+                let (work, next) = (&work, &next);
                 scope.spawn(move || {
                     let mut search = Search::default();
-                    part.iter()
-                        .map(|item| work(&mut search, item))
-                        .collect::<Vec<R>>()
+                    let mut done = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(item) = items.get(i) else { break };
+                        done.push((i, work(&mut search, item)));
+                    }
+                    done
                 })
             })
             .collect();
-        handles
-            .into_iter()
-            .flat_map(|h| h.join().expect("a walking thread panicked"))
-            .collect()
-    })
+        for handle in handles {
+            for (i, result) in handle.join().expect("a walking thread panicked") {
+                results[i] = Some(result);
+            }
+        }
+    });
+    results
+        .into_iter()
+        .map(|r| r.expect("every item is taken by a thread"))
+        .collect()
 }
 
 /// Which nodes belong to the largest strongly connected part of the directed graph of `arcs`.

@@ -4,8 +4,9 @@
 
 use std::path::{Path, PathBuf};
 
+use engine::csa::{by_arrival, by_departure, Day};
 use engine::date::Date;
-use engine::gtfs::{Connection, Feed};
+use engine::gtfs::{Connection, Feed, Run};
 
 const DAY: i32 = 24 * 3600;
 
@@ -182,11 +183,10 @@ fn errors_name_the_file_and_the_line() {
     assert!(error.contains("routes.txt"), "{error}");
 }
 
-#[test]
-fn hops_within_the_same_minute_keep_their_order() {
-    // 40 stops passed within the same minute, as a bus does along a street: the hops all have
-    // the same departure and arrival, and must stay in the trip's order. Earlier trips listed
-    // after it make the sort move things around.
+/// 40 stops passed within the same minute, as a bus does along a street: the hops all have the
+/// same departure and arrival, and must stay in the trip's order. Earlier trips listed after it
+/// make the sort move things around.
+fn within_the_same_minute() -> Feed {
     let mut stops = String::from("stop_id,stop_name,stop_lat,stop_lon\n");
     let mut stop_times =
         String::from("trip_id,arrival_time,departure_time,stop_id,stop_sequence\n");
@@ -216,7 +216,12 @@ fn hops_within_the_same_minute_keep_their_order() {
             ("stop_times.txt", &stop_times),
         ],
     );
-    let feed = Feed::load(&dir).unwrap();
+    Feed::load(&dir).unwrap()
+}
+
+#[test]
+fn hops_within_the_same_minute_keep_their_order() {
+    let feed = within_the_same_minute();
     let (connections, _) = feed.connections(date("20261215"), 0, DAY);
     let from: Vec<u32> = connections
         .iter()
@@ -224,6 +229,55 @@ fn hops_within_the_same_minute_keep_their_order() {
         .map(|c| c.from)
         .collect();
     assert_eq!(from, (0..39).collect::<Vec<u32>>());
+}
+
+/// A connection as a request sees it: its hop, its trip and the trip's service day.
+fn ridden(
+    feed: &Feed,
+    runs: &[Run],
+    connections: &[Connection],
+) -> Vec<(u32, u32, i32, i32, String, Date)> {
+    connections
+        .iter()
+        .map(|c| {
+            let run = runs[c.run as usize];
+            let trip = feed.trips[run.trip as usize].id.clone();
+            (c.from, c.to, c.departure, c.arrival, trip, run.service_day)
+        })
+        .collect()
+}
+
+#[test]
+fn a_window_cut_from_the_day_is_the_feeds() {
+    // Every meeting of the day, each quarter hour: the window of [meeting − 90 min, meeting +
+    // 10 min] cut from the day's connections holds the feed's, in the same order by arrival, and
+    // by departure once sorted back; the day before's trips included (Tuesday).
+    let mini = mini();
+    let minute = within_the_same_minute();
+    for (feed, day) in [
+        (&mini, "20261214"),
+        (&mini, "20261215"),
+        (&minute, "20261215"),
+    ] {
+        let date = date(day);
+        let whole = Day::new(feed, date, -hm(1, 30), DAY + hm(0, 10));
+        for quarter in 0..96 {
+            let meeting = quarter * 15 * 60;
+            let (from, to) = (meeting - hm(1, 30), meeting + hm(0, 10));
+            let (connections, runs) = feed.connections(date, from, to);
+            let window = whole.window(from, to);
+            assert_eq!(
+                ridden(feed, &whole.runs, &window),
+                ridden(feed, &runs, &by_arrival(&connections)),
+                "{day}, meeting at {meeting} s, by arrival"
+            );
+            assert_eq!(
+                ridden(feed, &whole.runs, &by_departure(&window)),
+                ridden(feed, &runs, &connections),
+                "{day}, meeting at {meeting} s, by departure"
+            );
+        }
+    }
 }
 
 #[test]

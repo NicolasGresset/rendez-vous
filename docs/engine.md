@@ -174,7 +174,8 @@ Proposed order: (a) first, simplest, and the reference that validates the others
   So the 100 ms of a request are met for 10 people on foot and transit, the window (connections listed and sorted by
   arrival) aside, which is the same for every request at the same date and meeting time. With 3 people, bars at 19:00:
   15.5 ms (one pass 10.6 ms, alone 13.4). Left to gain if needed: the walks to stops (a Dijkstra on every OSM node;
-  done 2026-12-14, the graph reduced to its intersections), keeping the window from one request to the next.
+  done 2026-12-14, the graph reduced to its intersections), keeping the window from one request to the next (done
+  2026-12-14, § The day's connections kept).
 - Dependencies: `csv` (GTFS fields may be quoted), `osmpbf`, `serde_json`, `tiny_http` (the HTTP server), `sha2` (the places
   file's version, as the middleware computes it); 47 crates in all with what they need (protobuf, rayon, flate2…). The
   feed is read unzipped: unzipping is the import's job.
@@ -404,7 +405,8 @@ listens (127.0.0.1:8091 by default). Contract validated by the user on 2026-12-0
   (method, path if one of the API's, status, time), nothing of the body; since 2026-12-14, followed by the time of each stage
   (`src/stages.rs`, for the load test): `POST /v1/paths 200 132.2 ms | searches 131.9 car 107.6 bike 129.3` (measured);
   `walk`, `bike`, `car` are the work summed over the participants (or origins), spread over threads, so possibly more than the
-  wall time (`searches`; for `/v1/times`, `streets`, then `connections`, `profiles`, `egress`); `/v1/trips`: `access`,
+  wall time (`searches`; for `/v1/times`, `streets`, then `connections`, `profiles`, `egress`, the transit's stages running
+  beside the bike and car searches since 2026-12-14, `streets` the time until the last street search); `/v1/trips`: `access`,
   `connections`, `profiles`, `journeys`, `street_walks`.
 - Loaded once (the places' walks to their stops included: ~1.3 MB, computed at start-up rather than stored), then read-only,
   shared by one thread per core (`Arc`); each request has its own working memory. No timeout on reading a request:
@@ -428,6 +430,45 @@ listens (127.0.0.1:8091 by default). Contract validated by the user on 2026-12-0
   transit only unchanged, 48 ms. Under load the threads of a request compete with the other requests' (one thread per
   core already): the gain is for a request alone. Next for the walk: a graph contracted to intersections (decided by the
   user, to do). `/v1/trips`, 10 people × 15 bars (3 zones of 5): 57 ms, 148 trips of 150, 166 KB.
+
+## The day's connections kept, and two chains side by side (2026-12-14, decided by the user)
+
+From the audit of the engine (2026-12-14), two changes of the work per request, the answers unchanged (240 answers of
+`/v1/times` and `/v1/trips`, 120 questions, identical to the byte with the engine before):
+
+- **The day's connections kept** (`csa::Day`, `Engine::day`): listing the connections of a window went over every trip of
+  the feed, kept those running that day and sorted them, ~8 ms a request, done again by `/v1/trips`. Now the first request
+  of a day lists the whole day once (from 90 min before its midnight to 10 min after the next: every window of a meeting
+  that day), sorted by arrival, ~30 ms; a request cuts its window from it by binary search on the arrival, then leaves out
+  the connections that left before the window (`Day::window`), well under a millisecond; `/v1/trips` sorts its window
+  back by departure for its scans at a fixed departure (`csa::by_departure`, the same order as `Feed::connections`, hops
+  of one trip with the same times included). The last 3 days asked are kept (today and tomorrow are most of the requests),
+  ~6.5 MB each on Tisséo (270,000 connections of 24 bytes); the run numbers are the day's (~12,700 runs instead of
+  ~2,100 for a window: the scan's array of runs grows, negligibly). In Rust: the list of days under a `Mutex`, which only
+  guards the list; each day in a `OnceLock` (a cell filled once: requests of a new day arriving together wait for one
+  computation instead of each doing it), behind `Arc`s, so that a request keeps its day if it leaves the list.
+- **Two chains side by side** (`Engine::times`): the bike and car searches, one task per participant and mode, on one
+  side; the walks, then the transit (window, profiles, best times), which needs only the stops the walks reach, on the
+  other. A request lasts about the longer chain instead of their sum. `walk::in_parallel` now hands each item to the next
+  free thread (a shared counter, `AtomicUsize`), instead of fixed shares of the list: tasks of unequal length (a bike
+  search takes about twice a car's) keep every thread busy to the end. The bike searches come first, the longest.
+- **Measured** (PC, the engine pinned to 6 cores with `taskset` to come closer to the server, the middleware and the load
+  generator on other cores; the 120 questions of the load test for Tuesday 2026-12-15 19:00, steps of 40 s; feed of
+  2026-12-08). Not the server's figures (slower cores, other services), only the gain on one machine:
+
+  | Simultaneous | Before: a minute | median | p95 | After: a minute | median | p95 |
+  |---|---|---|---|---|---|---|
+  | 1 | 1,151 | 55 ms | 74 ms | 1,487 | 39 ms | 57 ms |
+  | 2 | 2,262 | 55 ms | 75 ms | 2,697 | 43 ms | 64 ms |
+  | 4 | 3,402 | 70 ms | 105 ms | 3,804 | 60 ms | 95 ms |
+  | 6 | 3,801 | 93 ms | 140 ms | 4,379 | 80 ms | 122 ms |
+  | 8 | 3,893 | 122 ms | 182 ms | 4,562 | 103 ms | 151 ms |
+
+  The engine's stages, mean of the first 1,500 requests: `/v1/times` 25.1 → 18.4 ms (window 5.0 → 0.2 ms), `/v1/trips`
+  22.0 → 15.8 ms (window 7.5 → 1.3 ms, the sort by departure included). The capacity grows by ~17 %, the cache's work
+  saved; the chains side by side save ~2 ms more on these questions (few have a bike or a car: the two chains last about
+  as long), more for a request with bikes and cars, nothing under full load (every core busy already). The single pass
+  of the group was already in place (`csa::profiles_of_group`, step 3 above).
 
 ## Decided
 

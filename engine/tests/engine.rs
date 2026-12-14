@@ -402,3 +402,71 @@ fn each_request_times_its_stages() {
     ]);
     assert_eq!(names(), ["searches", "walk", "car"]);
 }
+
+#[test]
+fn a_group_gets_the_times_of_each_alone() {
+    // The searches of a group run side by side (bike and car, walks then transit): each result
+    // must come back to its participant. Two origins, every combination of modes.
+    let engine = mini_engine();
+    let monday = Date::parse(MONDAY).unwrap();
+    let mut group = Vec::new();
+    for (lat, lon) in [ORIGIN, (43.5979, 1.4322)] {
+        for modes in 1..16u32 {
+            group.push(Participant {
+                lat,
+                lon,
+                walk: modes & 1 != 0,
+                transit: modes & 2 != 0,
+                bike: modes & 4 != 0,
+                car: modes & 8 != 0,
+            });
+        }
+    }
+    let together = engine.times(monday, hm(8, 10), PlaceType::Bar, &group);
+    for (p, times) in group.iter().zip(&together) {
+        let alone = engine.times(monday, hm(8, 10), PlaceType::Bar, std::slice::from_ref(p));
+        assert_eq!(times, &alone[0], "{p:?}");
+    }
+    assert!(together.iter().any(|t| t
+        .transit
+        .as_ref()
+        .is_some_and(|c| c.iter().any(Option::is_some))));
+    assert!(together.iter().any(|t| t
+        .car
+        .as_ref()
+        .is_some_and(|c| c.iter().any(Option::is_some))));
+}
+
+#[test]
+fn the_last_days_asked_are_kept() {
+    let engine = mini_engine();
+    let rider = [person(false, true)];
+    let ask = |day: &str| {
+        engine.times(Date::parse(day).unwrap(), hm(8, 10), PlaceType::Bar, &rider);
+    };
+    let kept = || -> Vec<String> { engine.days_kept().iter().map(|d| d.to_string()).collect() };
+    assert!(kept().is_empty());
+    for day in ["20261214", "20261215", "20261216"] {
+        ask(day);
+    }
+    ask("20261214");
+    assert_eq!(
+        kept(),
+        ["20261214", "20261216", "20261215"],
+        "the last asked first"
+    );
+    ask("20261217");
+    assert_eq!(
+        kept(),
+        ["20261217", "20261214", "20261216"],
+        "three at most"
+    );
+    // Without transit, no day is needed
+    engine.times(
+        Date::parse("20261218").unwrap(),
+        hm(8, 10),
+        PlaceType::Bar,
+        &[person(true, false)],
+    );
+    assert_eq!(kept()[0], "20261217");
+}

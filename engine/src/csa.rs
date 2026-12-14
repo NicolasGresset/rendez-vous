@@ -16,7 +16,8 @@
 
 use std::collections::BTreeMap;
 
-use crate::gtfs::{Connection, Time, Transfer, TransferKind};
+use crate::date::Date;
+use crate::gtfs::{Connection, Feed, Run, Time, Transfer, TransferKind};
 
 /// Time to change vehicles at the same stop: 2 min, as MOTIS's `default_transfer_time`
 /// (decided by the user 2026-12-09).
@@ -426,6 +427,56 @@ pub fn by_arrival(connections: &[Connection]) -> Vec<Connection> {
     let mut sorted = connections.to_vec();
     sorted.sort_by_key(|c| (c.arrival, c.departure));
     sorted
+}
+
+/// Connections sorted by arrival back in `Feed::connections`' order (by departure), for a scan at
+/// a fixed departure. Stable: hops with the same times keep their order, which is their trip's.
+pub fn by_departure(connections: &[Connection]) -> Vec<Connection> {
+    let mut sorted = connections.to_vec();
+    sorted.sort_by_key(|c| (c.departure, c.arrival));
+    sorted
+}
+
+/// The connections of a whole day, computed once for the windows of every request of that day:
+/// those of `Feed::connections` over `[from, to]`, sorted by arrival (`by_arrival`), and their runs.
+/// Going over the feed's trips, keeping those that run that day and sorting costs ~8 ms on Tisséo
+/// a window, ~30 ms a whole day; a window cut from the day, well under a millisecond.
+pub struct Day {
+    from: Time,
+    to: Time,
+    by_arrival: Vec<Connection>,
+    /// The runs of the day's connections (`Connection::run` indexes them).
+    pub runs: Vec<Run>,
+}
+
+impl Day {
+    pub fn new(feed: &Feed, date: Date, from: Time, to: Time) -> Day {
+        let (connections, runs) = feed.connections(date, from, to);
+        Day {
+            from,
+            to,
+            by_arrival: by_arrival(&connections),
+            runs,
+        }
+    }
+
+    /// The connections leaving at `from` or later and arriving by `to`, sorted by arrival: those
+    /// of `Feed::connections(date, from, to)`, the runs being the day's. The window lies within
+    /// the day's. The arrivals are sorted, so the window's are found by binary search; of those,
+    /// the connections that left before `from` are left out.
+    pub fn window(&self, from: Time, to: Time) -> Vec<Connection> {
+        assert!(
+            self.from <= from && to <= self.to,
+            "a window within the day's"
+        );
+        let start = self.by_arrival.partition_point(|c| c.arrival < from);
+        let end = self.by_arrival.partition_point(|c| c.arrival <= to);
+        self.by_arrival[start..end]
+            .iter()
+            .filter(|c| c.departure >= from)
+            .copied()
+            .collect()
+    }
 }
 
 /// Scans `connections` sorted by arrival (`by_arrival`). For each connection, the latest
