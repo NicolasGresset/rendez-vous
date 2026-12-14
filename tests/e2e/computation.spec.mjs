@@ -26,6 +26,26 @@ test('the question sent is the form\'s', async ({ app }) => {
     expect(question.participants[1].people).toBe(2);
 });
 
+test('a time already past today is tomorrow\'s, marked in the list only', async ({ app }) => {
+    await app.fill();
+    const day = offset => app.page.evaluate(d => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' })
+        .format(Date.now() + d * 86400000), offset); // the page's clock, the fixture's
+    const options = app.page.locator('#slot-options li');
+    await expect(options).toHaveCount(96);
+    await expect(app.page.locator('#slot-options li.slot-next-day')).toHaveText('00:00');
+    const last = options.last();
+    const time = await last.textContent();
+    await app.page.evaluate(() => {
+        document.querySelector('#slot-options li:last-child').click();
+        document.querySelector('#location-form [type="submit"]').click();
+    });
+    await expect(app.page.locator('#slot')).toHaveText(time);
+    await expect.poll(async () => (await app.calls()).bodies.length).toBe(1);
+    const [question] = (await app.calls()).bodies;
+    expect(question.meetingTime).toBe(`${await day(1)}T${time}`);
+    expect(await day(1)).not.toBe(await day(0));
+});
+
 test('only one place type at a time', async ({ app }) => {
     await pick(app, '[name="place-type"][value="cafe"]');
     await pick(app, '[name="place-type"][value="restaurant"]');

@@ -8,13 +8,10 @@ const MODE_NAMES = {
 };
 const STREET_LEGS = new Set(['WALK', 'BIKE', 'CAR']);
 
-// Today's date (YYYY-MM-DD) in Toulouse, whatever the device's time zone
-export const todayInToulouse = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date());
-
-// The body of the API's question. participants: { lat, lon, modes, people }; slot: the meeting time "HH:MM"
-export function questionOf(participants, placeType, slot, date = todayInToulouse()) {
+// The body of the API's question. participants: { lat, lon, modes, people }; meetingTime: "YYYY-MM-DDTHH:MM"
+export function questionOf(participants, placeType, meetingTime) {
     return {
-        meetingTime: `${date}T${slot}`,
+        meetingTime,
         placeType,
         participants: participants.map(({ lat, lon, modes, people }) => ({ lat, lon, modes, people })),
     };
@@ -91,12 +88,12 @@ function candidateOf(place, score, zoneInfo) {
 
 // The answer of POST /v1/proposals -> the result shown: the candidates (the places with their trips, then the zones'
 // places without times, `pending` until chosen), the proposals (indices) and the best one
-export function resultOf(answer, participants, slot) {
+export function resultOf(answer, participants) {
     const zones = answer.zones.map((zone, index) => ({ index, name: zone.name, kind: zone.kind }));
     const candidates = answer.places.map(p => candidateOf(p, p.score, p.zone != null ? zones[p.zone] : null));
     const pending = answer.zones.flatMap((zone, z) => zone.others.map(other => ({ ...other, score: null, pending: true, zoneInfo: zones[z] })));
     return {
-        slot: { from: `${answer.meetingTime.slice(0, 10)} ${slot}` },
+        slot: { from: answer.meetingTime.replace('T', ' ') },
         participants,
         candidates: [...candidates, ...pending],
         proposals: answer.proposals,

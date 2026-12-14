@@ -450,6 +450,15 @@
 .slot-options li:hover,
 .slot-options li[aria-selected="true"] { background: var(--color-surface-hover); }
 .slot-options li[aria-selected="true"] { font-weight: 500; color: var(--color-accent-light); }
+/* The first time of tomorrow: where midnight passes, the only place the list says it */
+.slot-options li.slot-next-day { border-top: 1px solid var(--color-border); }
+.slot-options li.slot-next-day::after {
+    content: 'demain';
+    margin-left: auto;
+    font-size: var(--text-sm);
+    font-weight: 400;
+    color: var(--color-text-muted);
+}
 
 .location-button {
     font-size: var(--text-md);

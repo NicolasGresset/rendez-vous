@@ -2,7 +2,7 @@
 // page's modules. The computation is on the server (docs/architecture.md).
 
 import { askPlace, askProposals, ApiError, UNAVAILABLE, warmUp } from './api.js';
-import { placeOf, questionOf, resultOf, todayInToulouse } from './answer.js';
+import { placeOf, questionOf, resultOf } from './answer.js';
 import { slotPicker } from './slots.js';
 import { createMap, drawCandidates, drawRoute as drawPath } from './map.js';
 import { resultsHtml, choiceText, placeLinks, shareText, inSameZone } from './results.js';
@@ -248,9 +248,8 @@ import { createFeedback, feedbackState } from './feedback.js';
             return setStatus(err.message);
         }
         const placeType = form.querySelector('[name="place-type"]:checked').value;
-        const slot = slotValue();
         const rows = participants.map(p => p.row);
-        const question = questionOf(participants, placeType, slot);
+        const question = questionOf(participants, placeType, slotValue());
 
         participantForm.setActive(null); // a click on the result map no longer moves anyone
         clearResults();
@@ -261,7 +260,7 @@ import { createFeedback, feedbackState } from './feedback.js';
             await getData();
             const answer = await askProposals(question, signal);
             if (signal.aborted) return;
-            const data = resultOf(answer, participants.map(({ row, ...p }) => p), slot);
+            const data = resultOf(answer, participants.map(({ row, ...p }) => p));
             current = { data, question, rows, selected: data.best, answer, placeAnswers: [] };
             setStatus('');
             steps.go('results'); // before drawing: on phones, the map gets its size there
@@ -288,7 +287,7 @@ import { createFeedback, feedbackState } from './feedback.js';
         getState: () => feedbackState({
             participants: participantForm.snapshot(),
             placeType: form.querySelector('[name="place-type"]:checked').value,
-            meetingTime: `${todayInToulouse()}T${slotValue()}`,
+            meetingTime: slotValue(),
             shown: current && { question: current.question, answer: current.answer, placeAnswers: current.placeAnswers, selected: current.selected },
         }),
     });

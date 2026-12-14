@@ -6,7 +6,7 @@ import { errorMessage } from '../../js/api.js';
 
 test('the question keeps only what the API accepts', () => {
     const participants = [{ lat: 43.6, lon: 1.44, modes: ['walk'], people: 2, label: 'participant 1', color: '#000', row: {} }];
-    assert.deepEqual(questionOf(participants, 'bar', '19:15', '2026-11-08'), {
+    assert.deepEqual(questionOf(participants, 'bar', '2026-11-08T19:15'), {
         meetingTime: '2026-11-08T19:15', placeType: 'bar', participants: [{ lat: 43.6, lon: 1.44, modes: ['walk'], people: 2 }],
     });
 });
@@ -43,7 +43,7 @@ const ANSWER = {
 };
 
 test('the answer becomes candidates, proposals and the best', () => {
-    const data = resultOf(ANSWER, PARTICIPANTS, '19:00');
+    const data = resultOf(ANSWER, PARTICIPANTS);
     assert.deepEqual(data.proposals, [0, 2]);
     assert.equal(data.best, 0);
     assert.equal(data.slot.from, '2026-11-08 19:00');
@@ -60,20 +60,20 @@ test('the answer becomes candidates, proposals and the best', () => {
 });
 
 test('a zone\'s place without times is pending; a station has no zone', () => {
-    const data = resultOf({ ...ANSWER, places: [...ANSWER.places, place('s', undefined)] }, PARTICIPANTS, '19:00');
+    const data = resultOf({ ...ANSWER, places: [...ANSWER.places, place('s', undefined)] }, PARTICIPANTS);
     const pending = data.candidates.at(-1);
     assert.deepEqual([pending.id, pending.pending, pending.score, pending.zoneInfo.name], ['node/9', true, null, 'Carmes']);
     assert.equal(data.candidates[3].zoneInfo, null);
 });
 
 test('no place: no best', () => {
-    const data = resultOf({ ...ANSWER, proposals: [], zones: [], places: [] }, PARTICIPANTS, '19:00');
+    const data = resultOf({ ...ANSWER, proposals: [], zones: [], places: [] }, PARTICIPANTS);
     assert.equal(data.best, null);
     assert.deepEqual(data.candidates, []);
 });
 
 test('a trip without legs has no path, and says so', () => {
-    const data = resultOf({ ...ANSWER, places: [{ ...place('a', 0), trips: [{ ...bikeTrip, legs: [] }, bikeTrip] }] }, PARTICIPANTS, '19:00');
+    const data = resultOf({ ...ANSWER, places: [{ ...place('a', 0), trips: [{ ...bikeTrip, legs: [] }, bikeTrip] }] }, PARTICIPANTS);
     assert.deepEqual(data.candidates[0].routes[0], { mode: 'bike', legs: null, error: 'tracé indisponible' });
 });
 

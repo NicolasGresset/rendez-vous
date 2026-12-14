@@ -1,13 +1,32 @@
-// slots.js - Meeting time picker: today's quarter hours, from the one before the current time;
-// default to the first one in 30 min or more. A list button showing about 10 times at a time (see
-// .slot-options), with native-select keyboard behavior
+// slots.js - Meeting time picker: 24 hours of quarter hours from the one already begun (Toulouse
+// time), a time already past today meaning tomorrow; default to the first one in 30 min or more. A
+// list button showing about 10 times at a time (see .slot-options), with native-select keyboard behavior
+
+const DAY = 24 * 60;
+const hhmm = minutes => `${String(Math.floor(minutes / 60) % 24).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+const toulouseClock = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+
+// The meeting times offered at the instant `now`: { times: [{ date "YYYY-MM-DD", time "HH:MM" }], soon: the index of the
+// default one }. The quarter hour already begun stays today (the API accepts 15 min in the past)
+export function meetingTimes(now) {
+    const part = Object.fromEntries(toulouseClock.formatToParts(now).map(({ type, value }) => [type, Number(value)]));
+    const day = offset => new Date(Date.UTC(part.year, part.month - 1, part.day + offset)).toISOString().slice(0, 10);
+    const [today, tomorrow] = [day(0), day(1)];
+    const minutes = part.hour * 60 + part.minute;
+    const first = Math.floor(minutes / 15) * 15;
+    const times = [];
+    for (let m = first; m < first + DAY; m += 15) times.push({ date: m < DAY ? today : tomorrow, time: hhmm(m % DAY) });
+    return { times, soon: Math.ceil((minutes + 30 - first) / 15) };
+}
 
 // slot: the button showing the picked time, slotOptions: its list of times;
-// returns a function giving the picked time ("HH:MM"), whose select("HH:MM") picks a time when it
-// is in the list (a replayed feedback, scripts/replay-feedback.js), returning whether it is
+// returns a function giving the picked meeting time ("YYYY-MM-DDTHH:MM", Toulouse time), whose
+// select("HH:MM") picks a time when it is in the list (a replayed feedback,
+// scripts/replay-feedback.js), returning whether it is
 export function slotPicker(slot, slotOptions) {
-    const hhmm = minutes => `${String(Math.floor(minutes / 60) % 24).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
-    const slots = []; // meeting times, in minutes since midnight
+    let slots = []; // meeting times, { date, time }
     let slotIndex = 0;
 
     // Scroll the list itself (scrollIntoView would also scroll the page)
@@ -24,7 +43,7 @@ export function slotPicker(slot, slotOptions) {
 
     function selectSlot(index) {
         slotIndex = Math.max(0, Math.min(slots.length - 1, index));
-        slot.textContent = hhmm(slots[slotIndex]);
+        slot.textContent = slots[slotIndex].time;
         [...slotOptions.children].forEach((li, i) => li.setAttribute('aria-selected', i === slotIndex ? 'true' : 'false'));
         slotOptions.setAttribute('aria-activedescendant', `slot-option-${slotIndex}`);
         if (!slotOptions.hidden) revealSlot(false);
@@ -44,13 +63,14 @@ export function slotPicker(slot, slotOptions) {
     }
 
     (function fillSlots() {
-        const now = new Date();
-        const minutes = now.getHours() * 60 + now.getMinutes();
-        for (let m = Math.max(0, Math.floor(minutes / 15) * 15 - 15); m < 24 * 60; m += 15) slots.push(m);
-        slotOptions.innerHTML = slots.map((m, i) =>
-            `<li role="option" id="slot-option-${i}" data-index="${i}" aria-selected="false">${hhmm(m)}</li>`).join('');
-        const soon = slots.findIndex(m => m >= minutes + 30);
-        selectSlot(soon >= 0 ? soon : slots.length - 1);
+        const { times, soon } = meetingTimes(new Date());
+        slots = times;
+        // The first time of tomorrow marked in the list only (.slot-next-day): where midnight passes
+        slotOptions.innerHTML = slots.map(({ date, time }, i) => {
+            const nextDay = i > 0 && date !== slots[i - 1].date ? ' class="slot-next-day"' : '';
+            return `<li role="option" id="slot-option-${i}" data-index="${i}" aria-selected="false"${nextDay}>${time}</li>`;
+        }).join('');
+        selectSlot(soon);
     })();
 
     slot.addEventListener('click', () => (slotOptions.hidden ? openSlots() : closeSlots(true)));
@@ -78,9 +98,9 @@ export function slotPicker(slot, slotOptions) {
         if (!slotOptions.hidden && !e.target.closest('.slot-field')) closeSlots(false);
     });
 
-    const picked = () => hhmm(slots[slotIndex]);
+    const picked = () => `${slots[slotIndex].date}T${slots[slotIndex].time}`;
     picked.select = start => {
-        const index = slots.findIndex(m => hhmm(m) === start);
+        const index = slots.findIndex(({ time }) => time === start);
         if (index >= 0) selectSlot(index);
         return index >= 0;
     };

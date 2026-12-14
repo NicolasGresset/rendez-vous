@@ -20,7 +20,8 @@ participant at the same place). Every person counts as one in the mean time; the
 people. Shown as ×n next to the participant's disc on the map and in their trip. 2 to 10 participants with a position.
 
 One place type at a time (stations, bars, cafés or restaurants: one goes to a bar or to a restaurant, not to both), and a
-meeting time among today's quarter hours. The results: the 3 proposals (each a zone's best place, with the zone as
+meeting time among the next 24 hours' quarter hours (from the one already begun, Toulouse time): a time already past today
+means tomorrow, with tomorrow's timetable; only the list says so, by a mark at midnight (`slots.js`). The results: the 3 proposals (each a zone's best place, with the zone as
 context), each participant's trip as one line (mode, time, lines taken) and its steps folded under "Voir l'itinéraire"
 (a click anywhere on the card folds or unfolds them), the paths on the map, and the zone's other places, folded, any of
 them computed when chosen.
@@ -90,7 +91,7 @@ flowchart TB
 
     subgraph BROWSER["In the browser (js/)"]
         direction TB
-        INPUT["Participants (2 to 10): position, modes, people<br/>Place type (one), meeting time (today, quarter hours)"]:::user
+        INPUT["Participants (2 to 10): position, modes, people<br/>Place type (one), meeting time (next 24 h, quarter hours)"]:::user
         SEARCH["2. Address search"]
         RESULT["Results: proposals, trips, paths on the map"]
         INPUT --> SEARCH
