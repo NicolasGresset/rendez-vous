@@ -159,7 +159,8 @@ Target architecture (stated by the user, 2026-11-03): Transitous and Tisséo go 
    rolls back; alerts by healthchecks.io e-mail on failure or 3 days of silence. Tisséo's feed covers only ~5 weeks.
    Script and doc in `~/repos/home-server`; summary in `docs/architecture.md` § MOTIS on the server.
    Load test done 2026-11-12 (`middleware/cmd/loadtest`, results in `docs/architecture.md` § Load test): ~60
-   computations a minute, MOTIS bounds everything; limits kept as they are, no cap on MOTIS for now (decided 2026-12-08).
+   computations a minute, MOTIS bounds everything; limits kept as they are, no cap on MOTIS for now (decided 2026-12-08). Load test of the engine alone (2026-12-14, `docs/architecture.md`): ~935 a minute, the bike 60 % of the engine's CPU, the
+   engine's memory raised to 1.5 GB, 4 computations at once kept (room for other services).
    Middleware (decided by the user 2026-11-07): all the intelligence leaves the browser; one POST from the page, the
    middleware (validation, candidates, use of the precomputed zones, calls to MOTIS, score) answers the proposals. Written
    in **Go**, new to the user (who knows Python well, C and C++ fairly, Rust a little), so explain Go as it comes; not

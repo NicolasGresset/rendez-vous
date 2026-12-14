@@ -359,6 +359,37 @@ The same test and questions (Tuesday 2026-12-15 19:00), after the engine and eve
 - Alone, by place type (median): bars 0.23 s, cafés 0.21 s, restaurants 0.37 s, stations 0.31 s (November: 1.2, 1.2,
   2.5, 4.5 s).
 
+### Load test with the engine alone (2026-12-14)
+
+The same 120 questions (Tuesday 2026-12-22 19:00), once the engine did everything (bike, car and the paths too), with the
+limits lifted (`MAX_COMPUTATIONS=1000`, the engine's memory up to the VM's, no CPU cap), steps of 1 to 32 clients of 2 min,
+then a burst of 100; each stage timed (the engine's and the middleware's logs). Report with charts: a private artifact of
+the user.
+
+| Simultaneous | Computations a minute | Median | p95 | Engine CPU | Engine memory (max) |
+|---|---|---|---|---|---|
+| 1 | 418 | 0.15 s | 0.19 s | 224 % | 516 MB |
+| 2 | 738 | 0.17 s | 0.21 s | 417 % | 582 MB |
+| 4 | 906 | 0.27 s | 0.38 s | 534 % | 718 MB |
+| 6 | 930 | 0.40 s | 0.54 s | 566 % | 868 MB |
+| 8 | 933 | 0.52 s | 0.71 s | 575 % | 904 MB |
+| 16 | 938 | 1.03 s | 1.35 s | 572 % | 1,018 MB |
+| 32 | 937 | 1.96 s | 2.66 s | 572 % | 1,203 MB |
+| 100 at once | | 5.44 s | 6.52 s (max) | | 1,208 MB |
+
+- **Capacity ~935 computations a minute** (twice the 2026-12-13's), reached at 6 at once: the engine serves one request
+  per core, beyond which time is only waiting in front of it. No error in 15,512 computations; the middleware's own work
+  ~5 ms a computation.
+- **Where the engine's CPU goes**: the bike 60 % (the search toward every place for the times, then the same search again
+  for the paths), walking 16 %, the car 12 %, transit 9 %. The paths weigh 38 %.
+- **Memory**: each parallel search has its arrays over the graph's ~900,000 nodes; once freed, glibc keeps them (an arena
+  per thread), so the engine grows with the load and does not shrink: 516 MB with one client, over the 512 MB limit.
+- One computation of 14.4 s: one call unanswered for 10 s (the call's timeout), retried 2 s later; the engine itself never
+  took more than half a second.
+- Decided by the user: the engine's memory to 1.5 GB; **4 computations at once kept** (some room for the machine's other
+  services, ~3 % of throughput less); the middleware unchanged. Next: stop the searches once their targets are reached
+  (the paths first), and a graph reduced to intersections.
+
 ### Deployment of the middleware (2026-11-07)
 
 - **Code in this repository**, in `middleware/` (excluded from the Vercel deployment). What the service is: the
