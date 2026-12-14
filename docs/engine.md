@@ -307,7 +307,7 @@ fastest way into Toulouse. The SNCF publishes one feed for all its trains (TGV, 
 `export-ter-gtfs-last.zip` addresses still answer, with timetables of 2025). Measured on the feed of 2026-12-13 (until
 2027-05-31), Tuesday 2026-12-15: 4.8 MB zipped, 60 MB of `stop_times.txt` for the whole of France; inside the box of
 the area (`data/tisseo-area.json`), 26 stations and 296 trains a day stopping at least twice there (the engine cuts to the
-slightly larger box of Tisséo's stops: 30 stations, with Le Fauga, Villenouvelle, Baziège and Montlaur) (294 TER trains, 2 TER coaches; no TGV nor
+slightly larger box of Tisséo's stops: 30 stations, with Le Fauga, Villenouvelle, Baziège and Toulouse La Vache) (294 TER trains, 2 TER coaches; no TGV nor
 Intercités: they stop at Matabiau only). Its `transfers.txt` is empty.
 
 Decided by the user:
