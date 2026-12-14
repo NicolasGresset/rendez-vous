@@ -281,3 +281,247 @@ fn errors_never_echo_the_input() {
     let (_, answer) = handle(&engine, "POST", "/v1/times", Some(text.as_bytes()));
     assert!(!answer.contains("secret"), "{answer}");
 }
+
+/// A participant of /v1/proposals and /v1/place: modes among walk, transit, bike, car.
+fn person(lat: f64, lon: f64, modes: &[&str], people: u32) -> Value {
+    let has = |mode: &str| modes.contains(&mode);
+    json!({"lat": lat, "lon": lon, "walk": has("walk"), "transit": has("transit"),
+           "bike": has("bike"), "car": has("car"), "people": people})
+}
+
+const CARMES: (f64, f64) = (43.5978, 1.4455);
+const SAINT_CYPRIEN: (f64, f64) = (43.5979, 1.4318);
+
+fn question(kind: &str, participants: Vec<Value>) -> Value {
+    json!({"meetingTime": "2026-12-14T08:10", "placeType": kind, "participants": participants})
+}
+
+/// The time of a participant (its index in /v1/times's request) to a bar by a mode, from /v1/times.
+fn time_to(engine: &Engine, participant: Value, mode: &str, bar: usize) -> u64 {
+    let mut request = question("bar", vec![participant]);
+    for p in request["participants"].as_array_mut().unwrap() {
+        p.as_object_mut().unwrap().remove("people");
+    }
+    let (_, answer) = call(engine, "POST", "/v1/times", &request);
+    answer["times"][0][mode][bar].as_u64().unwrap()
+}
+
+#[test]
+fn proposals() {
+    let engine = mini_engine();
+    let participants = vec![
+        person(CARMES.0, CARMES.1, &["walk", "transit"], 2),
+        person(SAINT_CYPRIEN.0, SAINT_CYPRIEN.1, &["walk"], 1),
+    ];
+    let (status, answer) = call(
+        &engine,
+        "POST",
+        "/v1/proposals",
+        &question("bar", participants),
+    );
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["data"]["sha256"], engine.places_version.as_str());
+    assert_eq!(answer["data"]["sources"]["osm"], "2026-12-01");
+    // Two bars 1 km apart, each a zone of its own: both proposed, best first
+    assert_eq!(answer["proposals"], json!([0, 1]));
+    let places = answer["places"].as_array().unwrap();
+    let zones = answer["zones"].as_array().unwrap();
+    assert_eq!((places.len(), zones.len()), (2, 2));
+    assert!(places[0]["score"].as_f64() <= places[1]["score"].as_f64());
+    for (k, place) in places.iter().enumerate() {
+        let zone = &zones[place["zone"].as_u64().unwrap() as usize];
+        assert_eq!(zone["kind"], "bar");
+        assert_eq!(zone["places"], json!([k]));
+        assert_eq!(zone["others"], json!([]));
+        // The score: the mean per person (the first participant counts twice), plus the longest,
+        // halved
+        let seconds: Vec<f64> = place["trips"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["seconds"].as_f64().unwrap())
+            .collect();
+        let mean = (2.0 * seconds[0] + seconds[1]) / 3.0;
+        assert_eq!(
+            place["score"].as_f64().unwrap(),
+            (mean + seconds[0].max(seconds[1])) / 2.0
+        );
+        for trip in place["trips"].as_array().unwrap() {
+            match trip["mode"].as_str().unwrap() {
+                // On the streets: one leg arriving at the meeting time, as long as the trip
+                "walk" => {
+                    let leg = &trip["legs"][0];
+                    assert_eq!(leg["mode"], "WALK");
+                    assert_eq!(leg["arrival"], 0);
+                    assert_eq!(
+                        leg["departure"].as_f64().unwrap(),
+                        -trip["seconds"].as_f64().unwrap()
+                    );
+                    assert!(trip.get("departure").is_none());
+                }
+                "transit" => assert!(trip["departure"].as_i64().unwrap() < 0),
+                mode => panic!("{mode}"),
+            }
+        }
+    }
+    let le_bar = places.iter().find(|p| p["id"] == "node/1").unwrap();
+    assert_eq!(le_bar["name"], "Le Bar");
+    assert_eq!(le_bar["street"], "1 rue de la République");
+    assert_eq!(
+        zones[le_bar["zone"].as_u64().unwrap() as usize]["name"],
+        "Saint-Cyprien"
+    );
+    let le_pub = places.iter().find(|p| p["id"] == "node/3").unwrap();
+    assert!(
+        le_pub.get("street").is_none(),
+        "an address unknown is left out"
+    );
+}
+
+#[test]
+fn proposals_of_stations_have_no_zone() {
+    let engine = mini_engine();
+    let participants = vec![
+        person(CARMES.0, CARMES.1, &["walk"], 1),
+        person(SAINT_CYPRIEN.0, SAINT_CYPRIEN.1, &["bike"], 1),
+    ];
+    let (status, answer) = call(
+        &engine,
+        "POST",
+        "/v1/proposals",
+        &question("station", participants),
+    );
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["zones"], json!([]));
+    assert_eq!(answer["proposals"], json!([0]));
+    assert_eq!(answer["places"][0]["id"], "stop/A");
+    assert!(answer["places"][0].get("zone").is_none());
+}
+
+#[test]
+fn a_car_counts_its_parking_and_a_short_walk_its_minutes() {
+    let engine = mini_engine();
+    let driver = person(SAINT_CYPRIEN.0, SAINT_CYPRIEN.1, &["car"], 1);
+    // Transit only, next to the pub: no ride there, but a short walk is a way to go
+    let rider = person(CARMES.0, CARMES.1, &["transit"], 1);
+    let (status, answer) = call(
+        &engine,
+        "POST",
+        "/v1/proposals",
+        &question("bar", vec![driver.clone(), rider]),
+    );
+    assert_eq!(status, 200, "{answer}");
+    let le_pub = answer["places"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "node/3")
+        .unwrap();
+    let (by_car, on_foot) = (&le_pub["trips"][0], &le_pub["trips"][1]);
+    assert_eq!(by_car["mode"], "car");
+    let drive = time_to(&engine, driver, "car", 1);
+    assert_eq!(by_car["seconds"].as_f64().unwrap(), (drive + 300) as f64);
+    assert_eq!(by_car["legs"][0]["mode"], "CAR");
+    assert_eq!(on_foot["mode"], "walk");
+    assert!(on_foot["seconds"].as_f64().unwrap() < 900.0);
+}
+
+#[test]
+fn a_place_of_a_zone() {
+    let engine = mini_engine();
+    let mut request = question(
+        "bar",
+        vec![
+            person(CARMES.0, CARMES.1, &["walk", "transit"], 1),
+            person(SAINT_CYPRIEN.0, SAINT_CYPRIEN.1, &["walk"], 1),
+        ],
+    );
+    request["place"] = json!("node/1");
+    let (status, answer) = call(&engine, "POST", "/v1/place", &request);
+    assert_eq!(status, 200, "{answer}");
+    let place = &answer["place"];
+    assert_eq!(
+        (place["id"].as_str(), place["reachable"].as_bool()),
+        (Some("node/1"), Some(true))
+    );
+    assert!(place["score"].as_f64().unwrap() > 0.0);
+    assert_eq!(place["trips"].as_array().unwrap().len(), 2);
+    assert_eq!(answer["data"]["sha256"], engine.places_version.as_str());
+
+    // A station (no zone), a café for a bar, an unknown id, a long one
+    for (kind, id) in [
+        ("bar", "stop/A".to_string()),
+        ("bar", "node/2".to_string()),
+        ("bar", "node/9".to_string()),
+        ("bar", "x".repeat(65)),
+        ("station", "stop/A".to_string()),
+    ] {
+        request["placeType"] = json!(kind);
+        request["place"] = json!(id);
+        assert_eq!(
+            error(&engine, "/v1/place", &request),
+            "invalid_place",
+            "{kind} {id}"
+        );
+    }
+}
+
+#[test]
+fn a_place_someone_cannot_reach() {
+    let engine = mini_engine();
+    // The second participant, on foot, is far from any street
+    let mut request = question(
+        "cafe",
+        vec![
+            person(CARMES.0, CARMES.1, &["walk"], 1),
+            person(43.7, 1.5, &["walk"], 1),
+        ],
+    );
+    request["place"] = json!("node/2");
+    let (status, answer) = call(&engine, "POST", "/v1/place", &request);
+    assert_eq!(status, 200, "{answer}");
+    let place = &answer["place"];
+    assert_eq!(place["reachable"], false);
+    assert!(place.get("score").is_none());
+    assert_eq!(place["trips"][0]["mode"], "walk");
+    assert_eq!(place["trips"][1], Value::Null);
+    // Nobody reaches every café: no proposal
+    request.as_object_mut().unwrap().remove("place");
+    let (status, answer) = call(&engine, "POST", "/v1/proposals", &request);
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["proposals"], json!([]));
+    assert_eq!(answer["places"], json!([]));
+}
+
+#[test]
+fn proposals_refused() {
+    let engine = mini_engine();
+    let ok = person(CARMES.0, CARMES.1, &["walk"], 1);
+    let mut no_people = ok.clone();
+    no_people.as_object_mut().unwrap().remove("people");
+    let mut no_car = ok.clone();
+    no_car.as_object_mut().unwrap().remove("car");
+    for (participants, code) in [
+        (
+            vec![person(CARMES.0, CARMES.1, &["walk"], 0)],
+            "bad_participants",
+        ),
+        (
+            vec![person(CARMES.0, CARMES.1, &["walk"], 16)],
+            "bad_participants",
+        ),
+        (vec![no_people], "bad_participants"),
+        (vec![no_car], "bad_participants"),
+        (vec![ok.clone(); 11], "bad_participants"),
+        (vec![], "bad_participants"),
+    ] {
+        let body = question("bar", participants);
+        assert_eq!(error(&engine, "/v1/proposals", &body), code, "{body}");
+    }
+    let mut body = question("bar", vec![ok]);
+    body["place"] = json!("node/1");
+    assert_eq!(error(&engine, "/v1/proposals", &body), "unknown_field");
+    body.as_object_mut().unwrap().remove("place");
+    body["placeType"] = json!("pub");
+    assert_eq!(error(&engine, "/v1/proposals", &body), "bad_place_type");
+}

@@ -1,23 +1,53 @@
 //! The candidate places (targets) from the places file `data/pois-toulouse.json`: the places
 //! with an `id` (bars, pubs, beer gardens, cafés, restaurants, metro and bus stations); the
-//! others only serve the address search of the page.
+//! others only serve the address search of the page. Also the zones (`scripts/build-zones.js`:
+//! places within a short walk of each other) and the dates of the file's sources.
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
+use crate::engine::PlaceType;
 use crate::walk::{self, Graph};
 use crate::{Error, Result};
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Target {
     /// The OSM element or GTFS stop it comes from, such as `node/13013557499`.
     pub id: String,
     /// OSM `key=value` such as `amenity=bar`, or `metro`, `bus`.
     pub category: String,
+    pub name: String,
     pub lat: f64,
     pub lon: f64,
+    /// Index in `Places::zones`; `None` for a station (each station is a zone of its own).
+    pub zone: Option<u32>,
+    /// As far as it is known, empty otherwise.
+    pub street: String,
+    pub postcode: String,
+    pub city: String,
+}
+
+/// A group of places of one type within a short walk of each other (`docs/evaluation.md` §
+/// Zones).
+#[derive(Debug, Clone)]
+pub struct Zone {
+    pub kind: PlaceType,
+    pub name: String,
+    /// Indices in `Places::targets`, in the file's order.
+    pub members: Vec<u32>,
+}
+
+/// What the engine keeps of the places file.
+#[derive(Debug, Clone, Default)]
+pub struct Places {
+    pub targets: Vec<Target>,
+    pub zones: Vec<Zone>,
+    /// The dates of the extracts the file was built from (`osm`, `gtfs`, `addresses`), given
+    /// with the answers.
+    pub sources: Map<String, Value>,
 }
 
 /// The places file's version as the middleware gives it (`middleware/data.go`): the first 12
@@ -35,28 +65,107 @@ pub fn load_targets(path: &Path) -> Result<Vec<Target>> {
 
 /// The candidate places of a places file's text, in the file's order.
 pub fn parse_targets(text: &str) -> Result<Vec<Target>> {
+    parse(text).map(|places| places.targets)
+}
+
+/// The candidate places, the zones and the sources of a places file's text. The file comes from
+/// the repository, but a broken one must stop the start-up rather than give wrong proposals: a
+/// position out of bounds, an id twice, a zone of a wrong kind or without places, a candidate
+/// (but a station) without zone are refused.
+pub fn parse(text: &str) -> Result<Places> {
     let error = |message: String| Error(message);
     let file: Value = serde_json::from_str(text).map_err(|e| error(e.to_string()))?;
+    let mut sources = Map::new();
+    if let Some(given) = file.get("sources") {
+        for (name, date) in given.as_object().ok_or(error("bad `sources`".into()))? {
+            if !date.is_string() {
+                return Err(error(format!("source {name}: not a string")));
+            }
+            sources.insert(name.clone(), date.clone());
+        }
+    }
+    let mut zones = Vec::new();
+    for (i, zone) in file["zones"].as_array().into_iter().flatten().enumerate() {
+        let kind = zone["kind"].as_str().and_then(PlaceType::parse);
+        let position = (zone["lat"].as_f64(), zone["lon"].as_f64());
+        match (kind, position) {
+            (Some(kind), (Some(lat), Some(lon)))
+                if kind != PlaceType::Station && within_bounds(lat, lon) =>
+            {
+                zones.push(Zone {
+                    kind,
+                    name: zone["name"].as_str().unwrap_or("").to_string(),
+                    members: Vec::new(),
+                })
+            }
+            _ => return Err(error(format!("zone {i}: kind or position invalid"))),
+        }
+    }
     let places = file["places"]
         .as_array()
         .ok_or_else(|| error("no list `places`".to_string()))?;
     let mut targets = Vec::new();
+    let mut ids = HashSet::new();
     for (i, place) in places.iter().enumerate() {
         let Some(id) = place["id"].as_str() else {
             continue;
         };
         let field = |name: &str| error(format!("place {i}: no {name}"));
-        targets.push(Target {
+        let text = |name: &str| place[name].as_str().unwrap_or("").to_string();
+        let target = Target {
             id: id.to_string(),
             category: place["category"]
                 .as_str()
                 .ok_or_else(|| field("category"))?
                 .to_string(),
+            name: text("name"),
             lat: place["lat"].as_f64().ok_or_else(|| field("lat"))?,
             lon: place["lon"].as_f64().ok_or_else(|| field("lon"))?,
-        });
+            zone: match &place["zone"] {
+                Value::Null => None,
+                zone => Some(
+                    zone.as_u64()
+                        .filter(|&z| z < zones.len() as u64)
+                        .ok_or_else(|| error(format!("place {id}: zone invalid")))?
+                        as u32,
+                ),
+            },
+            street: text("street"),
+            postcode: text("postcode"),
+            city: text("city"),
+        };
+        if !within_bounds(target.lat, target.lon) {
+            return Err(error(format!("place {id}: position invalid")));
+        }
+        if !ids.insert(id) {
+            return Err(error(format!("place {id}: twice")));
+        }
+        if let Some(kind) = PlaceType::of_category(&target.category) {
+            match target.zone {
+                Some(z) if zones[z as usize].kind != kind => {
+                    return Err(error(format!("place {id}: zone of another kind")))
+                }
+                Some(z) => zones[z as usize].members.push(targets.len() as u32),
+                None if kind != PlaceType::Station => {
+                    return Err(error(format!("place {id}: a {} without zone", kind.name())))
+                }
+                None => {}
+            }
+        }
+        targets.push(target);
     }
-    Ok(targets)
+    if let Some((i, zone)) = zones.iter().enumerate().find(|(_, z)| z.members.is_empty()) {
+        return Err(error(format!("zone {i} ({}) has no place", zone.name)));
+    }
+    Ok(Places {
+        targets,
+        zones,
+        sources,
+    })
+}
+
+fn within_bounds(lat: f64, lon: f64) -> bool {
+    lat.abs() <= 90.0 && lon.abs() <= 180.0
 }
 
 /// The walks of at most `max_seconds` between the candidate places, for the zones of
@@ -93,6 +202,91 @@ mod tests {
             category: "amenity=bar".to_string(),
             lat: 43.6,
             lon: 1.44 + metres / (111_195.0 * 43.6f64.to_radians().cos()),
+            ..Target::default()
+        }
+    }
+
+    #[test]
+    fn broken_files_are_refused() {
+        let zone = r#"{"kind": "bar", "name": "Z", "lat": 43.6, "lon": 1.44}"#;
+        let bar = |id: &str, zone: &str| {
+            format!(
+                r#"{{"id": "{id}", "category": "amenity=bar", "name": "B", "lat": 43.6, "lon": 1.44{zone}}}"#
+            )
+        };
+        let file = |zones: &str, places: &[String]| {
+            format!(
+                r#"{{"zones": [{zones}], "places": [{}]}}"#,
+                places.join(",")
+            )
+        };
+        let cases = [
+            ("not JSON", r#"{"places": ["#.to_string()),
+            (
+                "zone out of range",
+                file(zone, &[bar("node/1", r#", "zone": 1"#)]),
+            ),
+            (
+                "negative zone",
+                file(zone, &[bar("node/1", r#", "zone": -1"#)]),
+            ),
+            (
+                "bar without zone",
+                file(zone, &[bar("node/1", r#", "zone": 0"#), bar("node/2", "")]),
+            ),
+            ("zone without place", file(zone, &[])),
+            (
+                "zone of a station",
+                file(
+                    r#"{"kind": "station", "name": "S", "lat": 43.6, "lon": 1.44}"#,
+                    &[],
+                ),
+            ),
+            (
+                "zone of another kind",
+                file(
+                    r#"{"kind": "cafe", "name": "C", "lat": 43.6, "lon": 1.44}"#,
+                    &[bar("node/1", r#", "zone": 0"#)],
+                ),
+            ),
+            (
+                "an id twice",
+                file(
+                    zone,
+                    &[
+                        bar("node/1", r#", "zone": 0"#),
+                        bar("node/1", r#", "zone": 0"#),
+                    ],
+                ),
+            ),
+            (
+                "position out of bounds",
+                file(
+                    zone,
+                    &[bar("node/1", r#", "zone": 0"#).replace("43.6,", "93.6,")],
+                ),
+            ),
+        ];
+        for (name, text) in cases {
+            assert!(parse(&text).is_err(), "{name} accepted");
+        }
+        let good = file(zone, &[bar("node/1", r#", "zone": 0"#)]);
+        assert_eq!(parse(&good).unwrap().zones[0].members, [0]);
+    }
+
+    #[test]
+    fn the_repository_file_loads() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../data/pois-toulouse.json");
+        let places = parse(&std::fs::read_to_string(path).unwrap()).unwrap();
+        assert!(places.zones.len() > 100 && places.targets.len() > 3000);
+        assert!(places.sources["osm"].is_string());
+        // Every member of a zone is of its kind, and points back to it
+        for (z, zone) in places.zones.iter().enumerate() {
+            for &m in &zone.members {
+                let target = &places.targets[m as usize];
+                assert_eq!(target.zone, Some(z as u32));
+                assert_eq!(PlaceType::of_category(&target.category), Some(zone.kind));
+            }
         }
     }
 

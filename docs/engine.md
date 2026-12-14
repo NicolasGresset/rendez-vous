@@ -381,6 +381,16 @@ listens (127.0.0.1:8091 by default). Contract validated by the user on 2026-12-0
   500 `reload_failed` when the load fails (the reason in the log, the old data still served). `engine reload
   [address:port]` asks it, as `engine health` asks the health (`docs/architecture.md` § The engine's data reloaded
   without a restart).
+- `POST /v1/proposals` (2026-12-14, the method moved from the middleware: `src/method.rs`, `docs/architecture.md` § The
+  method moves into the engine) {`meetingTime`, `placeType`, `participants` 1–10 of {`lat`, `lon`, `walk`, `transit`, `bike`,
+  `car`, `people` 1–15}, all required} → the middleware's answer without `meetingTime`, times in seconds from the meeting
+  time: {`proposals` [indices in `places`], `zones` [{`name`, `kind`, `places`, `others` [{`id`, `name`, `category`, `lat`,
+  `lon`}]}], `places` [{`id`, `name`, `category`, `lat`, `lon`, `street`, `postcode`, `city` (when known), `zone` (not for a
+  station), `score`, `trips` per participant {`mode`, `seconds`, `travel`, `departure` and `arrival` (transit), `legs`}}],
+  `data` {`sources`, `sha256`}}. Street legs: one, `departure` −seconds, `arrival` 0.
+- `POST /v1/place` {the same and `place`, an id}: {`place` {as above, `reachable`, `score` only when reachable, `trips`
+  with null for whoever cannot reach it}, `data`}; 400 `invalid_place` unless a candidate of a zone of the type.
+- Kept until the new middleware is deployed, then to remove: `/v1/times`, `/v1/trips`, `/v1/paths`, below.
 - `POST /v1/times` {`meetingTime` "YYYY-MM-DDTHH:MM" Toulouse time, a day of the timetable; `placeType` station | bar | cafe |
   restaurant; `participants` 1–10 of {`lat`, `lon`, `walk`, `transit`, `bike` and `car` (optional, false by default: a
   middleware of before them asks without)}} → {`places`, `gtfs`, `times`: per participant {`walk`: [seconds | null] | null,

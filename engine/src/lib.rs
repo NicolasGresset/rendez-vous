@@ -13,6 +13,7 @@ pub mod date;
 pub mod engine;
 pub mod gtfs;
 pub mod live;
+pub mod method;
 pub mod osm;
 pub mod places;
 pub mod stages;

@@ -13,12 +13,20 @@ use engine::gtfs::Feed;
 use engine::places;
 use engine::walk::{Graph, Link, WALK_SPEED};
 
-const PLACES: &str = r#"{"places": [
-    {"id": "node/1", "category": "amenity=bar", "lat": 43.5979, "lon": 1.4320},
-    {"id": "node/2", "category": "amenity=cafe", "lat": 43.6000, "lon": 1.4441},
+const PLACES: &str = r#"{
+"sources": {"osm": "2026-12-01", "gtfs": "2026-12-08"},
+"zones": [
+    {"kind": "bar", "name": "Saint-Cyprien", "lat": 43.5979, "lon": 1.4320},
+    {"kind": "cafe", "name": "Esquirol", "lat": 43.6000, "lon": 1.4441},
+    {"kind": "bar", "name": "Carmes", "lat": 43.5978, "lon": 1.4450}
+],
+"places": [
+    {"id": "node/1", "category": "amenity=bar", "name": "Le Bar", "lat": 43.5979, "lon": 1.4320,
+     "zone": 0, "street": "1 rue de la République", "postcode": "31300", "city": "Toulouse"},
+    {"id": "node/2", "category": "amenity=cafe", "name": "Le Café", "lat": 43.6000, "lon": 1.4441, "zone": 1},
     {"name": "a bakery", "category": "shop=bakery", "lat": 43.5979, "lon": 1.4400},
-    {"id": "stop/A", "category": "metro", "lat": 43.5978, "lon": 1.4457},
-    {"id": "node/3", "category": "amenity=pub", "lat": 43.5978, "lon": 1.4450}
+    {"id": "stop/A", "category": "metro", "name": "Carmes", "lat": 43.5978, "lon": 1.4457},
+    {"id": "node/3", "category": "amenity=pub", "name": "Le Pub", "lat": 43.5978, "lon": 1.4450, "zone": 2}
 ]}"#;
 
 /// Places: a bar by Saint-Cyprien, a café by Esquirol, a bakery (not a candidate), Carmes metro
@@ -58,13 +66,13 @@ pub fn mini_engine() -> Engine {
         backward: fifty,
     }];
     let driving = Graph::with_links(&points, &road, WALK_SPEED / 1000.0);
-    let targets = places::parse_targets(PLACES).unwrap();
+    let places = places::parse(PLACES).unwrap();
     Engine::new(
         graph,
         cycling,
         driving,
         feed,
-        targets,
+        places,
         places::version(PLACES.as_bytes()),
     )
 }

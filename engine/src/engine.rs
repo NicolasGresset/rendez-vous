@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use crate::csa::{self, Changes, Day, Step};
 use crate::date::Date;
 use crate::gtfs::{Connection, Feed, Run, Time};
-use crate::places::{self, Target};
+use crate::places::{self, Places, Target, Zone};
 use crate::stages;
 use crate::walk::{self, Graph, Search, Snap};
 use crate::{bike, car, osm, Error, Result};
@@ -67,6 +67,13 @@ impl PlaceType {
 
     pub fn parse(text: &str) -> Option<PlaceType> {
         PlaceType::ALL.into_iter().find(|t| t.name() == text)
+    }
+
+    /// The type of a candidate's category; `None` for a place of the address search only.
+    pub fn of_category(category: &str) -> Option<PlaceType> {
+        PlaceType::ALL
+            .into_iter()
+            .find(|t| t.categories().contains(&category))
     }
 
     pub fn name(self) -> &'static str {
@@ -184,6 +191,9 @@ pub struct Engine {
     stops: Vec<Placed>,
     changes: Changes,
     targets: Vec<Target>,
+    zones: Vec<Zone>,
+    /// The places file's sources (`Places::sources`).
+    pub sources: serde_json::Map<String, serde_json::Value>,
     placed: Vec<Placed>,
     /// For each target, the stops within `MAX_ACCESS` on foot, with the seconds.
     egress: Vec<Vec<(u32, u32)>>,
@@ -210,14 +220,14 @@ impl Engine {
             .map_err(|e| Error(format!("{}: {e}", places_path.display())))?;
         let text = String::from_utf8(bytes)
             .map_err(|e| Error(format!("{}: {e}", places_path.display())))?;
-        let targets = places::parse_targets(&text)
-            .map_err(|e| Error(format!("{}: {e}", places_path.display())))?;
+        let places =
+            places::parse(&text).map_err(|e| Error(format!("{}: {e}", places_path.display())))?;
         Ok(Engine::new(
             graph,
             bike,
             car,
             feed,
-            targets,
+            places,
             places::version(text.as_bytes()),
         ))
     }
@@ -229,9 +239,14 @@ impl Engine {
         bike: Graph,
         car: Graph,
         feed: Feed,
-        targets: Vec<Target>,
+        places: Places,
         places_version: String,
     ) -> Engine {
+        let Places {
+            targets,
+            zones,
+            sources,
+        } = places;
         let place = |lat: f64, lon: f64| (lat, lon, graph.snap(lat, lon));
         let stops: Vec<Placed> = feed.stops.iter().map(|s| place(s.lat, s.lon)).collect();
         let walks = walk::walks_between(&graph, &stops, &stops, MAX_TRANSFER, true);
@@ -281,6 +296,8 @@ impl Engine {
             stops,
             changes,
             targets,
+            zones,
+            sources,
             placed,
             egress,
             by_type,
@@ -342,7 +359,8 @@ impl Engine {
             .map(|&i| self.targets[i as usize].id.as_str())
     }
 
-    fn of_type(&self, kind: PlaceType) -> &[u32] {
+    /// The candidates of a type, indices of `target`, in the places file's order (ascending).
+    pub fn of_type(&self, kind: PlaceType) -> &[u32] {
         let position = PlaceType::ALL.iter().position(|&t| t == kind).unwrap();
         &self.by_type[position]
     }
@@ -350,6 +368,21 @@ impl Engine {
     /// Whether a place id is a candidate.
     pub fn knows(&self, id: &str) -> bool {
         self.index.contains_key(id)
+    }
+
+    /// A candidate's index, from its id.
+    pub fn find(&self, id: &str) -> Option<u32> {
+        self.index.get(id).copied()
+    }
+
+    /// A candidate, by its index.
+    pub fn target(&self, i: u32) -> &Target {
+        &self.targets[i as usize]
+    }
+
+    /// The zones of the places file.
+    pub fn zones(&self) -> &[Zone] {
+        &self.zones
     }
 
     /// Each participant's times to every candidate of `kind`, for a meeting on `date` at
