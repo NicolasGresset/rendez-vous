@@ -227,7 +227,7 @@ Tisséo network only (no TER / liO), departure time only.
   meeting time and the answers shown (sent back by the page, `POST /v1/feedback` up to 512 KB, Caddy per path). The middleware writes one JSON file per
   feedback in `FEEDBACK_DIR` (volume), 10 an hour and 20 a day per client, 2,000 files or 200 MB at most, deleted after 6 months; no notification, the
   user fetches them by `scp` (`~/repos/home-server/feedback-pull.sh`). Replay: `scripts/replay-feedback.js list|show` (dev server `REPLAY=<file>`,
-  `window.__rendezVousReplay`, the answers carried, no call). Next: "recompute and compare" (the same question on the same weekday to come).
+  `window.__rendezVousReplay`, the answers carried, no call). "Recompute and compare" (the same question on the same weekday to come): not needed for now, to see once the tool is shared (stated by the user 2026-12-14).
 - The report mode below, as first imagined (its feedback part is done above): a report mode. After the results, a button sends the user the
   debug details (participants' positions and modes, deployed version, results) with a way to flag a result as odd; also feedback on the interface. The user's idea: an email,
   details in the body and an attachment that can be replayed and inspected in the tool. Points raised: the browser cannot attach files (`mailto:`), so a function and a sending
