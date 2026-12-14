@@ -329,6 +329,9 @@ Decided by the user:
   was seen.
 - **Stations are not candidate places for now**: the trains serve the trips only, the places file and the zones are
   unchanged.
+- **No other mode within a trip** (declined by the user 2026-12-14): the stops are reached on foot only, as before; a bike
+  or a car to the station, then the train, would complicate the method too much. From Péchabou, 3 km from Escalquens, the
+  trips are Tisséo's buses.
 
 Measured (PC, the kesako groups' 90 people, Tuesday 2026-12-15, on foot and transit):
 

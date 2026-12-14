@@ -203,6 +203,8 @@ Tisséo network only (no TER / liO), departure time only.
   ODbL) beside Tisséo's, `<gtfs-dirs>` = `gtfs,sncf`; the later feeds cut to the box of the first one's stops, ids prefixed
   (`sncf:`), a missing one left out; the days served are Tisséo's; at least 5 min for any change toward a train
   (`csa::TRAIN_CHANGE`); stations not candidates for now. Server side (`engine-update`, compose command) in `~/repos/home-server`.
+  Deployed 2026-12-14. Declined by the user (2026-12-14): several modes within a trip (bike or car to a station, then the
+  train): too complex, walking + transit is enough. The trip shown: the fewest rides, then the earliest (`csa::Rounds`).
 - A meeting time already past today means tomorrow (done 2026-12-14, the page only: the API and the engine already took any
   day of the timetable): the list holds 24 hours of quarter hours from the one already begun, Toulouse time; "demain" only as
   a mark at midnight in the list, nowhere else (stated by the user: people want a place for a typical time, not a date).
