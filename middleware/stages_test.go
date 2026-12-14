@@ -3,32 +3,28 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 )
 
-// A computation logs one line with its time in each route of the engine, and nothing of the question.
+// A computation logs one line with its time in the engine's route, and nothing of the question.
 func TestAComputationLogsItsStages(t *testing.T) {
 	var logs bytes.Buffer
-	res := askProposalsLogged(t, distanceEngine(t), computationDeadline, "bar", `["walk", "transit", "bike"]`, &logs)
+	engine, _ := scriptedEngine(t)
+	res := askProposalsLogged(t, engine, computationDeadline, "bar", `["walk", "transit", "bike"]`, &logs)
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("status %d", res.StatusCode)
 	}
 	line := computationLine(t, logs.String())
-	if line["route"] != "/v1/proposals" || line["outcome"] != "ok" {
-		t.Errorf("route and outcome: %v", line)
+	if line["route"] != "/v1/proposals" || line["outcome"] != "ok" || line["proposals_calls"] != 1.0 {
+		t.Errorf("route, outcome and calls: %v", line)
 	}
-	for _, route := range []string{"times", "trips", "paths"} {
-		if calls, _ := line[route+"_calls"].(float64); calls < 1 {
-			t.Errorf("%s: %v calls", route, line[route+"_calls"])
-		}
-		for _, field := range []string{"_ms", "_wait_ms", "_decode_ms"} {
-			if _, ok := line[route+field].(float64); !ok {
-				t.Errorf("no %s%s in %v", route, field, line)
-			}
+	for _, field := range []string{"_ms", "_wait_ms", "_decode_ms"} {
+		if _, ok := line["proposals"+field].(float64); !ok {
+			t.Errorf("no proposals%s in %v", field, line)
 		}
 	}
 	if strings.Contains(logs.String(), "43.60") || strings.Contains(logs.String(), "1.439") {
@@ -38,41 +34,35 @@ func TestAComputationLogsItsStages(t *testing.T) {
 
 // A failed attempt of a call is logged on the computation's line, its kind a fixed word, even when its retry succeeds.
 func TestAComputationLogsItsFailedCalls(t *testing.T) {
-	data, err := loadData(repoPlacesFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	answer := distanceEngineHandler(t, data, 1.2)
-	var timesCalls, pathsCalls atomic.Int32
+	scripted, _ := scriptedEngine(t)
+	var calls atomic.Int32
 	engine := fakeEngine(t, func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.URL.Path == "/v1/times" && timesCalls.Add(1) == 1:
+		switch calls.Add(1) {
+		case 1:
 			http.Error(w, "busy", http.StatusServiceUnavailable)
-		case r.URL.Path == "/v1/paths" && pathsCalls.Add(1) == 1:
-			time.Sleep(400 * time.Millisecond) // answers after the call's timeout
 		default:
-			answer(w, r)
+			// The scripted engine's answer, relayed
+			res, err := http.Post(scripted.base+r.URL.Path, "application/json", r.Body)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			defer res.Body.Close()
+			_, _ = io.Copy(w, res.Body)
 		}
 	})
-	engine.timeout = 200 * time.Millisecond
 	var logs bytes.Buffer
 	res := askProposalsLogged(t, engine, computationDeadline, "bar", `["walk", "transit", "bike"]`, &logs)
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("status %d", res.StatusCode)
 	}
 	line := computationLine(t, logs.String())
-	want := map[string]any{"outcome": "ok", "times_calls": 1.0, "times_failed": 1.0, "times_failures": "status_503",
-		"paths_calls": 1.0, "paths_failed": 1.0, "paths_failures": "timeout"}
+	want := map[string]any{"outcome": "ok", "proposals_calls": 1.0, "proposals_failed": 1.0,
+		"proposals_failures": "status_503"}
 	for field, value := range want {
 		if line[field] != value {
 			t.Errorf("%s: %v, want %v", field, line[field], value)
 		}
-	}
-	if ms, _ := line["paths_failed_ms"].(float64); ms < 200 {
-		t.Errorf("paths_failed_ms %v, under the call's timeout", line["paths_failed_ms"])
-	}
-	if _, ok := line["trips_failed"]; ok {
-		t.Errorf("trips never failed: %v", line)
 	}
 }
 

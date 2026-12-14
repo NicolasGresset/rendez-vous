@@ -128,25 +128,21 @@ type placeRequest struct {
 // maxPlaceIDLength bounds the place's id before it is looked up (an OpenStreetMap id such as "node/13013557499").
 const maxPlaceIDLength = 64
 
-// readPlaceQuestion decodes and validates the body of POST /v1/place: the place must be a candidate of a zone, of
-// the place type asked. Its id is only looked up in the places loaded, never used otherwise.
-func readPlaceQuestion(w http.ResponseWriter, r *http.Request, now time.Time, data *Data) (Question, int, *requestError) {
+// readPlaceQuestion decodes and validates the body of POST /v1/place, and bounds the place's id. The engine checks
+// the rest (a candidate of a zone of the place type asked): it only looks the id up, never uses it otherwise.
+func readPlaceQuestion(w http.ResponseWriter, r *http.Request, now time.Time) (Question, string, *requestError) {
 	var req placeRequest
 	if refusal := decodeBody(w, r, &req); refusal != nil {
-		return Question{}, 0, refusal
+		return Question{}, "", refusal
 	}
 	q, refusal := validate(req.proposalsRequest, now)
 	if refusal != nil {
-		return q, 0, refusal
+		return q, "", refusal
 	}
-	if req.Place == nil || len(*req.Place) > maxPlaceIDLength {
-		return q, 0, refuse("invalid_place")
+	if req.Place == nil || *req.Place == "" || len(*req.Place) > maxPlaceIDLength {
+		return q, "", refuse("invalid_place")
 	}
-	index, found := data.ByID[*req.Place]
-	if !found || data.Places[index].Zone < 0 || data.Zones[data.Places[index].Zone].Kind != q.PlaceType {
-		return q, 0, refuse("invalid_place")
-	}
-	return q, index, nil
+	return q, *req.Place, nil
 }
 
 // decodeBody reads a JSON body into target: application/json only (a browser then always sends a preflight first,

@@ -189,23 +189,23 @@ flowchart TB
     classDef local fill:#DCFCE7,stroke:#15803D,color:#0C1A2E
     classDef algo fill:#FFEDD5,stroke:#EA580C,color:#0C1A2E
 
-    START(["Question: participants, place type, meeting time T"]) --> VALID["Validation (validate.go): types, bounds,<br/>Tisséo area, quarter hours; then the limits<br/>per client and for the service (limits.go)"]:::algo
-    VALID --> GROUPS["Candidates: every place of the type,<br/>each in its zone (a station alone)"]:::algo
-    DATA[("pois-toulouse.json<br/>loaded at start-up")]:::local --> GROUPS
+    START(["Question: participants, place type, meeting time T"]) --> VALID["Middleware: validation (validate.go): types, bounds,<br/>Tisséo area, quarter hours; then the limits<br/>per client and for the service (limits.go)"]:::algo
+    VALID -->|"one call: engine POST /v1/proposals"| GROUPS["Engine (method.rs): candidates, every place of the type,<br/>each in its zone (a station alone)"]:::algo
+    DATA[("pois-toulouse.json<br/>loaded by the engine at start-up")]:::local --> GROUPS
 
     subgraph FIRST["Every place scored, exactly"]
-        STREET[("Engine /v1/times, once: every participant's walk<br/>(90 min at most; 15 min for transit without walk),<br/>transit, bike (90 min) and car (60 min, + 5 min to park)<br/>to every candidate of the type, exact")]:::api
+        STREET[("Engine::times, once: every participant's walk<br/>(90 min at most; 15 min for transit without walk),<br/>transit, bike (90 min) and car (60 min, + 5 min to park)<br/>to every candidate of the type, exact")]:::api
     end
     GROUPS --> FIRST
     FIRST --> RANK1["Each participant's fastest mode,<br/>score, ranking"]:::algo
 
     RANK1 --> KEEP["Proposals: down the ranking, a zone's best place<br/>if no proposal is in its zone nor within 500 m"]:::algo
-    KEEP --> SECOND[("Each proposed zone: its 5 best places;<br/>their transit trips, engine /v1/trips in one call<br/>(arriving by T + 10 min, shortest time from leaving to T or arrival)")]:::api
+    KEEP --> SECOND[("Each proposed zone: its 5 best places;<br/>their transit trips, Engine::trips at once<br/>(arriving by T + 10 min, shortest time from leaving to T or arrival)")]:::api
     SECOND --> FINAL["Score = (mean per person + longest) / 2;<br/>zones best first by their best place"]:::algo
-    FINAL --> PATHS[("Street paths of every scored place:<br/>engine /v1/paths in one call, 1 search per participant and mode")]:::api
-    PATHS --> ANSWER["Answer: proposals, zones (their places,<br/>the others without times), each trip with its legs"]:::algo
+    FINAL --> PATHS[("Street paths of every scored place:<br/>Engine::paths at once, 1 search per participant and mode")]:::api
+    PATHS --> ANSWER["Answer, times from T: proposals, zones (their places,<br/>the others without times), each trip with its legs;<br/>the middleware turns the times into Toulouse time"]:::algo
 
-    ANSWER -.->|"the visitor chooses another place of a zone"| PLACE["POST /v1/place: that place's street times,<br/>exact transit, score, paths"]:::algo
+    ANSWER -.->|"the visitor chooses another place of a zone"| PLACE["POST /v1/place (engine /v1/place): that place's<br/>street times, exact transit, score, paths"]:::algo
 ```
 
 Times of the whole computation, measured on a 16-core PC with the engine and MOTIS local (3 or 4 participants, walk +
@@ -230,14 +230,12 @@ sequenceDiagram
     B->>C: GET /v1/health (opens the connection, says if the service answers)
     U->>B: Trouver le lieu
     B->>C: POST /v1/proposals
-    C->>E: /v1/times (walk, transit, bike and car, every candidate of the type)
-    C->>E: /v1/trips, T per place shown (up to 15), in one call
-    C->>E: /v1/paths, participants on foot, bike or car per place shown, in one call
+    C->>E: /v1/proposals (the whole method: times, trips of the places shown, street paths)
     C-->>B: proposals, zones, trips (zstd or gzip)
     B-->>U: proposals, trips, paths on the map
     opt the user chooses another place of a zone
         B->>C: POST /v1/place
-        C->>E: /v1/times, /v1/trips, /v1/paths for that place
+        C->>E: /v1/place (the engine checks it is a place of a zone of the type)
         C-->>B: its trips
     end
     opt the user sends a feedback
@@ -252,7 +250,7 @@ sequenceDiagram
 | `POST /v1/proposals` | 1 | per client 5 a minute and 100 a day (IPv4 address or IPv6 /64); 4 computations at once for the service |
 | `POST /v1/place` | 1 per other place of a zone chosen | per client 30 a minute and 300 a day |
 | `POST /v1/feedback` | 1 per feedback sent | per client 10 an hour and 20 a day; body ≤ 512 KB; 2,000 files or 200 MB stored at most |
-| Engine (from the middleware only) | 1 `/v1/times`, 1 `/v1/trips`, 1 `/v1/paths` | 4 calls at once (one per computation), 10 s each, the computation 25 s |
+| Engine (from the middleware only) | 1 `/v1/proposals` (or `/v1/place`) | 4 calls at once (one per computation), 10 s each, the computation 25 s; a refusal (400) not asked again |
 | Géoplateforme search | 1 per pause while typing (≥ 3 chars) | 50 a second per IP address (IGN, 2026) |
 | Géoplateforme reverse | 1 per "ma position actuelle", map click or drag of a point | 50 a second per IP address, with search (IGN, 2026) |
 

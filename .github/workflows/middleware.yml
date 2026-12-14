@@ -5,9 +5,9 @@ name: Middleware
 
 on:
   push:
-    paths: ['middleware/**', 'data/pois-toulouse.json', '.dockerignore', '.github/workflows/middleware.yml']
+    paths: ['middleware/**', '.dockerignore', '.github/workflows/middleware.yml']
   pull_request:
-    paths: ['middleware/**', 'data/pois-toulouse.json', '.dockerignore', '.github/workflows/middleware.yml']
+    paths: ['middleware/**', '.dockerignore', '.github/workflows/middleware.yml']
 
 permissions:
   contents: read

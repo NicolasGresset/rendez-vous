@@ -2,8 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -27,21 +25,9 @@ func postPlace(handler http.Handler, body, client string) *http.Response {
 	return rec.Result()
 }
 
-// aBarOfABigZone is a bar of a zone of more than 5 places: one that may be left without times by the proposals.
-func aBarOfABigZone(t *testing.T, data *Data) Place {
-	for _, zone := range data.Zones {
-		if zone.Kind == "bar" && len(zone.Members) > zoneShownPlaces {
-			return data.Places[zone.Members[len(zone.Members)-1]]
-		}
-	}
-	t.Fatal("no bar zone of more than 5 places")
-	return Place{}
-}
-
 func TestThePlaceRoute(t *testing.T) {
-	handler, svc := proposalsHandler(t)
-	bar := aBarOfABigZone(t, svc.data)
-	res := postPlace(handler, placeBody(`"`+bar.ID+`"`), "203.0.113.7")
+	handler, _ := proposalsHandler(t)
+	res := postPlace(handler, placeBody(`"node/1"`), "203.0.113.7")
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("status %d: %s", res.StatusCode, body(t, res))
 	}
@@ -50,36 +36,19 @@ func TestThePlaceRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := answer.Place
-	if p.ID != bar.ID || p.Name != bar.Name || !p.Reachable || p.Score == nil || len(p.Trips) != 2 || answer.Data.SHA256 == "" {
+	if p.ID != "node/1" || !p.Reachable || p.Score == nil || len(p.Trips) != 2 || p.Address.Street == "" ||
+		answer.Data.SHA256 == "" || p.Trips[0].Departure == nil {
 		t.Fatalf("answer %+v", answer)
-	}
-	for i, trip := range p.Trips {
-		if trip == nil || len(trip.Legs) == 0 {
-			t.Errorf("participant %d: %+v", i, trip)
-		}
-	}
-	if p.Address != bar.Address {
-		t.Errorf("address %+v, want %+v", p.Address, bar.Address)
-	}
-	if p.Trips[1].Mode != ModeBike || p.Trips[1].Legs[0].Mode != "BIKE" {
-		t.Errorf("the cyclist: %+v", p.Trips[1])
 	}
 }
 
-func TestOnlyAPlaceOfAZoneOfTheTypeAsked(t *testing.T) {
-	handler, svc := proposalsHandler(t)
-	var station, cafe string
-	for _, p := range svc.data.Places {
-		if p.Category == "metro" && station == "" {
-			station = p.ID
-		}
-		if p.Category == "amenity=cafe" && cafe == "" {
-			cafe = p.ID
-		}
-	}
+// The middleware bounds the id; the engine refuses a place that is not of a zone of the type asked: a 400, not
+// counted in the client's quota.
+func TestOnlyAPlaceTheEngineTakes(t *testing.T) {
+	handler, _ := proposalsHandler(t)
 	for name, id := range map[string]string{
-		"missing": "", "unknown": `"node/0"`, "a station": `"` + station + `"`, "a café for bars": `"` + cafe + `"`,
-		"too long": `"` + strings.Repeat("9", maxPlaceIDLength+1) + `"`, "a number": `42`,
+		"missing": "", "empty": `""`, "too long": `"` + strings.Repeat("9", maxPlaceIDLength+1) + `"`, "a number": `42`,
+		"refused by the engine": `"node/0"`,
 	} {
 		question := placeBody(id)
 		if id == "" {
@@ -88,45 +57,41 @@ func TestOnlyAPlaceOfAZoneOfTheTypeAsked(t *testing.T) {
 		res := postPlace(handler, question, "203.0.113.7")
 		got := body(t, res)
 		if res.StatusCode != http.StatusBadRequest || (got != `{"error":"invalid_place"}` && got != `{"error":"invalid_json"}`) {
-			t.Errorf("%s: status %d, %s", name, res.StatusCode, got)
+			t.Errorf("%s: status %d, %q", name, res.StatusCode, got)
+		}
+	}
+	for k := 0; k < placesPerMinute; k++ {
+		if res := postPlace(handler, placeBody(`"node/1"`), "203.0.113.7"); res.StatusCode != http.StatusOK {
+			t.Fatalf("place %d after refusals: status %d (refusals counted)", k+1, res.StatusCode)
 		}
 	}
 }
 
 func TestAPlaceSomeoneCannotReach(t *testing.T) {
-	data, err := loadData(repoPlacesFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	nowhere := distanceEngineOn(t, data, 1e-6) // walking a metre takes days: every walk out of reach
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	handler := newHandler(parseOrigins(siteOrigin), logger, newService(data, nowhere, logger))
-	question := strings.ReplaceAll(placeBody(`"`+aBarOfABigZone(t, data).ID+`"`), `["walk", "transit"]`, `["walk"]`)
-	question = strings.ReplaceAll(question, `["bike"]`, `["walk"]`)
-	res := postPlace(handler, question, "203.0.113.7")
+	handler, _ := proposalsHandler(t)
+	res := postPlace(handler, placeBody(`"node/far"`), "203.0.113.7")
 	var answer PlaceAnswer
 	if err := json.NewDecoder(res.Body).Decode(&answer); err != nil || res.StatusCode != http.StatusOK {
 		t.Fatalf("status %d, %v", res.StatusCode, err)
 	}
-	if answer.Place.Reachable || answer.Place.Score != nil || answer.Place.Trips[0] != nil || answer.Place.Trips[1] != nil {
+	if answer.Place.Reachable || answer.Place.Score != nil || answer.Place.Trips[0] == nil || answer.Place.Trips[1] != nil {
 		t.Errorf("place %+v", answer.Place)
 	}
 }
 
 func TestPlacesHaveTheirOwnQuota(t *testing.T) {
-	handler, svc := proposalsHandler(t)
+	handler, _ := proposalsHandler(t)
 	for k := 0; k < perMinute; k++ {
 		if res := postFrom(handler, "203.0.113.7"); res.StatusCode != http.StatusOK {
 			t.Fatalf("computation %d: status %d", k+1, res.StatusCode)
 		}
 	}
-	id := `"` + aBarOfABigZone(t, svc.data).ID + `"`
 	for k := 0; k < placesPerMinute; k++ {
-		if res := postPlace(handler, placeBody(id), "203.0.113.7"); res.StatusCode != http.StatusOK {
+		if res := postPlace(handler, placeBody(`"node/1"`), "203.0.113.7"); res.StatusCode != http.StatusOK {
 			t.Fatalf("place %d after %d computations: status %d", k+1, perMinute, res.StatusCode)
 		}
 	}
-	if res := postPlace(handler, placeBody(id), "203.0.113.7"); res.StatusCode != http.StatusTooManyRequests {
+	if res := postPlace(handler, placeBody(`"node/1"`), "203.0.113.7"); res.StatusCode != http.StatusTooManyRequests {
 		t.Errorf("place %d in the minute: status %d", placesPerMinute+1, res.StatusCode)
 	}
 }

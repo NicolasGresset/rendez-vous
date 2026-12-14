@@ -1,11 +1,11 @@
-// Command middleware is the server side of Rendez-vous: it validates the page's requests, calls the routing
-// engine (engine/: every time, the transit trips, the street paths) and answers the proposals (docs/architecture.md): GET /v1/health, POST /v1/proposals and /v1/place;
-// it also keeps the visitors' feedback (POST /v1/feedback).
+// Command middleware is the front door of Rendez-vous: it validates the page's requests, applies the limits, asks the
+// routing engine (engine/: the whole method, every time, the trips and the paths) and answers the proposals with Toulouse
+// times (docs/architecture.md): GET /v1/health, POST /v1/proposals and /v1/place; it also keeps the visitors' feedback
+// (POST /v1/feedback).
 //
 // Configuration, by environment variables:
 //
 //	ALLOWED_ORIGINS  comma-separated origins allowed by CORS, e.g. "https://rendez-vous.gresset-bourgeois.fr"
-//	PLACES_FILE      the places and zones file (default /places.json, where the image puts data/pois-toulouse.json)
 //	ENGINE_URL       the home-made engine (default http://engine:8091, its name on the Docker network backend)
 //	LISTEN_ADDR      where to listen (default :8080)
 //	FEEDBACK_DIR     where the visitors' feedback is written (POST /v1/feedback); unset or not writable, the feedback is
@@ -59,17 +59,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	placesFile := os.Getenv("PLACES_FILE")
-	if placesFile == "" {
-		placesFile = "/places.json"
-	}
-	data, err := loadData(placesFile)
-	if err != nil {
-		logger.Error("places file", "error", err)
-		os.Exit(1)
-	}
-	logger.Info("places loaded", "counts", data.summary(), "sha256", data.Version.SHA256)
-
 	listenAddr := os.Getenv("LISTEN_ADDR")
 	if listenAddr == "" {
 		listenAddr = defaultAddr
@@ -86,7 +75,7 @@ func main() {
 	}
 	// The calls to the engine in flight: one per computation running (the engine spreads a request's searches over its
 	// threads itself)
-	svc := newService(data, NewEngineClient(engineURL, computations), logger)
+	svc := newService(NewEngineClient(engineURL, computations), logger)
 	svc.slots = make(chan struct{}, computations)
 	logger.Info("computations at once", "max", computations)
 	stopPurge := make(chan struct{})

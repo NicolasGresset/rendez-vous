@@ -22,9 +22,8 @@ var knownPaths = map[string]bool{"/v1/health": true, "/v1/proposals": true, "/v1
 // write timeout); each call to the engine has its own, shorter, timeout.
 const computationDeadline = 25 * time.Second
 
-// service is what the routes need: the places, the engine, and the deadline of a computation (shorter in tests).
+// service is what the routes need: the engine, and the deadline of a computation (shorter in tests).
 type service struct {
-	data     *Data
 	engine   *EngineClient
 	deadline time.Duration
 	logger   *slog.Logger
@@ -37,8 +36,8 @@ type service struct {
 	feedbackLimits *rateLimiter // per client
 }
 
-func newService(data *Data, engine *EngineClient, logger *slog.Logger) *service {
-	return &service{data: data, engine: engine, deadline: computationDeadline, logger: logger,
+func newService(engine *EngineClient, logger *slog.Logger) *service {
+	return &service{engine: engine, deadline: computationDeadline, logger: logger,
 		limits: newRateLimiter(perMinute, time.Minute, perDay), places: newRateLimiter(placesPerMinute, time.Minute, placesPerDay),
 		slots: make(chan struct{}, maxComputations), wait: computationWait,
 		feedbackLimits: newRateLimiter(feedbackPerHour, time.Hour, feedbackPerDay)}
@@ -68,7 +67,7 @@ func handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
-// handleProposals validates the question, runs the method by zones and answers the proposals.
+// handleProposals validates the question and answers the engine's proposals.
 func (svc *service) handleProposals(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")
@@ -79,30 +78,29 @@ func (svc *service) handleProposals(w http.ResponseWriter, r *http.Request) {
 		writeRequestError(w, refusal)
 		return
 	}
-	svc.run(w, r, svc.limits, func(ctx context.Context) (any, error) { return svc.answer(ctx, q) })
+	svc.run(w, r, svc.limits, func(ctx context.Context) (any, error) { return svc.engine.Proposals(ctx, q) })
 }
 
 // handlePlace computes the trips to one other place of a kept zone, chosen in the page (the proposals give at most
-// 5 places of a zone with their trips): the same question, the place's id, the same limits but its own quotas.
+// 5 places of a zone with their trips): the same question, the place's id, the same limits but its own quotas. The
+// engine checks the place (a candidate of a zone of the type asked); a place it refuses is not counted.
 func (svc *service) handlePlace(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")
 		return
 	}
-	q, place, refusal := readPlaceQuestion(w, r, time.Now(), svc.data)
+	q, place, refusal := readPlaceQuestion(w, r, time.Now())
 	if refusal != nil {
 		writeRequestError(w, refusal)
 		return
 	}
-	svc.run(w, r, svc.places, func(ctx context.Context) (any, error) {
-		return placeTrips(ctx, q, svc.data, svc.engine, place)
-	})
+	svc.run(w, r, svc.places, func(ctx context.Context) (any, error) { return svc.engine.Place(ctx, q, place) })
 }
 
 // run applies the limits, then computes within the deadline and answers. Per client: refused before any work, with
 // the wait; counted only once the computation runs. For the service: a place among the computations running, waited
 // for a few seconds. The engine failing (after its retry) is a 503, the deadline passed a 504; a visitor who left gets
-// nothing (the calls stopped).
+// nothing (the calls stopped). A place the engine refuses is a 400 and not counted.
 func (svc *service) run(w http.ResponseWriter, r *http.Request, limits *rateLimiter, compute func(context.Context) (any, error)) {
 	key := clientKey(r)
 	if ok, wait := limits.allow(key, time.Now()); !ok {
@@ -128,12 +126,15 @@ func (svc *service) run(w http.ResponseWriter, r *http.Request, limits *rateLimi
 	ctx, stages := withStages(ctx)
 	answer, err := compute(ctx)
 	outcome := "ok"
+	invalidPlace := refusal(err) == "invalid_place"
 	switch {
 	case err == nil:
 	case r.Context().Err() != nil:
 		outcome = "left"
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		outcome = "timeout"
+	case invalidPlace:
+		outcome = "refused"
 	default:
 		outcome = "error"
 	}
@@ -152,18 +153,13 @@ func (svc *service) run(w http.ResponseWriter, r *http.Request, limits *rateLimi
 		// The visitor left: nobody to answer
 	case errors.Is(ctx.Err(), context.DeadlineExceeded): // the computation's own deadline, whatever the call that hit it
 		writeError(w, http.StatusGatewayTimeout, "timeout")
+	case invalidPlace:
+		limits.undo(key)
+		writeError(w, http.StatusBadRequest, "invalid_place")
 	default:
 		svc.logger.Error("computation", "error", err.Error())
 		writeError(w, http.StatusServiceUnavailable, "engine_unavailable")
 	}
-}
-
-func (svc *service) answer(ctx context.Context, q Question) (*Answer, error) {
-	result, err := propose(ctx, q, svc.data, svc.engine)
-	if err != nil {
-		return nil, err
-	}
-	return buildAnswer(ctx, q, svc.data, svc.engine, result)
 }
 
 // withCORS lets the allowed origins read the answers, answers their preflight requests, and refuses any request

@@ -140,7 +140,7 @@ Each entry: what was decided, the options considered, and why.
 - Deployment (Docker image, nightly import of the timetable with the engine's restart) after this local validation:
   below, Deployment of the engine.
 
-### The method moves into the engine, Go stays the front door (decided by the user 2026-12-14, to do)
+### The method moves into the engine, Go stays the front door (decided by the user 2026-12-14, done the same day)
 
 After the engine's audit (2026-12-14), the question was whether to merge the middleware into the engine. Options:
 
@@ -172,6 +172,24 @@ profiles of the times; the business logic in one language, tested without a netw
 before switching (as for the port to Go, 2026-11-08). The isolation stays: two processes, two Docker networks, the
 engine never exposed. Steps: the method in the engine and the comparison; Go switched to the new route; the Go code no
 longer used and the places file of its image removed.
+
+Done: `engine/src/method.rs` (the method), `engine/src/places.rs` (the whole places file: names, addresses, zones,
+sources, checked at start-up as the middleware did), the engine's routes `POST /v1/proposals` and `POST /v1/place`
+(`docs/engine.md` § The HTTP API: the middleware's answer, times in seconds from the meeting time); the middleware calls
+them (`middleware/engine.go`) and converts the times into Toulouse time; a place the engine refuses is a 400
+`invalid_place`, not asked again nor counted in the client's quota. The places file left the middleware's image
+(`PLACES_FILE` gone): deploy the engine first, then the middleware. The engine's former routes (`/v1/times`, `/v1/trips`,
+`/v1/paths`) stay until both are deployed.
+
+Checked: the final answers of the former chain (the middleware of `f35ed82` and the engine of `e24c88b`) and of the new
+one compared byte for byte on 160 questions (the load test's 120, walk + transit, walk + bike, car, bike; and 40 drawn with
+a fixed seed: transit only, walk only, all four modes, car or bike with transit, 1 to 3 people, 08:00 to 23:45) and on 161
+`/v1/place` (other places of the proposed zones, places shown, five invalid ids): all identical. Reading the places file's
+numbers exactly needed serde_json's `float_roundtrip` (its default parsing may be one bit off, and the positions now go
+from Rust to Go). A first version was 20 % slower: it asked the street paths place by place, where the middleware asked
+them in one call (one search per participant and mode); once grouped, measured on the PC (engine on 6 cores, 30 s a
+step): 1 computation at a time 1,536 → 1,738 a minute (median 39 → 34 ms), 4 at a time 4,170 → 4,344 (57 → 54 ms), 8 at a
+time 4,522 → 4,732 (105 → 101 ms).
 
 ### The engine's data reloaded without a restart (decided by the user 2026-12-14, done the same day)
 

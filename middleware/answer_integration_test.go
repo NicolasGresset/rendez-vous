@@ -2,7 +2,7 @@
 
 package main
 
-// Against the real engine (not in CI): what an answer weighs, raw and compressed, and what the street paths cost
+// Against the real engine (not in CI): what an answer weighs, raw and compressed, and how long the engine takes
 // (docs/architecture.md § The answer). go test -tags integration -run IntegrationAnswer -v ./...
 
 import (
@@ -15,22 +15,18 @@ import (
 	"time"
 )
 
-func TestIntegrationAnswerSizeAndPathCost(t *testing.T) {
+func TestIntegrationAnswerSizeAndTime(t *testing.T) {
 	engineURL := os.Getenv("ENGINE_URL")
 	if engineURL == "" {
 		engineURL = "http://localhost:8091"
 	}
 	engine := NewEngineClient(engineURL, maxComputations)
-	data, err := loadData(repoPlacesFile)
-	if err != nil {
-		t.Fatal(err)
-	}
 	day := time.Now().In(toulouse)
 	for day.Weekday() != time.Tuesday || !day.After(time.Now()) {
 		day = day.AddDate(0, 0, 1)
 	}
 	meeting := time.Date(day.Year(), day.Month(), day.Day(), 19, 0, 0, 0, toulouse)
-	groups := map[string][]Point{
+	groups := map[string][]struct{ Lat, Lon float64 }{
 		"T1": {{43.60331, 1.43941}, {43.6005, 1.4760}, {43.59499, 1.43368}},
 		"Q3": {{43.66843, 1.42896}, {43.58264, 1.34517}, {43.51703, 1.498}, {43.58534, 1.53031}},
 	}
@@ -48,32 +44,18 @@ func TestIntegrationAnswerSizeAndPathCost(t *testing.T) {
 					q.Participants = append(q.Participants, Participant{Lat: p.Lat, Lon: p.Lon, Modes: modes(i), People: 1})
 				}
 				start := time.Now()
-				result, err := propose(context.Background(), q, data, engine)
+				answer, err := engine.Proposals(context.Background(), q)
 				if err != nil {
 					t.Fatal(err)
 				}
 				computed := time.Since(start)
-				answer, err := buildAnswer(context.Background(), q, data, engine, result)
-				if err != nil {
-					t.Fatal(err)
-				}
-				paths := time.Since(start) - computed
-				calls := 0
-				for _, p := range answer.Places {
-					for _, trip := range p.Trips {
-						if trip.Mode != ModeTransit {
-							calls++
-						}
-					}
-				}
 				raw, _ := json.Marshal(answer)
 				var compressed bytes.Buffer
 				zw, _ := gzip.NewWriterLevel(&compressed, gzip.DefaultCompression)
 				zw.Write(raw)
 				zw.Close()
-				t.Logf("%-10s %s %-7s: %2d places, %2d street paths in %4dms (computation %4dms); answer %3d KB, gzip %2d KB",
-					kind, g, name, len(answer.Places), calls, paths.Milliseconds(), computed.Milliseconds(),
-					len(raw)/1024, compressed.Len()/1024)
+				t.Logf("%-10s %s %-7s: %2d places in %4dms; answer %3d KB, gzip %2d KB",
+					kind, g, name, len(answer.Places), computed.Milliseconds(), len(raw)/1024, compressed.Len()/1024)
 			}
 		}
 	}

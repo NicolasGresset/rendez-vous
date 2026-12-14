@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -45,11 +46,26 @@ func newJSONClient(base string, parallel int, failure error, timeout time.Durati
 	}
 }
 
+// refusedError is a request the server refused (status 400), with its code: asked again, it would be refused again.
+type refusedError struct{ code string }
+
+func (e *refusedError) Error() string { return "refused: " + e.code }
+
+// refusal is the code of a refused request, "" for any other error.
+func refusal(err error) string {
+	var refused *refusedError
+	if errors.As(err, &refused) {
+		return refused.code
+	}
+	return ""
+}
+
 // call sends one request (built anew for the retry) and decodes the JSON answer into out. It waits for a slot,
-// gives up when ctx ends (the visitor left, or the computation's deadline), and tries once more after a failure.
+// gives up when ctx ends (the visitor left, or the computation's deadline), and tries once more after a failure
+// (not after a refusal).
 func (c *jsonClient) call(ctx context.Context, newRequest func(context.Context) (*http.Request, error), out any) error {
 	err := c.callOnce(ctx, newRequest, out)
-	if err == nil || ctx.Err() != nil {
+	if err == nil || ctx.Err() != nil || refusal(err) != "" {
 		return err
 	}
 	select {
@@ -99,6 +115,13 @@ func (c *jsonClient) callOnce(ctx context.Context, newRequest func(context.Conte
 	}
 	if len(body) > c.maxAnswer {
 		return fail("too_large", "answer too large")
+	}
+	if res.StatusCode == http.StatusBadRequest {
+		var refusal struct {
+			Error string `json:"error"`
+		}
+		_ = json.Unmarshal(body, &refusal)
+		return fmt.Errorf("%w (%w)", fail("status_400", "status 400"), &refusedError{code: refusal.Error})
 	}
 	if res.StatusCode != http.StatusOK {
 		return fail(fmt.Sprintf("status_%d", res.StatusCode), fmt.Sprintf("status %d", res.StatusCode))

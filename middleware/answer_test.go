@@ -20,12 +20,8 @@ func askProposals(t *testing.T, engine *EngineClient, deadline time.Duration, ki
 // askProposalsLogged is askProposals with the service's logs written to logs.
 func askProposalsLogged(t *testing.T, engine *EngineClient, deadline time.Duration, kind, modes string, logs io.Writer) *http.Response {
 	t.Helper()
-	data, err := loadData(repoPlacesFile)
-	if err != nil {
-		t.Fatal(err)
-	}
 	logger := slog.New(slog.NewJSONHandler(logs, nil))
-	svc := newService(data, engine, logger)
+	svc := newService(engine, logger)
 	svc.deadline = deadline
 	handler := newHandler(parseOrigins(siteOrigin), logger, svc)
 	soon := time.Now().In(toulouse).Add(time.Hour).Truncate(15 * time.Minute).Format(timeLayout)
@@ -40,60 +36,31 @@ func askProposalsLogged(t *testing.T, engine *EngineClient, deadline time.Durati
 	return rec.Result()
 }
 
+// The route answers the engine's proposals with Toulouse times: their meeting time as asked, the trips' times as
+// times of day (engine_test.go checks the conversion itself).
 func TestTheAnswer(t *testing.T) {
-	res := askProposals(t, distanceEngine(t), computationDeadline, "bar", `["walk", "transit"]`)
+	engine, asked := scriptedEngine(t)
+	res := askProposals(t, engine, computationDeadline, "bar", `["walk", "transit"]`)
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("status %d: %s", res.StatusCode, body(t, res))
 	}
+	raw := body(t, res)
 	var answer Answer
-	if err := json.NewDecoder(res.Body).Decode(&answer); err != nil {
+	if err := json.Unmarshal([]byte(raw), &answer); err != nil {
 		t.Fatal(err)
 	}
-	if len(answer.Proposals) != proposalCount || len(answer.Zones) != proposalCount || answer.Data.SHA256 == "" {
-		t.Fatalf("%d proposals, %d zones, data %+v", len(answer.Proposals), len(answer.Zones), answer.Data)
+	q := asked.last()
+	if len(q.Participants) != 3 || q.Participants[1].People != 2 || q.PlaceType != "bar" ||
+		answer.MeetingTime != q.MeetingTime || len(answer.Places) != 2 || len(answer.Places[0].Trips) != 3 {
+		t.Fatalf("asked %+v, answer %+v", q, answer)
 	}
-	for z, zone := range answer.Zones {
-		if len(zone.Places) == 0 || zone.Places[0] != answer.Proposals[z] || zone.Kind != "bar" {
-			t.Errorf("zone %d: places %v, proposal %d", z, zone.Places, answer.Proposals[z])
-		}
-		for _, j := range zone.Places {
-			if p := answer.Places[j]; p.Zone == nil || *p.Zone != z {
-				t.Errorf("place %d is not in zone %d", j, z)
-			}
-		}
+	meeting, _ := time.ParseInLocation(timeLayout, answer.MeetingTime, toulouse)
+	if trip := answer.Places[0].Trips[0]; trip.Mode != ModeTransit || !trip.Departure.Equal(meeting.Add(-25*time.Minute)) {
+		t.Errorf("transit trip %+v", trip)
 	}
-	for _, zone := range answer.Zones {
-		for _, other := range zone.Others {
-			if other.ID == "" {
-				t.Errorf("an other place without id: %+v", other)
-			}
-		}
-	}
-	addressless := 0
-	for j, p := range answer.Places {
-		if p.ID == "" {
-			t.Errorf("place %d without id", j)
-		}
-		if p.Street == "" && p.City == "" && p.Postcode == "" {
-			addressless++
-		}
-		if len(p.Trips) != 3 {
-			t.Fatalf("place %d: %d trips", j, len(p.Trips))
-		}
-		for i, trip := range p.Trips {
-			if len(trip.Legs) == 0 || trip.Travel > trip.Seconds {
-				t.Errorf("place %d, participant %d: %+v", j, i, trip)
-			}
-			if trip.Mode == ModeTransit && (trip.Departure == nil || trip.Arrival == nil) {
-				t.Errorf("place %d, participant %d: transit without its times", j, i)
-			}
-			if trip.Mode == ModeWalk && (trip.Departure != nil || trip.Legs[0].Path == nil || trip.Legs[0].Mode != "WALK") {
-				t.Errorf("place %d, participant %d: walk without its path: %+v", j, i, trip)
-			}
-		}
-	}
-	if addressless == len(answer.Places) {
-		t.Error("no place has an address")
+	// Times written with the offset of Toulouse, as the page reads them
+	if !strings.Contains(raw, meeting.Add(-10*time.Minute).Format(time.RFC3339)) {
+		t.Errorf("no walk leg leaving at %s: %s", meeting.Add(-10*time.Minute).Format(time.RFC3339), raw)
 	}
 }
 
@@ -104,53 +71,6 @@ func TestAddressesAreFlatInTheJSON(t *testing.T) {
 	}
 	if s := string(raw); !strings.Contains(s, `"street":"1 Rue X"`) || !strings.Contains(s, `"city":"Toulouse"`) || strings.Contains(s, "Address") {
 		t.Errorf("%s", s)
-	}
-}
-
-func TestStationsHaveNoZone(t *testing.T) {
-	res := askProposals(t, distanceEngine(t), computationDeadline, "station", `["bike"]`)
-	var answer Answer
-	if err := json.NewDecoder(res.Body).Decode(&answer); err != nil || res.StatusCode != http.StatusOK {
-		t.Fatalf("status %d, %v", res.StatusCode, err)
-	}
-	if len(answer.Zones) != 0 || len(answer.Proposals) != proposalCount {
-		t.Fatalf("%d zones, %d proposals", len(answer.Zones), len(answer.Proposals))
-	}
-	for _, p := range answer.Places {
-		if p.Zone != nil || p.Trips[0].Mode != ModeBike || len(p.Trips[0].Legs) == 0 || p.Trips[0].Legs[0].Mode != "BIKE" {
-			t.Errorf("station %+v", p)
-		}
-	}
-}
-
-// A street path the engine cannot give leaves its trip without legs; the answer comes.
-func TestPathsMissingLeaveTripsWithoutLegs(t *testing.T) {
-	data, err := loadData(repoPlacesFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	times := distanceEngineHandler(t, data, 1.2)
-	noPaths := fakeEngine(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/v1/paths" {
-			http.Error(w, "down", http.StatusInternalServerError)
-			return
-		}
-		times(w, r)
-	})
-	for engine, legs := range map[*EngineClient]bool{noPaths: false, distanceEngine(t): true} {
-		res := askProposals(t, engine, computationDeadline, "bar", `["car"]`)
-		var answer Answer
-		if err := json.NewDecoder(res.Body).Decode(&answer); err != nil || res.StatusCode != http.StatusOK {
-			t.Fatalf("status %d, %v", res.StatusCode, err)
-		}
-		trip := answer.Places[0].Trips[0]
-		if trip.Mode != ModeCar || (len(trip.Legs) > 0) != legs {
-			t.Errorf("paths given: %v, trip %+v", legs, trip)
-		}
-		if legs && (trip.Legs[0].Mode != "CAR" || trip.Legs[0].Path == nil ||
-			trip.Legs[0].Arrival.Sub(trip.Legs[0].Departure) != 10*time.Minute) {
-			t.Errorf("leg %+v", trip.Legs[0])
-		}
 	}
 }
 

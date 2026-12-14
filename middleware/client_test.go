@@ -12,8 +12,11 @@ import (
 	"time"
 )
 
-// onePath is a request for one street path.
-var onePath = []PathRequest{{From: Point{43.6045, 1.4442}, To: "node/1", Mode: ModeWalk}}
+// ping is one call of the client, its answer read and thrown away.
+func ping(ctx context.Context, client *EngineClient) error {
+	var answer struct{}
+	return client.call(ctx, client.postJSON("/v1/proposals", map[string]int{"n": 1}), &answer)
+}
 
 func TestAFailedCallIsTriedOnceMore(t *testing.T) {
 	var calls atomic.Int32
@@ -24,8 +27,8 @@ func TestAFailedCallIsTriedOnceMore(t *testing.T) {
 		}
 		io.WriteString(w, `{"paths": [null]}`)
 	})
-	if paths, err := client.Paths(context.Background(), onePath); err != nil || paths[0] != nil {
-		t.Errorf("paths %v, err %v", paths, err)
+	if err := ping(context.Background(), client); err != nil {
+		t.Errorf("err %v", err)
 	}
 	if calls.Load() != 2 {
 		t.Errorf("%d calls", calls.Load())
@@ -38,7 +41,7 @@ func TestTwoFailuresAreAnError(t *testing.T) {
 		calls.Add(1)
 		http.Error(w, "broken", http.StatusInternalServerError)
 	})
-	_, err := client.Paths(context.Background(), onePath)
+	err := ping(context.Background(), client)
 	if !errors.Is(err, errEngine) || calls.Load() != 2 {
 		t.Errorf("err %v, %d calls", err, calls.Load())
 	}
@@ -57,7 +60,7 @@ func TestACancelledComputationStopsItsCalls(t *testing.T) {
 	defer close(release)
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() { time.Sleep(50 * time.Millisecond); cancel() }()
-	_, err := client.Paths(ctx, onePath)
+	err := ping(ctx, client)
 	if !errors.Is(err, context.Canceled) && !errors.Is(err, errEngine) {
 		t.Errorf("err %v", err)
 	}
@@ -88,7 +91,7 @@ func TestCallsInFlightAreBounded(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if _, err := client.Paths(context.Background(), onePath); err != nil {
+			if err := ping(context.Background(), client); err != nil {
 				t.Error(err)
 			}
 		}()
@@ -109,7 +112,7 @@ func TestEachCallClosesItsConnection(t *testing.T) {
 		io.WriteString(w, `{"paths": [null]}`)
 	})
 	for range 3 {
-		if _, err := client.Paths(context.Background(), onePath); err != nil {
+		if err := ping(context.Background(), client); err != nil {
 			t.Fatal(err)
 		}
 	}
