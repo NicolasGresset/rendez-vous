@@ -438,6 +438,47 @@ the user.
   § Street paths and § The graph reduced to intersections): the same answers, the engine's work per computation about
   halved on the 120 questions, its memory at most 864 → 532 MB; not yet deployed.
 
+### Load test after the engine's audit (2026-12-14, evening)
+
+The same 120 questions (Tuesday 2026-12-22 19:00) and steps as the morning's (1 to 32 clients, 2 min each, then a burst
+of 100), `MAX_COMPUTATIONS=1000`, the engine at its production memory (1.5 GB) and `pids_limit` raised to 400 for the
+test. Engine `e56ceab`: since the morning, the street graphs reduced to their intersections, the paths' searches
+stopped at their places, the day's connections kept, the bike and car beside the transit scan. Without the regional
+trains: the server had no SNCF feed that day (`/data/current/sncf: no such feed`).
+
+| Simultaneous | MOTIS (2026-11-12) a minute, median | Engine + MOTIS (12-13) | Engine alone (12-14 morning) | Now (12-14 evening) |
+|---|---|---|---|---|
+| 1 | 36, 1.3 s | 244, 0.26 s | 418, 0.15 s | **1,083, 55 ms** |
+| 2 | 52, 2.0 s | 391, 0.34 s | 738, 0.17 s | **1,955, 59 ms** |
+| 4 | 59, 3.7 s | 458, 0.59 s | 906, 0.27 s | **2,632, 84 ms** |
+| 6 | 58, 6.2 s | 456, 0.81 s | 930, 0.40 s | **2,847, 120 ms** |
+| 8 | 60, 7.1 s | 458, 1.05 s | 933, 0.52 s | **2,928, 159 ms** |
+| 16 | | | 938, 1.03 s | **2,969, 316 ms** |
+| 32 | | | 937, 1.96 s | **3,000, 625 ms** |
+
+(The November and 12-13 tests kept 4 computations at once and went up to 8 clients.) p95 now: 82, 93, 151, 202, 252,
+442, 845 ms. Engine CPU (6 cores = 600 %): 173 % with one client, ~540 % from 6 (the morning: 224 % and ~570 %); its
+memory at most **634 MB** (morning: 516 MB with one client, 1,203 MB at 32), 367 MB at rest; the middleware ~37 % of a
+core. Alone (one client), by place type: bars 55 ms, cafés 53, restaurants 63, stations 50 (12-13: 0.23, 0.21, 0.37,
+0.31 s; November: 1.2, 1.2, 2.5, 4.5 s).
+
+- **Capacity ~3,000 computations a minute**: 3.2 times the morning's 935, 50 times November's 60 with MOTIS. Alone, a
+  computation takes 55 ms (the morning 150 ms, November 1.3 s). The engine still bounds the whole, its CPU full from 6
+  clients on.
+- **Where the engine's work goes**: the bike 49 % (its times 32 %, its paths 17 %), transit 24 % (the profile scan done
+  twice, for the times and again for the trips: 9 % + 8 %), walking 19 %, the car 8 %; the paths 20 % in all.
+- **A call lost in a burst**: in the burst of 100, 18 computations took 12.4 s: their `/v1/times` call got no answer for
+  10 s (the call's timeout), then the retry answered in ~100 ms. The engine never received them (reproduced locally: the
+  calls sent outnumber the requests the engine logged, by 1 to 4 a burst, always a computation's first call, on a new
+  connection). Cause, in `tiny_http` 0.12's thread pool (`util/task_pool.rs`): a thread waiting for work counts as free
+  until it wakes up; two connections arriving together both see it free, the second waits in the queue for a thread, and
+  every thread is held by a connection the middleware keeps open between calls (the engine has no idle timeout). The
+  morning's lone 14.4 s computation was most likely the same. **Fixed in the middleware**: one connection per call,
+  closed after it (`DisableKeepAlives`), so a thread is freed after each answer: no loss in 5 local bursts of 100,
+  throughput unchanged (1,482 against 1,454 a minute alone, 4,625 against 4,560 at 8, the PC). To deploy.
+- Next, already decided: the method in the engine (the trips reusing the times' profile scan: about 8 % of the
+  engine's work saved) and the data reloaded without a restart.
+
 ### Deployment of the middleware (2026-11-07)
 
 - **Code in this repository**, in `middleware/` (excluded from the Vercel deployment). What the service is: the

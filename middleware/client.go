@@ -28,7 +28,12 @@ type jsonClient struct {
 
 func newJSONClient(base string, parallel int, failure error, timeout time.Duration, maxAnswer int) jsonClient {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.MaxIdleConnsPerHost = parallel // keep a connection per slot open between calls
+	// One connection per call, closed after it (the request says "Connection: close"), rather than connections kept open
+	// between calls: the engine's HTTP server (tiny_http 0.12) gives each open connection a thread of a pool that may
+	// leave a new connection waiting while two arrive together; it waited behind connections kept open for ever (the
+	// engine has no idle timeout), until the call's timeout: 18 calls of 10 s in a burst of 100 computations, load test of
+	// 2026-12-14, reproduced locally, none in 5 bursts once closed. A connection on the same machine costs nothing measurable.
+	transport.DisableKeepAlives = true
 	return jsonClient{
 		base:       base,
 		http:       &http.Client{Transport: transport},
