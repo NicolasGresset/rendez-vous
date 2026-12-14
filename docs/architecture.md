@@ -140,6 +140,48 @@ Each entry: what was decided, the options considered, and why.
 - Deployment (Docker image, nightly import of the timetable with the engine's restart) after this local validation:
   below, Deployment of the engine.
 
+### The method moves into the engine, Go stays the front door (decided by the user 2026-12-14, to do)
+
+After the engine's audit (2026-12-14), the question was whether to merge the middleware into the engine. Options:
+
+1. **One Rust program, one process** (two crates: `engine`, the computation, and `api`, the HTTP front): one language,
+   image and CI, no JSON between them, no second copy of the places file. But the HTTP side facing the Internet would rely
+   on `tiny_http` 0.12, checked in its sources: no timeouts at all (a slow client holds a thread for ever), one system
+   thread per open connection without a ceiling (a thread refused by `pids_limit` panics its accepting thread: the server
+   stops accepting while alive), no bound on a header's length, no graceful stop (and the standard library cannot catch
+   SIGTERM); Rust's standard library has no time zones either (needed for "now in Toulouse" and the answer's absolute
+   times). Caddy's settings and a hand-written rule for French daylight saving time would cover most of it, or a larger
+   HTTP stack (`hyper`/`axum`, a hundred crates).
+2. **Two programs, as now**, over HTTP/JSON: the exchange between two containers of the same machine (up to ~166 KB) is
+   negligible against the rest; shared memory would only add synchronisation, the middleware needing the engine's
+   results, not its data.
+3. **A soft merge**: Go keeps what makes the service robust in front of the Internet (`net/http` and its timeouts,
+   graceful stop, CORS, the request log, the validation of the request's form, the per-client quotas, the computations
+   at once, the deadline and the retry, the feedback, the conversion of times relative to the meeting into Toulouse time);
+   the engine takes the whole computation: the fastest mode, parking, the score, the ranking, the zones and the spaced
+   proposals, the exact trips and the second ranking, the answer's places and paths, the other places of a zone
+   (`/v1/place`), behind one route of the engine.
+
+**Chosen: 3** (the user felt option 1 lost robustness; JSON over HTTP between the two is fine). What it brings: the places
+file only in the engine's image (the middleware no longer needs it: the engine checks that a place belongs to a zone of
+the type, and returns the sources' dates), so the two services can no longer hold different files (today each image
+holds its own copy, from its own commit: deploying one without the other after a change of the file is what the
+middleware's SHA-256 check guards against); one call instead of three (times, trips, paths), the exact trips reusing the
+profiles of the times; the business logic in one language, tested without a network. Its cost: ~630 lines of Go
+(`zones.go`, `answer.go`, `score.go`) and their tests rewritten in Rust, the answers of both compared on fixed questions
+before switching (as for the port to Go, 2026-11-08). The isolation stays: two processes, two Docker networks, the
+engine never exposed. Steps: the method in the engine and the comparison; Go switched to the new route; the Go code no
+longer used and the places file of its image removed.
+
+### The engine's data reloaded without a restart (decided by the user 2026-12-14, to do)
+
+Every night the new timetable meant restarting the engine (a few seconds without it, the requests in flight cut). Now:
+the engine keeps its data behind an `Arc` it can replace; `engine-update` asks it to reload (`docker exec … /engine
+reload`, which calls the engine from inside its container, as `/engine health` does; the route accepts only requests
+from `127.0.0.1`); the engine loads the new generation on a thread of its own, then switches: requests in flight finish
+on the old data, the next ones use the new. Both are in memory meanwhile (~400–500 MB more, within the 1.5 GB). The
+check after the switch reads the timetable's days from `/v1/health`. Independent of the merge above.
+
 ### Zones stay precomputed offline
 
 `scripts/build-zones.js` builds them once (walking times from the engine since 2026-12-14, below; from MOTIS before) into the
