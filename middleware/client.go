@@ -56,12 +56,14 @@ func (c *jsonClient) call(ctx context.Context, newRequest func(context.Context) 
 }
 
 func (c *jsonClient) callOnce(ctx context.Context, newRequest func(context.Context) (*http.Request, error), out any) error {
+	start := time.Now()
 	select {
 	case c.slots <- struct{}{}:
 	case <-ctx.Done():
 		return ctx.Err()
 	}
 	defer func() { <-c.slots }()
+	waited := time.Since(start)
 
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
@@ -69,6 +71,7 @@ func (c *jsonClient) callOnce(ctx context.Context, newRequest func(context.Conte
 	if err != nil {
 		return err
 	}
+	sent := time.Now()
 	res, err := c.http.Do(req)
 	if err != nil {
 		return fmt.Errorf("%w: %v", c.failure, err)
@@ -84,9 +87,11 @@ func (c *jsonClient) callOnce(ctx context.Context, newRequest func(context.Conte
 	if res.StatusCode != http.StatusOK {
 		return fmt.Errorf("%w: status %d", c.failure, res.StatusCode)
 	}
+	received := time.Now()
 	if err := json.Unmarshal(body, out); err != nil {
 		return fmt.Errorf("%w: %v", c.failure, err)
 	}
+	recordCall(ctx, req.URL.Path, waited, received.Sub(sent), time.Since(received))
 	return nil
 }
 

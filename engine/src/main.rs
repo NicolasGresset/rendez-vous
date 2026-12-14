@@ -39,6 +39,7 @@ use engine::date::Date;
 use engine::gtfs::{Feed, Time};
 use engine::osm;
 use engine::places;
+use engine::stages;
 use engine::walk::{self, Graph, Search, Snap};
 
 const USAGE: &str = "usage:
@@ -898,9 +899,12 @@ fn work(engine: &Engine, server: &tiny_http::Server) -> ! {
 }
 
 /// Reads a request's body (`api::MAX_BODY` at most), answers it, and logs one line: method,
-/// path when it is one of the API's, status, time. Nothing of the body is logged.
+/// path when it is one of the API's, status, time, then the time of each stage of the
+/// computation (`stages`, such as `| walk 12.0 profiles 30.5`; walk, bike and car: the work
+/// summed over the participants or origins, spread over threads). Nothing of the body is logged.
 fn respond(engine: &Engine, mut request: tiny_http::Request) {
     let start = Instant::now();
+    stages::take();
     let method = request.method().as_str().to_string();
     let path = request.url().split('?').next().unwrap_or("").to_string();
     let mut body = Vec::new();
@@ -923,10 +927,19 @@ fn respond(engine: &Engine, mut request: tiny_http::Request) {
         eprintln!("answering a request: {e}");
     }
     let known = ["/v1/health", "/v1/times", "/v1/trips", "/v1/paths"].contains(&path.as_str());
+    let spent: String = stages::take()
+        .iter()
+        .map(|(name, d)| format!(" {name} {:.1}", d.as_secs_f64() * 1000.0))
+        .collect();
     eprintln!(
-        "{method} {} {status} {:.1} ms",
+        "{method} {} {status} {:.1} ms{}",
         if known { path.as_str() } else { "(other)" },
-        ms(start)
+        ms(start),
+        if spent.is_empty() {
+            String::new()
+        } else {
+            format!(" |{spent}")
+        }
     );
 }
 

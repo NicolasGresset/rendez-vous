@@ -14,11 +14,17 @@ import (
 // askProposals posts a question for three participants, soon, to a handler on this engine.
 func askProposals(t *testing.T, engine *EngineClient, deadline time.Duration, kind string, modes string) *http.Response {
 	t.Helper()
+	return askProposalsLogged(t, engine, deadline, kind, modes, io.Discard)
+}
+
+// askProposalsLogged is askProposals with the service's logs written to logs.
+func askProposalsLogged(t *testing.T, engine *EngineClient, deadline time.Duration, kind, modes string, logs io.Writer) *http.Response {
+	t.Helper()
 	data, err := loadData(repoPlacesFile)
 	if err != nil {
 		t.Fatal(err)
 	}
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	logger := slog.New(slog.NewJSONHandler(logs, nil))
 	svc := newService(data, engine, logger)
 	svc.deadline = deadline
 	handler := newHandler(parseOrigins(siteOrigin), logger, svc)

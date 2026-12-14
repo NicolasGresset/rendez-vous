@@ -7,6 +7,7 @@ mod common;
 use common::mini_engine;
 use engine::date::Date;
 use engine::engine::{Participant, PlaceType, StreetMode};
+use engine::stages;
 
 const MONDAY: &str = "20261214";
 /// Next to Carmes (A), 16 m west of it.
@@ -355,4 +356,49 @@ fn paths_on_the_streets_as_timed() {
     assert_eq!(*drive.path.last().unwrap(), (43.6000, 1.4441));
     assert_eq!(paths[3], None, "an origin far from any street");
     assert!(paths[4].is_some());
+}
+
+#[test]
+fn each_request_times_its_stages() {
+    let engine = mini_engine();
+    let monday = Date::parse(MONDAY).unwrap();
+    let names = || -> Vec<&str> { stages::take().iter().map(|&(name, _)| name).collect() };
+    names();
+    let cyclist = Participant {
+        bike: true,
+        ..person(false, false)
+    };
+    engine.times(
+        monday,
+        hm(8, 10),
+        PlaceType::Bar,
+        &[person(true, true), cyclist],
+    );
+    assert_eq!(
+        names(),
+        [
+            "streets",
+            "walk",
+            "bike",
+            "connections",
+            "profiles",
+            "egress"
+        ]
+    );
+    engine.trips(monday, hm(8, 10), &[(ORIGIN, "node/1")]);
+    assert_eq!(
+        names(),
+        [
+            "access",
+            "connections",
+            "profiles",
+            "journeys",
+            "street_walks"
+        ]
+    );
+    engine.paths(&[
+        (ORIGIN, "node/1", StreetMode::Walk),
+        (ORIGIN, "node/2", StreetMode::Car),
+    ]);
+    assert_eq!(names(), ["searches", "walk", "car"]);
 }

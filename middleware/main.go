@@ -10,6 +10,7 @@
 //	LISTEN_ADDR      where to listen (default :8080)
 //	FEEDBACK_DIR     where the visitors' feedback is written (POST /v1/feedback); unset or not writable, the feedback is
 //	                 refused as unavailable, the rest works
+//	MAX_COMPUTATIONS computations at once for the whole service (default 4; raised for a load test)
 //
 // With -healthcheck, it queries the health of the server running on this machine and exits (0: healthy):
 // Docker calls it, since the image has no shell nor wget.
@@ -19,20 +20,30 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 )
 
-const (
-	defaultAddr = ":8080"
-	// engineParallel bounds the calls to the engine in flight: one per computation running (the engine spreads a
-	// request's walks over its threads itself)
-	engineParallel = maxComputations
-)
+const defaultAddr = ":8080"
+
+// maxComputationsFrom reads MAX_COMPUTATIONS, the computations at once for the whole service (raised for a load test,
+// docs/architecture.md § Load test): maxComputations when empty, else a whole number from 1 to 10,000.
+func maxComputationsFrom(text string) (int, error) {
+	if text == "" {
+		return maxComputations, nil
+	}
+	n, err := strconv.Atoi(text)
+	if err != nil || n < 1 || n > 10_000 {
+		return 0, fmt.Errorf("MAX_COMPUTATIONS: a whole number from 1 to 10000, not %q", text)
+	}
+	return n, nil
+}
 
 func main() {
 	healthcheck := flag.Bool("healthcheck", false, "query the local server's health and exit (0: healthy)")
@@ -68,7 +79,16 @@ func main() {
 		engineURL = "http://engine:8091"
 	}
 
-	svc := newService(data, NewEngineClient(engineURL, engineParallel), logger)
+	computations, err := maxComputationsFrom(os.Getenv("MAX_COMPUTATIONS"))
+	if err != nil {
+		logger.Error(err.Error())
+		os.Exit(1)
+	}
+	// The calls to the engine in flight: one per computation running (the engine spreads a request's searches over its
+	// threads itself)
+	svc := newService(data, NewEngineClient(engineURL, computations), logger)
+	svc.slots = make(chan struct{}, computations)
+	logger.Info("computations at once", "max", computations)
 	stopPurge := make(chan struct{})
 	defer close(stopPurge)
 	go svc.limits.purgeEvery(clientsPurgeEvery, stopPurge)

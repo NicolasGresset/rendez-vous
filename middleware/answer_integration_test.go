@@ -20,7 +20,7 @@ func TestIntegrationAnswerSizeAndPathCost(t *testing.T) {
 	if engineURL == "" {
 		engineURL = "http://localhost:8091"
 	}
-	engine := NewEngineClient(engineURL, engineParallel)
+	engine := NewEngineClient(engineURL, maxComputations)
 	data, err := loadData(repoPlacesFile)
 	if err != nil {
 		t.Fatal(err)

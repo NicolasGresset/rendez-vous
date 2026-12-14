@@ -109,6 +109,7 @@ func (svc *service) run(w http.ResponseWriter, r *http.Request, limits *rateLimi
 		writeRetry(w, http.StatusTooManyRequests, "rate_limited", retryAfter(wait))
 		return
 	}
+	queued := time.Now()
 	select {
 	case svc.slots <- struct{}{}:
 		defer func() { <-svc.slots }()
@@ -121,9 +122,28 @@ func (svc *service) run(w http.ResponseWriter, r *http.Request, limits *rateLimi
 		return
 	}
 
+	started := time.Now()
 	ctx, cancel := context.WithTimeout(r.Context(), svc.deadline)
 	defer cancel()
+	ctx, stages := withStages(ctx)
 	answer, err := compute(ctx)
+	outcome := "ok"
+	switch {
+	case err == nil:
+	case r.Context().Err() != nil:
+		outcome = "left"
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		outcome = "timeout"
+	default:
+		outcome = "error"
+	}
+	// Where the time went: waiting for a place among the computations, then the computation and its calls
+	route := "other"
+	if knownPaths[r.URL.Path] {
+		route = r.URL.Path
+	}
+	svc.logger.Info("computation", append([]any{"route", route, "outcome", outcome,
+		"queue_ms", milliseconds(started.Sub(queued)), "ms", milliseconds(time.Since(started))}, stages.attrs()...)...)
 	switch {
 	case err == nil:
 		w.Header().Set("Cache-Control", "no-store")

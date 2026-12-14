@@ -126,7 +126,9 @@ Each entry: what was decided, the options considered, and why.
   version is not its own (both hash the file the same way).
 - Client: the MOTIS client's call logic (a bound on calls in flight, a timeout, one retry, a cap on the answer) is
   shared (`client.go`); at most 4 calls to the engine at once (one per computation; the engine spreads a request's walks
-  over its threads itself). `ENGINE_URL`, default `http://engine:8091`.
+  over its threads itself). Since 2026-12-14 each computation logs a line `computation` (route, outcome, wait for a place,
+  time, and for each route of the engine the calls, their time, their wait for a slot and the decoding: `stages.go`),
+  nothing of the question. `ENGINE_URL`, default `http://engine:8091`.
 - Measured on the 16-core PC (engine and MOTIS local, the integration tests, Tuesday 2026-12-15 19:00, 3 or 4
   participants on walk + transit): a whole computation **70–100 ms** for every place type (MOTIS alone: bars
   0.96–1.21 s, restaurants 1.80–2.15 s, stations 3.16–3.55 s); with bike and car participants 0.26–0.37 s. On the
@@ -294,7 +296,8 @@ reach further.
   IPv6 counted as IPv4; requests without a readable address share one count. Rolling windows: at most 5 computations
   in 60 s and 100 in 24 h, counted when a valid question starts computing (an invalid one costs nothing; one refused
   as busy is not counted). Refused: `429 {"error": "rate_limited", "retryAfter": s}` and a `Retry-After` header, the
-  wait being until the oldest computation leaves the window. Busy: 4 computations at once; a request waits up to
+  wait being until the oldest computation leaves the window. Busy: 4 computations at once (`MAX_COMPUTATIONS` to change it, for a load
+  test; the calls to the engine at once follow); a request waits up to
   5 s for a place, then `503 {"error": "busy", "retryAfter": 10}`. Memory bounded: clients without a computation for
   a day are forgotten every 10 min, and at most 100,000 clients are remembered (beyond, new ones are refused as busy).
 - Logs: **no IP address and no position** (an IP address is personal data under the GDPR); only time, route,

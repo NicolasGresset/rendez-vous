@@ -18,7 +18,7 @@ func fakeEngine(t *testing.T, handle http.HandlerFunc) *EngineClient {
 	t.Helper()
 	server := httptest.NewServer(handle)
 	t.Cleanup(server.Close)
-	client := NewEngineClient(server.URL, engineParallel)
+	client := NewEngineClient(server.URL, maxComputations)
 	client.retryDelay = 0
 	return client
 }

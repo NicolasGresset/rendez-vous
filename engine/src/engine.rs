@@ -9,11 +9,13 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::time::Instant;
 
 use crate::csa::{self, Changes, Step};
 use crate::date::Date;
 use crate::gtfs::{Connection, Feed, Run, Time};
 use crate::places::{self, Target};
+use crate::stages;
 use crate::walk::{self, Graph, Search, Snap};
 use crate::{bike, car, osm, Error, Result};
 
@@ -291,40 +293,60 @@ impl Engine {
     ) -> Vec<Times> {
         let candidates = self.of_type(kind);
         // Each participant's walk (up to 90 min with the walk mode) and ride (90 min), one
-        // participant per thread.
-        let searches = walk::in_parallel(participants, |search, p| {
-            let snap = self.graph.snap(p.lat, p.lon);
-            let longest = if p.walk { LONGEST as u32 } else { MAX_ACCESS };
-            let (access, direct) = match snap {
-                Some(snap) if p.walk || p.transit => {
-                    let max = walk::reach(longest);
-                    self.graph.walk(search, &snap, max);
-                    let access = if p.transit {
-                        self.stops_near(search, &snap)
-                    } else {
-                        Vec::new()
-                    };
-                    let direct: Vec<Option<u32>> = candidates
-                        .iter()
-                        .map(|&c| self.walk_to(search, &snap, &self.placed[c as usize], max))
-                        .collect();
-                    (access, direct)
-                }
-                _ => (Vec::new(), vec![None; candidates.len()]),
-            };
-            let ride = p.bike.then(|| {
-                let max = walk::milliseconds(LONGEST as u32);
-                self.street_times(&self.bike, &self.bike_placed, search, p, candidates, max)
-            });
-            let drive = p.car.then(|| {
-                let max = walk::milliseconds(LONGEST_DRIVE as u32);
-                self.street_times(&self.car, &self.car_placed, search, p, candidates, max)
-            });
-            (access, direct, ride, drive)
+        // participant per thread, each part timed (stages: the work summed over participants).
+        let searches = stages::timed("streets", || {
+            walk::in_parallel(participants, |search, p| {
+                let start = Instant::now();
+                let snap = self.graph.snap(p.lat, p.lon);
+                let longest = if p.walk { LONGEST as u32 } else { MAX_ACCESS };
+                let (access, direct) = match snap {
+                    Some(snap) if p.walk || p.transit => {
+                        let max = walk::reach(longest);
+                        self.graph.walk(search, &snap, max);
+                        let access = if p.transit {
+                            self.stops_near(search, &snap)
+                        } else {
+                            Vec::new()
+                        };
+                        let direct: Vec<Option<u32>> = candidates
+                            .iter()
+                            .map(|&c| self.walk_to(search, &snap, &self.placed[c as usize], max))
+                            .collect();
+                        (access, direct)
+                    }
+                    _ => (Vec::new(), vec![None; candidates.len()]),
+                };
+                let walked = start.elapsed();
+                let start = Instant::now();
+                let ride = p.bike.then(|| {
+                    let max = walk::milliseconds(LONGEST as u32);
+                    self.street_times(&self.bike, &self.bike_placed, search, p, candidates, max)
+                });
+                let ridden = start.elapsed();
+                let start = Instant::now();
+                let drive = p.car.then(|| {
+                    let max = walk::milliseconds(LONGEST_DRIVE as u32);
+                    self.street_times(&self.car, &self.car_placed, search, p, candidates, max)
+                });
+                let driven = start.elapsed();
+                (access, direct, ride, drive, [walked, ridden, driven])
+            })
         });
         let mut times = Vec::with_capacity(participants.len());
         let mut accesses = Vec::new();
-        for (p, (access, direct, ride, drive)) in participants.iter().zip(searches) {
+        for (p, (access, direct, ride, drive, spent)) in participants.iter().zip(searches) {
+            for ((name, used), spent) in [
+                ("walk", p.walk || p.transit),
+                ("bike", p.bike),
+                ("car", p.car),
+            ]
+            .into_iter()
+            .zip(spent)
+            {
+                if used {
+                    stages::record(name, spent);
+                }
+            }
             times.push(Times {
                 walk: (p.walk || p.transit).then_some(direct),
                 transit: p.transit.then(|| vec![None; candidates.len()]),
@@ -339,17 +361,23 @@ impl Engine {
             return times;
         }
 
-        let (connections, runs) =
-            self.feed
-                .connections(date, meeting - LONGEST, meeting + TOLERANCE);
-        let sorted = csa::by_arrival(&connections);
-        let profiles = csa::profiles_of_group(
-            &sorted,
-            runs.len(),
-            self.feed.stops.len(),
-            &self.changes,
-            &accesses,
-        );
+        let (_, runs, sorted) = stages::timed("connections", || {
+            let (connections, runs) =
+                self.feed
+                    .connections(date, meeting - LONGEST, meeting + TOLERANCE);
+            let sorted = csa::by_arrival(&connections);
+            (connections, runs, sorted)
+        });
+        let profiles = stages::timed("profiles", || {
+            csa::profiles_of_group(
+                &sorted,
+                runs.len(),
+                self.feed.stops.len(),
+                &self.changes,
+                &accesses,
+            )
+        });
+        let start = Instant::now();
         let riders = times.iter_mut().filter_map(|t| t.transit.as_mut());
         for (column, profile) in riders.zip(&profiles) {
             for (slot, &c) in column.iter_mut().zip(candidates) {
@@ -360,6 +388,7 @@ impl Engine {
                 }
             }
         }
+        stages::record("egress", start.elapsed());
         times
     }
 
@@ -422,52 +451,68 @@ impl Engine {
                 None => groups.push((from, mode, vec![k])),
             }
         }
-        let found = walk::in_parallel(&groups, |search, (from, mode, members)| {
-            let (graph, max, seconds): (&Graph, u32, fn(u32) -> u32) = match mode {
-                StreetMode::Walk => (&self.graph, walk::reach(LONGEST as u32), walk::seconds),
-                StreetMode::Bike => (
-                    &self.bike,
-                    walk::milliseconds(LONGEST as u32),
-                    walk::seconds_of,
-                ),
-                StreetMode::Car => (
-                    &self.car,
-                    walk::milliseconds(LONGEST_DRIVE as u32),
-                    walk::seconds_of,
-                ),
-            };
-            let target = |k: usize| self.index[requests[k].1] as usize;
-            let placed = |k: usize| match mode {
-                StreetMode::Walk => self.placed[target(k)].2,
-                StreetMode::Bike => self.bike_placed[target(k)],
-                StreetMode::Car => self.car_placed[target(k)],
-            };
-            let Some(start) = graph.snap(from.0, from.1) else {
-                return members.iter().map(|&k| (k, None)).collect::<Vec<_>>();
-            };
-            graph.walk(search, &start, max);
-            members
-                .iter()
-                .map(|&k| {
-                    let found = placed(k).and_then(|to| {
-                        let cost = graph.distance(search, &start, &to, max)?;
-                        let mut path = vec![*from];
-                        path.extend(graph.path(search, &start, &to, max)?);
-                        let place = &self.targets[target(k)];
-                        path.push((place.lat, place.lon));
-                        path.dedup();
-                        Some(StreetPath {
-                            seconds: seconds(cost),
-                            path,
-                        })
-                    });
-                    (k, found)
-                })
-                .collect()
+        let found = stages::timed("searches", || {
+            walk::in_parallel(&groups, |search, (from, mode, members)| {
+                let start = Instant::now();
+                let (graph, max, seconds): (&Graph, u32, fn(u32) -> u32) = match mode {
+                    StreetMode::Walk => (&self.graph, walk::reach(LONGEST as u32), walk::seconds),
+                    StreetMode::Bike => (
+                        &self.bike,
+                        walk::milliseconds(LONGEST as u32),
+                        walk::seconds_of,
+                    ),
+                    StreetMode::Car => (
+                        &self.car,
+                        walk::milliseconds(LONGEST_DRIVE as u32),
+                        walk::seconds_of,
+                    ),
+                };
+                let target = |k: usize| self.index[requests[k].1] as usize;
+                let placed = |k: usize| match mode {
+                    StreetMode::Walk => self.placed[target(k)].2,
+                    StreetMode::Bike => self.bike_placed[target(k)],
+                    StreetMode::Car => self.car_placed[target(k)],
+                };
+                let Some(snapped) = graph.snap(from.0, from.1) else {
+                    return (
+                        *mode,
+                        start.elapsed(),
+                        members.iter().map(|&k| (k, None)).collect::<Vec<_>>(),
+                    );
+                };
+                graph.walk(search, &snapped, max);
+                let found = members
+                    .iter()
+                    .map(|&k| {
+                        let found = placed(k).and_then(|to| {
+                            let cost = graph.distance(search, &snapped, &to, max)?;
+                            let mut path = vec![*from];
+                            path.extend(graph.path(search, &snapped, &to, max)?);
+                            let place = &self.targets[target(k)];
+                            path.push((place.lat, place.lon));
+                            path.dedup();
+                            Some(StreetPath {
+                                seconds: seconds(cost),
+                                path,
+                            })
+                        });
+                        (k, found)
+                    })
+                    .collect();
+                (*mode, start.elapsed(), found)
+            })
         });
         let mut paths = vec![None; requests.len()];
-        for (k, path) in found.into_iter().flatten() {
-            paths[k] = path;
+        for (mode, spent, found) in found {
+            let name = match mode {
+                StreetMode::Walk => "walk",
+                StreetMode::Bike => "bike",
+                StreetMode::Car => "car",
+            };
+            stages::record(name, spent);
+            for (k, path) in found {
+                paths[k] = path;
+            }
         }
         paths
     }
@@ -495,6 +540,7 @@ impl Engine {
             origin_of.push(at);
         }
         let mut search = Search::default();
+        let start = Instant::now();
         let accesses: Vec<Vec<(u32, u32)>> = origins
             .iter()
             .map(|&(lat, lon)| match self.graph.snap(lat, lon) {
@@ -505,18 +551,25 @@ impl Engine {
                 None => Vec::new(),
             })
             .collect();
+        stages::record("access", start.elapsed());
 
-        let (connections, runs) =
-            self.feed
-                .connections(date, meeting - LONGEST, meeting + TOLERANCE);
-        let sorted = csa::by_arrival(&connections);
-        let profiles = csa::profiles_of_group(
-            &sorted,
-            runs.len(),
-            self.feed.stops.len(),
-            &self.changes,
-            &accesses,
-        );
+        let (connections, runs, sorted) = stages::timed("connections", || {
+            let (connections, runs) =
+                self.feed
+                    .connections(date, meeting - LONGEST, meeting + TOLERANCE);
+            let sorted = csa::by_arrival(&connections);
+            (connections, runs, sorted)
+        });
+        let profiles = stages::timed("profiles", || {
+            csa::profiles_of_group(
+                &sorted,
+                runs.len(),
+                self.feed.stops.len(),
+                &self.changes,
+                &accesses,
+            )
+        });
+        let start = Instant::now();
         // A scan from an origin at a departure serves every request that leaves then.
         let mut scans: HashMap<(usize, Time), csa::EarliestArrival> = HashMap::new();
         let mut trips = requests
@@ -542,7 +595,8 @@ impl Engine {
                 Some(self.trip(date, meeting, from, target, &connections, &runs, &steps))
             })
             .collect::<Vec<_>>();
-        self.walks_on_streets(&mut trips);
+        stages::record("journeys", start.elapsed());
+        stages::timed("street_walks", || self.walks_on_streets(&mut trips));
         trips
     }
 

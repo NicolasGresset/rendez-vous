@@ -304,7 +304,11 @@ listens (127.0.0.1:8091 by default). Contract validated by the user on 2026-12-0
 - Refused as the middleware's API does: unknown fields, a body over 64 KB (413), errors as a fixed code (`bad_json`,
   `unknown_field`, `bad_meeting_time`, `outside_timetable`, `bad_place_type`, `bad_participants`, `bad_position`,
   `bad_trips`, `unknown_place`…) that never echoes the input; 404 and 405 otherwise. The log has one line per request
-  (method, path if one of the API's, status, time), nothing of the body.
+  (method, path if one of the API's, status, time), nothing of the body; since 2026-12-14, followed by the time of each stage
+  (`src/stages.rs`, for the load test): `POST /v1/paths 200 132.2 ms | searches 131.9 car 107.6 bike 129.3` (measured);
+  `walk`, `bike`, `car` are the work summed over the participants (or origins), spread over threads, so possibly more than the
+  wall time (`searches`; for `/v1/times`, `streets`, then `connections`, `profiles`, `egress`); `/v1/trips`: `access`,
+  `connections`, `profiles`, `journeys`, `street_walks`.
 - Loaded once (the places' walks to their stops included: ~1.3 MB, computed at start-up rather than stored), then read-only,
   shared by one thread per core (`Arc`); each request has its own working memory. No timeout on reading a request:
   only the middleware reaches the engine.
