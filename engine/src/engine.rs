@@ -536,7 +536,8 @@ impl Engine {
     }
 
     /// For each request (an origin and a candidate's id), the best transit trip for a meeting on
-    /// `date` at `meeting`, as `times` counts it, with at least one ride; `None` when there is
+    /// `date` at `meeting`, as `times` counts it, with at least one ride (of those as good, the
+    /// one with the fewest rides, then the earliest: `csa::Rounds`); `None` when there is
     /// none or the origin is too far from any street. Origins met several times are scanned once.
     ///
     /// # Panics
@@ -588,28 +589,31 @@ impl Engine {
             )
         });
         let start = Instant::now();
-        // A scan from an origin at a departure serves every request that leaves then.
-        let mut scans: HashMap<(usize, Time), csa::EarliestArrival> = HashMap::new();
+        // The rounds from an origin at a departure serve every request that leaves then.
+        let mut scans: HashMap<(usize, Time), csa::Rounds> = HashMap::new();
         let mut trips = requests
             .iter()
             .zip(&origin_of)
             .map(|(&(from, id), &o)| {
                 let target = self.index[id] as usize;
                 let best = profiles[o].best(&self.egress[target], meeting, TOLERANCE)?;
-                let scan = scans.entry((o, best.departure)).or_insert_with(|| {
+                let rounds = scans.entry((o, best.departure)).or_insert_with(|| {
                     let ready: Vec<(u32, Time)> = accesses[o]
                         .iter()
                         .map(|&(stop, seconds)| (stop, best.departure + seconds as Time))
                         .collect();
-                    csa::earliest_arrival(
-                        &connections,
-                        runs.len(),
-                        self.feed.stops.len(),
-                        &self.changes,
-                        &ready,
-                    )
+                    csa::Rounds::new(self.feed.stops.len(), &ready)
                 });
-                let steps = scan.journey(&connections, best.stop, best.departure)?;
+                // Every trip leaving then and arriving by this deadline has the best time: the
+                // one with the fewest rides, then the earliest
+                let steps = rounds.fewest_rides(
+                    &connections,
+                    runs.len(),
+                    &self.changes,
+                    &self.egress[target],
+                    best.departure + best.time,
+                    best.departure,
+                )?;
                 Some(self.trip(date, meeting, from, target, &connections, &runs, &steps))
             })
             .collect::<Vec<_>>();

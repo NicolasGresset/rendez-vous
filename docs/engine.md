@@ -342,6 +342,21 @@ Measured (PC, the kesako groups' 90 people, Tuesday 2026-12-15, on foot and tran
   restaurants at 12:30, 2 groups (3.5 min), 3; stations at 19:00, 8 groups (9.5 min), 12. With 2 min toward a train
   rather than 5, bars at 19:00 changed for 7 groups, up to 8.6 min (K09, by the bus 316 and the train at Portet above).
 
+## The trip shown: the fewest rides, then the earliest (decided by the user 2026-12-14)
+
+The score of a place counts the wait until the meeting time, so several trips often have the same score: leaving at the
+same time, any trip arriving by the meeting time is as good. The trip shown used to be the earliest arrival at the first
+stop got off at found among the stops near the place, which could be absurd: Colomiers → Le Saint-Aubin (Tuesday
+2026-12-15, 14:45) rode the metro A past Jean Jaurès to Marengo-SNCF and back one station, Jean Jaurès having one stop per
+direction, both as good for the score.
+
+Decided by the user: of the trips as good as the best, **the one with the fewest rides, then the earliest** (fewer changes
+are worth more for comfort than an arrival earlier that changes nothing to the score; rather than the earliest, then the
+fewest rides). `csa::Rounds`: RAPTOR's rounds on Connection Scan, level k the earliest arrivals with at most k rides from
+the best departure, computed until one reaches the place by the best's deadline (`departure + time`). The scores are
+unchanged; the `journeys` stage of `POST /v1/trips` went from ~0.3 to ~1.5 ms a call (4 ms at most, measured on the
+middleware's integration tests).
+
 ## The HTTP API (2026-12-10)
 
 `src/engine.rs` answers, `src/api.rs` reads and writes JSON, `engine serve <osm> <gtfs> <places.json> [address:port]`

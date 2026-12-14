@@ -227,6 +227,192 @@ impl EarliestArrival {
     }
 }
 
+/// The most rides `Rounds` looks at: more than any trip of the window needs.
+const MOST_RIDES: usize = 12;
+
+/// How one became ready to board at a stop, after some rides.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ReadyAfter {
+    Never,
+    /// On foot from the origin.
+    Access,
+    /// Getting off at `stop` after `rides` rides, then changing.
+    Ride {
+        stop: u32,
+        rides: u32,
+    },
+}
+
+/// Ready, arrived, and how, with some number of rides at most.
+struct Level {
+    /// Arrival by the last of the rides, `NEVER` when never (and always at level 0).
+    arrival: Vec<Time>,
+    ride: Vec<(u32, u32)>,
+    /// The earliest time one can board at each stop after these rides at most.
+    ready: Vec<Time>,
+    ready_from: Vec<ReadyAfter>,
+}
+
+/// Earliest arrivals by number of rides, from one departure (RAPTOR's rounds, each a pass of
+/// Connection Scan): level k holds the earliest arrival at each stop with at most k rides. The
+/// trip shown is the one with the fewest rides among those as good as the best, then the
+/// earliest (decided by the user 2026-12-14: fewer changes are worth more than an earlier
+/// arrival that changes nothing to the score). Levels are computed when first needed.
+pub struct Rounds {
+    levels: Vec<Level>,
+}
+
+impl Rounds {
+    /// From the stops reached on foot from the origin, with the time one is there.
+    pub fn new(stops: usize, access: &[(u32, Time)]) -> Rounds {
+        let mut start = Level {
+            arrival: vec![NEVER; stops],
+            ride: vec![(NONE, NONE); stops],
+            ready: vec![NEVER; stops],
+            ready_from: vec![ReadyAfter::Never; stops],
+        };
+        for &(stop, time) in access {
+            if time < start.ready[stop as usize] {
+                start.ready[stop as usize] = time;
+                start.ready_from[stop as usize] = ReadyAfter::Access;
+            }
+        }
+        Rounds {
+            levels: vec![start],
+        }
+    }
+
+    /// Computes the next level: one more ride, boarded where the last level is ready. `false`
+    /// when it improves no arrival (no later level would either).
+    fn next(&mut self, connections: &[Connection], runs: usize, changes: &Changes) -> bool {
+        let rides = self.levels.len() as u32;
+        let last = self.levels.last().expect("level 0 is made by new");
+        let stops = last.ready.len();
+        let mut level = Level {
+            arrival: vec![NEVER; stops],
+            ride: vec![(NONE, NONE); stops],
+            ready: last.ready.clone(),
+            ready_from: last.ready_from.clone(),
+        };
+        let mut boarded = vec![NONE; runs];
+        let mut improved = false;
+        for (i, c) in connections.iter().enumerate() {
+            let run = c.run as usize;
+            if boarded[run] == NONE {
+                if !(c.boarding && last.ready[c.from as usize] <= c.departure) {
+                    continue;
+                }
+                boarded[run] = i as u32;
+            }
+            if !c.alighting || c.arrival >= level.arrival[c.to as usize] {
+                continue;
+            }
+            level.arrival[c.to as usize] = c.arrival;
+            level.ride[c.to as usize] = (boarded[run], i as u32);
+        }
+        // Readiness after this ride, from the arrivals: none of them can be boarded from in
+        // this level (that would be one more ride)
+        for stop in 0..stops {
+            let arrival = level.arrival[stop];
+            if arrival == NEVER {
+                continue;
+            }
+            let from = ReadyAfter::Ride {
+                stop: stop as u32,
+                rides,
+            };
+            let mut improve = |to: u32, time: Time| {
+                if time < level.ready[to as usize] {
+                    level.ready[to as usize] = time;
+                    level.ready_from[to as usize] = from;
+                    improved = true;
+                }
+            };
+            if let Some(time) = changes.same_stop[stop] {
+                improve(stop as u32, arrival + time);
+            }
+            for &(next, time) in &changes.outgoing[stop] {
+                improve(next, arrival + time);
+            }
+            if self.levels.iter().all(|l| arrival < l.arrival[stop]) {
+                improved = true;
+            }
+        }
+        self.levels.push(level);
+        improved
+    }
+
+    /// The trip with the fewest rides arriving by `deadline` at a target, then the earliest:
+    /// `egress` the stops the target is reached from on foot, with the seconds; `departure` the
+    /// time one leaves the origin. `None` when none arrives by then.
+    pub fn fewest_rides(
+        &mut self,
+        connections: &[Connection],
+        runs: usize,
+        changes: &Changes,
+        egress: &[(u32, u32)],
+        deadline: Time,
+        departure: Time,
+    ) -> Option<Vec<Step>> {
+        for rides in 1..=MOST_RIDES {
+            // A level improving no arrival nor readiness finds nothing the fewer rides did not
+            if self.levels.len() <= rides && !self.next(connections, runs, changes) {
+                return None;
+            }
+            let level = &self.levels[rides];
+            let found = egress
+                .iter()
+                .filter(|&&(stop, _)| level.arrival[stop as usize] != NEVER)
+                .map(|&(stop, walk)| (level.arrival[stop as usize] + walk as Time, stop))
+                .filter(|&(arrival, _)| arrival <= deadline)
+                .min();
+            if let Some((_, stop)) = found {
+                return Some(self.journey(connections, rides, stop, departure));
+            }
+        }
+        None
+    }
+
+    /// The journey to the arrival at `stop` with `rides` rides.
+    fn journey(
+        &self,
+        connections: &[Connection],
+        rides: usize,
+        stop: u32,
+        departure: Time,
+    ) -> Vec<Step> {
+        let mut steps = Vec::new();
+        let (mut rides, mut at) = (rides, stop);
+        loop {
+            let (enter, exit) = self.levels[rides].ride[at as usize];
+            steps.push(Step::Ride { enter, exit });
+            let boarded_at = connections[enter as usize].from;
+            match self.levels[rides - 1].ready_from[boarded_at as usize] {
+                ReadyAfter::Access => {
+                    steps.push(Step::Access {
+                        to: boarded_at,
+                        departure,
+                        arrival: self.levels[0].ready[boarded_at as usize],
+                    });
+                    break;
+                }
+                ReadyAfter::Ride { stop, rides: r } => {
+                    steps.push(Step::Change {
+                        from: stop,
+                        to: boarded_at,
+                    });
+                    (rides, at) = (r as usize, stop);
+                }
+                ReadyAfter::Never => {
+                    unreachable!("a vehicle was boarded where one was never ready")
+                }
+            }
+        }
+        steps.reverse();
+        steps
+    }
+}
+
 /// For every stop, the trips worth keeping: (departure from the origin, arrival at the stop by a
 /// vehicle) pairs, by increasing arrival and increasing departure (a pair leaving earlier and
 /// arriving later than another is dropped).
@@ -491,6 +677,47 @@ mod tests {
         );
         assert_eq!(changes.incoming[1], [(0, 240), (2, 300)]);
         assert!(changes.incoming[2].is_empty());
+    }
+
+    #[test]
+    fn the_fewest_rides_then_the_earliest() {
+        // From stop 0 at 07:58: run 0 to 1 then run 1 to 3, arriving 08:12 (two rides); run 2
+        // straight to 3, arriving 08:20 (one ride); run 3 from 0 to 4, arriving 08:18 (one ride).
+        // The target is reached on foot from 3 (1 min) and from 4 (5 min).
+        let connections = vec![
+            hop(0, 1, hm(8, 0), hm(8, 5), 0),
+            hop(0, 3, hm(8, 1), hm(8, 20), 2),
+            hop(0, 4, hm(8, 2), hm(8, 18), 3),
+            hop(1, 3, hm(8, 8), hm(8, 12), 1),
+        ];
+        let walks = vec![vec![]; 5];
+        let changes = changes(&walks);
+        let egress = [(3, 60), (4, 300)];
+        let rides = |deadline| {
+            let mut rounds = Rounds::new(5, &[(0, hm(7, 58))]);
+            let steps =
+                rounds.fewest_rides(&connections, 4, &changes, &egress, deadline, hm(7, 55));
+            steps.map(|steps| {
+                steps
+                    .iter()
+                    .filter_map(|s| match s {
+                        Step::Ride { exit, .. } => Some(connections[*exit as usize].run),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+            })
+        };
+        assert_eq!(
+            rides(hm(8, 30)),
+            Some(vec![2]),
+            "one ride, the earliest of the two"
+        );
+        assert_eq!(
+            rides(hm(8, 13)),
+            Some(vec![0, 1]),
+            "only two rides arrive by then"
+        );
+        assert_eq!(rides(hm(8, 10)), None);
     }
 
     #[test]
