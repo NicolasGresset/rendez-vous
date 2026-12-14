@@ -217,6 +217,9 @@ Tisséo network only (no TER / liO), departure time only.
   16 px on phones, a step count, and trip cards as blocks tinted with the participant's color (10 % of it on the page's
   background, darker muted text inside) (no border, no left stripe: the
   user chose it among three variants, 2026-12-08).
+- "Comment ça marche" (`docs/kesako.md`) stays as it is (decided by the user 2026-12-14): it tells how, with limited
+  means and by reusing what exists (MOTIS), ingenuity gives satisfying results; that it is outdated by the home-made engine
+  is accepted. Do not propose to update it to the engine.
 - Inviting people widely: not yet (stated by the user 2026-12-09): a feedback service first (the report mode below), and a domain
   name of its own.
 - Feedback (decided by the user 2026-12-09, done; `docs/architecture.md` § Feedback): "donner un avis" in every footer (`/#avis`) and under the
