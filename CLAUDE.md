@@ -44,7 +44,7 @@ This file is excluded from the deployment (`.vercelignore`) but versioned on Git
   a folder of `vm` prepared by the nightly `engine-update` (MOTIS removed from the server 2026-12-13; `~/repos/home-server`, runbook « Moteur »); deployed 2026-12-13 (the nightly metro check moved from D+21 to D+10 that day: Tisséo's feed had the metro only until 31 December). Tisséo's `transfers.txt` is used over our walks (`csa::Changes`); `<gtfs-dir>` may list several feeds (`gtfs,sncf`, regional trains, 2026-12-14). Dependencies `csv`, `osmpbf`,
   `serde_json`, `tiny_http`, `sha2`. Rust from rustup here (1.100, `~/.cargo/bin` ahead of Debian's 1.75 in fish's PATH;
   a Bash tool may need `PATH=$HOME/.cargo/bin:$PATH`): `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `cargo test`;
-  no CI job yet. Excluded from Vercel. The user learns Rust with it: explain its idioms as they come.
+  CI since 2026-12-13 (`.github/workflows/engine.yml`: fmt, clippy, tests, then the image on `main`). Excluded from Vercel. The user learns Rust with it: explain its idioms as they come.
 - `middleware/` (2026-11-07): the server side in Go, which the page calls (`docs/architecture.md`); `gofmt`, `go vet`, `go test` and,
   on `main`, an image pushed to GHCR tagged with the commit (`.github/workflows/middleware.yml`, not a Vercel check); excluded
   from Vercel (`.vercelignore`). No Docker in this WSL: images are built by the CI. Go 1.22 here, 1.27.3 in CI and the image.
