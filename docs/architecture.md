@@ -881,6 +881,17 @@ The places file is ~490 KB as served for the Toulouse area: fine in the browser.
 grow too big: load one file per city, or move the search to the server (a request per keystroke). To decide
 when a second city comes.
 
+### Other cities and self-hosting (decided by the user 2026-12-15)
+
+Goal: announce the tool to the French-speaking community and let anyone host it for their city, by configuration only.
+
+- **What is tied to Toulouse leaves the code for a configuration**, before adding any city; Lyon is the test that the
+  mechanisms generalize. The format is still to choose.
+- **One engine per city**, rather than one engine holding several: simpler, and a city that fails, restarts or reloads
+  does not touch the others; each one takes its own memory (measured on the PC the same day, unchanged engine, at most: Toulouse
+  581 MB, Lyon 841 MB, Paris and its inner suburbs 2.6 GB).
+- **Two repositories**: the engine and the middleware in one, the page in the other. When to split: to decide.
+
 ### What the service depends on
 
 The home connection (Orange, public IPv4 not guaranteed fixed: a dynamic DNS record follows it), the domain's
