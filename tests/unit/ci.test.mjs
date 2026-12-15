@@ -43,3 +43,9 @@ test('the browser tests run unless only the engine, the middleware or the docs c
     assert.equal(changed(''), 'true', 'no green commit');
     assert.equal(changed('0'.repeat(40)), 'true', 'a commit unknown here');
 });
+
+test("the browsers' image is the version of Playwright installed", () => {
+    const read = name => fs.readFileSync(new URL(`../../${name}`, import.meta.url), 'utf8');
+    const { version } = JSON.parse(read('package-lock.json')).packages['node_modules/@playwright/test'];
+    assert.ok(read('.github/workflows/ci.yml').includes(`mcr.microsoft.com/playwright:v${version}-noble@sha256:`), version);
+});
