@@ -898,6 +898,11 @@ Goal: announce the tool to the French-speaking community and let anyone host it 
 - **One TOML file per city, read by the engine only**: comments and typed values, the fields checked by a Rust `struct`;
   rather than JSON (no comments), YAML (guesses types) or a schema language (one more tool). It describes the territory
   and its data, nothing about the form: the engine tells any client what it needs (name, area, days, credits).
+  Written 2026-12-15: `cities/toulouse.toml`, every field in `cities/README.md`, read by `engine serve` and at each reload.
+  The middleware's bounds (`middleware/validate.go`) and the places' scripts (`data/tisseo-area.json`) still hold
+  Toulouse's, until the two next points; a test of the engine checks they agree. **Deploying this engine needs its new
+  first argument**, `/cities/toulouse.toml` (the file is in the image), in the server's `compose.yaml` and
+  `engine-update`.
 - **One middleware for all the cities**, sending each question to its city's engine: one domain, one certificate, one set
   of limits; the isolation that matters is the engines'. The page is one site with a choice of city.
 - **The data's update becomes a command of the engine** (`engine update`), instead of the server's private script and the Node

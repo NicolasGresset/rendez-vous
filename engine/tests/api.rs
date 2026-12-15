@@ -34,6 +34,26 @@ fn health() {
 }
 
 #[test]
+fn city() {
+    let engine = mini_engine();
+    let (status, answer) = call(&engine, "GET", "/v1/city", &Value::Null);
+    assert_eq!(status, 200);
+    assert_eq!(
+        answer,
+        json!({
+            "id": "mini",
+            "name": "Mini",
+            "timezone": "Europe/Paris",
+            "area": {"minLat": 43.5, "maxLat": 43.7, "minLon": 1.4, "maxLon": 1.5},
+            "startArea": {"minLat": 43.4, "maxLat": 43.8, "minLon": 1.3, "maxLon": 1.6},
+            "days": ["20261201", "20261231"],
+            "credits": ["The Network", "The Trains"],
+        })
+    );
+    assert_eq!(handle(&engine, "POST", "/v1/city", None).0, 405);
+}
+
+#[test]
 fn trips() {
     let engine = mini_engine();
     let request = json!({

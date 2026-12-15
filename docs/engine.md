@@ -372,7 +372,7 @@ middleware's integration tests).
 
 ## The HTTP API (2026-12-10)
 
-`src/engine.rs` answers, `src/api.rs` reads and writes JSON, `engine serve <osm> <gtfs> <places.json> [address:port]`
+`src/engine.rs` answers, `src/api.rs` reads and writes JSON, `engine serve <city.toml> <osm> <gtfs> <places.json> [address:port]`
 listens (127.0.0.1:8091 by default). Contract validated by the user on 2026-12-09, for the middleware only (network
 `backend`):
 
@@ -380,6 +380,10 @@ listens (127.0.0.1:8091 by default). Contract validated by the user on 2026-12-0
   the middleware's; `gtfs`: the timetable's first and last days, `20261207-20270110`, Tisséo's feed having no
   `feed_info.txt`; each other feed's name and days after it, `20261207-20270110 sncf 20261213-20270531`) and `days` (the
   first feed's).
+- `GET /v1/city` (2026-12-15): what any client needs to know of the city served, from its configuration (`cities/`,
+  `src/city.rs`): `id`, `name`, `timezone`, `area` (where places are looked for) and `startArea` (0.1 degree around it, where
+  people may start), both {`minLat`, `maxLat`, `minLon`, `maxLon`}, `days` (as `/v1/health`), `credits` (the timetables'
+  publishers, the network's first; OpenStreetMap is always to credit besides). Not called by the middleware yet.
 - `POST /v1/reload` (2026-12-14), from the loopback only (404 otherwise): reads the files again from the same paths and
   serves them without a restart; answers once done with `/v1/health`'s body, 409 `reload_in_progress` during another,
   500 `reload_failed` when the load fails (the reason in the log, the old data still served). `engine reload

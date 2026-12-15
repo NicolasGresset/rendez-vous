@@ -1,4 +1,4 @@
-//! The home-made routing engine of Rendez-vous (`docs/engine.md`): a GTFS feed, the walking
+//! The home-made routing engine of Rendez-vous (`docs/engine.md`): the city's configuration (`city`); a GTFS feed, the walking
 //! cycling and driving graphs of OpenStreetMap, the candidate places and the walks that do not
 //! depend on the time (`gtfs`, `osm`, `walk`, `bike`, `car`, `places`); Connection Scan (`csa`); the answers to a meeting
 //! (`engine`), the proposals made from them (`method`) and their HTTP API (`api`), served (`server`) on data replaced without
@@ -9,6 +9,7 @@ use std::fmt;
 pub mod api;
 pub mod bike;
 pub mod car;
+pub mod city;
 pub mod client;
 pub mod csa;
 pub mod date;

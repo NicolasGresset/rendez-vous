@@ -1,6 +1,9 @@
 //! The engine's HTTP API, called by the middleware (Docker network `backend`), as JSON:
 //!
 //! - `GET /v1/health`: the data versions and the timetable's days.
+//! - `GET /v1/city`: what a client needs to know of the city served (`city.rs`): its id, name and
+//!   timezone, the area of the places, the larger one where people may start, the timetable's
+//!   days, whom to credit for the timetables.
 //! - `POST /v1/proposals` {meetingTime "YYYY-MM-DDTHH:MM" (Toulouse time), placeType station | bar |
 //!   cafe | restaurant, participants 1–10 of {lat, lon, walk, transit, bike, car, people 1–15}}:
 //!   the proposals, complete (`method::propose`), as the middleware answers them but with times in
@@ -17,6 +20,7 @@
 
 use serde_json::{json, Map, Value};
 
+use crate::city::Area;
 use crate::date::Date;
 use crate::engine::{self, Engine, Leg, Participant, PlaceType, Trip};
 use crate::gtfs::Time;
@@ -57,6 +61,8 @@ pub fn handle(engine: &Engine, method: &str, path: &str, body: Option<&[u8]>) ->
     match path {
         "/v1/health" if method == "GET" => (200, health(engine).to_string()),
         "/v1/health" => error(405, "method_not_allowed"),
+        "/v1/city" if method == "GET" => (200, city(engine).to_string()),
+        "/v1/city" => error(405, "method_not_allowed"),
         "/v1/trips" => post(trips),
         "/v1/proposals" => post(proposals),
         "/v1/place" => post(place),
@@ -66,14 +72,38 @@ pub fn handle(engine: &Engine, method: &str, path: &str, body: Option<&[u8]>) ->
 
 /// The data versions and the timetable's days.
 pub fn health(engine: &Engine) -> Value {
-    let days = engine
-        .days()
-        .map(|(first, last)| json!([first.to_string(), last.to_string()]));
     json!({
         "status": "ok",
         "places": engine.places_version,
         "gtfs": engine.gtfs_version,
-        "days": days,
+        "days": days(engine),
+    })
+}
+
+/// The first and last days served, null without any.
+fn days(engine: &Engine) -> Option<[String; 2]> {
+    let (first, last) = engine.days()?;
+    Some([first.to_string(), last.to_string()])
+}
+
+/// The city served, for any client.
+fn city(engine: &Engine) -> Value {
+    let city = &engine.city;
+    let corners = |area: Area| {
+        json!({
+            "minLat": area.min_lat, "maxLat": area.max_lat,
+            "minLon": area.min_lon, "maxLon": area.max_lon,
+        })
+    };
+    let credits: Vec<&str> = city.gtfs.iter().map(|feed| feed.credit.as_str()).collect();
+    json!({
+        "id": city.id,
+        "name": city.name,
+        "timezone": city.timezone,
+        "area": corners(city.area),
+        "startArea": corners(city.area.with_margin()),
+        "days": days(engine),
+        "credits": credits,
     })
 }
 

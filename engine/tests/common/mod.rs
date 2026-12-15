@@ -8,10 +8,24 @@
 use std::path::Path;
 
 use engine::bike;
+use engine::city::City;
 use engine::engine::Engine;
 use engine::gtfs::Feed;
 use engine::places;
 use engine::walk::{Graph, Link, WALK_SPEED};
+
+const CITY: &str = r#"
+id = "mini"
+name = "Mini"
+timezone = "Europe/Paris"
+osm = "https://example.org/mini.osm.pbf"
+stations = ["metro"]
+area = { min_lat = 43.5, max_lat = 43.7, min_lon = 1.4, max_lon = 1.5 }
+gtfs = [
+    { id = "network", credit = "The Network", url = "https://example.org/network.zip" },
+    { id = "trains", credit = "The Trains", url = "https://example.org/trains.zip" },
+]
+"#;
 
 const PLACES: &str = r#"{
 "sources": {"osm": "2026-12-01", "gtfs": "2026-12-08"},
@@ -68,6 +82,7 @@ pub fn mini_engine() -> Engine {
     let driving = Graph::with_links(&points, &road, WALK_SPEED / 1000.0);
     let places = places::parse(PLACES).unwrap();
     Engine::new(
+        City::parse(CITY).unwrap(),
         graph,
         cycling,
         driving,

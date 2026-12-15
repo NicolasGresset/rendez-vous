@@ -1,0 +1,30 @@
+# Toulouse and its suburbs. Every field: cities/README.md.
+
+id = "toulouse"
+name = "Toulouse"
+timezone = "Europe/Paris"
+
+# The regional extract the streets and the places come from
+osm = "https://download.geofabrik.de/europe/france/midi-pyrenees-latest.osm.pbf"
+
+# The stops proposed as meeting places. Not those of the trams and the cable car alone
+stations = ["metro", "bus"]
+
+# Where places are looked for
+[area]
+min_lat = 43.42
+max_lat = 43.75
+min_lon = 1.20
+max_lon = 1.62
+
+# The network itself, always needed
+[[gtfs]]
+id = "tisseo"
+credit = "Tisséo"
+url = "https://www.data.gouv.fr/api/1/datasets/r/64318177-f5b5-4144-a6be-2d0f22d26c77"
+
+# Regional trains (TER), cut to the area of the network's stops
+[[gtfs]]
+id = "sncf"
+credit = "SNCF"
+url = "https://www.data.gouv.fr/api/1/datasets/r/9ae758ec-cd7a-40cd-a890-bb3963224942"

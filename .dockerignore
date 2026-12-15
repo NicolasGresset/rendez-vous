@@ -6,3 +6,4 @@
 !engine/Cargo.lock
 !engine/src
 !data/pois-toulouse.json
+!cities/*.toml

@@ -28,7 +28,7 @@ test('the browser tests run unless only the engine, the middleware or the docs c
     git('init', '-q');
     const first = commit('js/main.js', 'README.md');
     assert.equal(changed(first), 'false', 'nothing changed');
-    const others = commit('engine/src/lib.rs', 'middleware/main.go', 'docs/a.md', 'README.md', '.github/workflows/engine.yml');
+    const others = commit('engine/src/lib.rs', 'cities/toulouse.toml', 'middleware/main.go', 'docs/a.md', 'README.md', '.github/workflows/engine.yml');
     assert.equal(changed(first), 'false', 'the server side and the docs');
     const page = commit('js/main.js');
     assert.equal(changed(others), 'true', 'the page');

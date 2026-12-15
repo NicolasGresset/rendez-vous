@@ -66,7 +66,7 @@ cargo run --release --bin measure -- stats <unzipped-gtfs-dir> 20261215 17:00 19
 cargo run --release --bin measure -- walks <extract.osm.pbf> <unzipped-gtfs-dir> ../data/pois-toulouse.json
 cargo run --release --bin measure -- route <extract.osm.pbf> <unzipped-gtfs-dir> 20261215 18:00 43.5799,1.4420 43.5979,1.4310
 cargo run --release --bin measure -- profile <extract.osm.pbf> <unzipped-gtfs-dir> ../data/pois-toulouse.json 20261215 19:00 43.5799,1.4420 amenity=bar
-cargo run --release -- serve <extract.osm.pbf> <unzipped-gtfs-dir> ../data/pois-toulouse.json   # HTTP API on 127.0.0.1:8091
+cargo run --release -- serve ../cities/toulouse.toml <extract.osm.pbf> <unzipped-gtfs-dir> ../data/pois-toulouse.json   # HTTP API on 127.0.0.1:8091
 curl -s localhost:8091/v1/health
 cargo run --release -- reload                 # the running engine reads its files again, without a restart
 ```
@@ -114,6 +114,7 @@ js/                      api.js, answer.js (the API: calls, question and answer)
                          (address search), main.js, participants.js, map.js, results.js, slots.js, steps.js (phones:
                          one screen at a time), feedback.js (the feedback's dialog), cancel.js, labels.js
 css/                     base.css (shared), rendez-vous.css, article.css (legal notice, how it works), fonts.css
+cities/                  one configuration per city, read by the engine (README.md: every field)
 data/                    pois-toulouse.json (places), tisseo-area.json (build input), README.md (sources)
 docs/                    kesako.md (how it works, the page's source), pipeline.md (a computation, end to end),
                          evaluation.md (measures),

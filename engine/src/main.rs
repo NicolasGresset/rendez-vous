@@ -1,7 +1,7 @@
 //! The engine's program: the service, and what its operation needs.
 //!
-//! - `engine serve <osm.pbf> <gtfs-dirs> <places.json> [address:port]`: the HTTP API (`api.rs`),
-//!   on 127.0.0.1:8091 by default; `POST /v1/reload`, from the machine itself only (the
+//! - `engine serve <city.toml> <osm.pbf> <gtfs-dirs> <places.json> [address:port]`: the HTTP API
+//!   (`api.rs`) for the city described (`city.rs`), on 127.0.0.1:8091 by default; `POST /v1/reload`, from the machine itself only (the
 //!   container's), reads the files again and serves them without a restart (`live.rs`).
 //! - `engine zone-walks <osm.pbf> <places.json> <seconds>`: the walks of at most that many seconds
 //!   between the candidate places, as JSON on the standard output (`places::walks_between_places`),
@@ -27,7 +27,7 @@ use engine::walk::Graph;
 use engine::{client, osm, places, server, Error, Result};
 
 const USAGE: &str = "usage:
-  engine serve <osm.pbf> <gtfs-dirs> <places.json> [address:port]
+  engine serve <city.toml> <osm.pbf> <gtfs-dirs> <places.json> [address:port]
   engine zone-walks <osm.pbf> <places.json> <seconds>
   engine health [address:port]
   engine reload [address:port]
@@ -40,8 +40,8 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let outcome = match args.as_slice() {
-        ["serve", osm, gtfs, places] => serve(osm, gtfs, places, ADDRESS),
-        ["serve", osm, gtfs, places, address] => serve(osm, gtfs, places, address),
+        ["serve", city, osm, gtfs, places] => serve(city, osm, gtfs, places, ADDRESS),
+        ["serve", city, osm, gtfs, places, address] => serve(city, osm, gtfs, places, address),
         ["zone-walks", osm, places, seconds] => zone_walks(osm, places, seconds),
         ["health"] => client::health(ADDRESS),
         ["health", address] => client::health(address),
@@ -58,11 +58,12 @@ fn main() -> ExitCode {
     }
 }
 
-fn serve(osm: &str, gtfs: &str, places: &str, address: &str) -> Result<()> {
+fn serve(city: &str, osm: &str, gtfs: &str, places: &str, address: &str) -> Result<()> {
     // The same paths at each reload: engine-update puts the new files there before asking
-    let (osm, gtfs, places) = (PathBuf::from(osm), gtfs.to_string(), PathBuf::from(places));
+    let [city, osm, places] = [city, osm, places].map(PathBuf::from);
+    let gtfs = gtfs.to_string();
     server::serve(
-        move || Engine::load(&osm, &feed_dirs(&gtfs), &places),
+        move || Engine::load(&city, &osm, &feed_dirs(&gtfs), &places),
         address,
     )
 }

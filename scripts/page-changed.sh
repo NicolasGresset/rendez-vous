@@ -7,7 +7,7 @@
 set -euo pipefail
 
 # What the page never reads. --no-renames: a file of the page moved to docs/ counts as deleted from the page
-ELSEWHERE='^(engine|middleware|docs)/|^(README|CLAUDE)\.md$|^\.github/workflows/(engine|middleware)\.yml$'
+ELSEWHERE='^(engine|cities|middleware|docs)/|^(README|CLAUDE)\.md$|^\.github/workflows/(engine|middleware)\.yml$'
 
 base=${1:-}
 if [ -z "$base" ] || ! git merge-base --is-ancestor "$base" HEAD 2>/dev/null; then echo true; exit; fi

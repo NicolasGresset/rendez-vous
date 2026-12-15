@@ -12,6 +12,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+use crate::city::City;
 use crate::csa::{self, Changes, Day, Step};
 use crate::date::Date;
 use crate::gtfs::{Connection, Feed, Run, Time};
@@ -170,6 +171,7 @@ pub struct StreetPath {
 }
 
 pub struct Engine {
+    pub city: City,
     graph: Graph,
     /// The cycling and driving graphs, and each target's place on them.
     bike: Graph,
@@ -196,9 +198,16 @@ pub struct Engine {
 }
 
 impl Engine {
-    /// Reads the OSM extract, the unzipped feeds (`Feed::load_all`) and the places file, then
+    /// Reads the city's configuration, the OSM extract, the unzipped feeds (`Feed::load_all`) and the places file, then
     /// builds the engine.
-    pub fn load(osm_path: &Path, gtfs: &[&Path], places_path: &Path) -> Result<Engine> {
+    pub fn load(
+        city_path: &Path,
+        osm_path: &Path,
+        gtfs: &[&Path],
+        places_path: &Path,
+    ) -> Result<Engine> {
+        // First, being read at once: a mistake in it is said without waiting for the rest
+        let city = City::load(city_path)?;
         let network = osm::read(osm_path)?;
         let graph = Graph::new(&network.points, &network.segments);
         let bike = bike::graph(&network);
@@ -212,6 +221,7 @@ impl Engine {
         let places =
             places::parse(&text).map_err(|e| Error(format!("{}: {e}", places_path.display())))?;
         Ok(Engine::new(
+            city,
             graph,
             bike,
             car,
@@ -224,6 +234,7 @@ impl Engine {
     /// Places the stops and the targets on the graph and computes the walks that do not depend
     /// on the time (1 to 2 s on Toulouse).
     pub fn new(
+        city: City,
         graph: Graph,
         bike: Graph,
         car: Graph,
@@ -276,6 +287,7 @@ impl Engine {
             .collect::<Vec<_>>()
             .join(" ");
         Engine {
+            city,
             graph,
             bike,
             bike_placed,
