@@ -28,15 +28,15 @@ This file is excluded from the deployment (`.vercelignore`) but versioned on Git
 ## Layout
 
 - `engine/` (2026-12-09): the home-made routing engine in Rust, walking and transit first (`docs/engine.md`: the problem, bounds,
-  trade-offs); for now loads an unzipped GTFS feed and lists the connections of a window (`cargo run --release -- stats <dir>
+  trade-offs); for now loads an unzipped GTFS feed and lists the connections of a window (`cargo run --release --bin measure -- stats <dir>
   <YYYYMMDD> [HH:MM HH:MM]`), builds the walking graph from OSM (reduced to its intersections since 2026-12-14, the same costs) and the walks between stops and from places to stops
   (`walks <osm.pbf> <gtfs-dir> <places.json> [<stop> <stop>]`, measures in `docs/engine.md`), and Connection Scan at a fixed
   departure (`route <osm.pbf> <gtfs-dir> <YYYYMMDD> <HH:MM> <lat,lon> <lat,lon>`) and the profile of one participant toward
-  every place (`profile <osm.pbf> <gtfs-dir> <places.json> <YYYYMMDD> <HH:MM> <lat,lon> [category or place id]`); `zone-walks <osm.pbf> <places.json> <seconds>`
+  every place (`profile <osm.pbf> <gtfs-dir> <places.json> <YYYYMMDD> <HH:MM> <lat,lon> [category or place id]`); `zone-walks <osm.pbf> <places.json> <seconds>` (of `engine`)
   the walks between candidate places, which `scripts/build-zones.js <osm.pbf>` runs through cargo (2026-12-14: the zones no longer need
   MOTIS; 5 min at the engine's 5 km/h, the zones grew a little; the article's zone figures still show MOTIS's); `oracle …`
   compares with the MOTIS oracle of `scripts/eval/kesako.js`, `bench …` times a request of k people (one pass for the group,
-  `csa::profiles_of_group`); results in `docs/engine.md`; since 2026-12-14 a day's connections are listed once and kept (`csa::Day`, the last 3 days),
+  `csa::profiles_of_group`); results in `docs/engine.md`; split 2026-12-15 in two programs: `engine` (the service: `src/main.rs`, `src/server.rs`, `src/client.rs`) and `measure` (`src/bin/measure/`: `stats`, `walks`, `route`, `profile`, `oracle`, `bench`; not in the image); since 2026-12-14 a day's connections are listed once and kept (`csa::Day`, the last 3 days),
   and a request's bike and car searches run beside its walks and transit scan (`docs/engine.md` § The day's connections kept). `serve <osm.pbf> <gtfs-dir> <places.json> [address:port]` (2026-12-10): the
   HTTP API for the middleware (`src/api.rs`, `src/engine.rs`: `GET /v1/health`, times in seconds
   from the meeting time; port 8091; `POST /v1/reload` from the loopback only, `engine reload`: the files read again without a restart, `src/live.rs`, 2026-12-14; `POST /v1/proposals` and `/v1/place`: the whole method, moved from the middleware 2026-12-14, `src/method.rs`, answers checked byte for byte against the former chain; deployed 2026-12-14; `/v1/times` and `/v1/paths` removed 2026-12-15, `POST /v1/trips` kept for the checks of the server's nightly `engine-update` only). Since 2026-12-13 the middleware

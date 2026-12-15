@@ -83,6 +83,10 @@ Proposed order: (a) first, simplest, and the reference that validates the others
   `maxspeed` counts 80 km/h, even in town.
 ## The code (`engine/`)
 
+- Two programs on one library (split 2026-12-15): `engine` (`src/main.rs`: `serve`, `zone-walks`, `health`, `reload`), the
+  only one in the image, with its HTTP server in `src/server.rs` and what asks a running service in `src/client.rs`; and
+  `measure` (`src/bin/measure/`: `stats`, `walks`, `route`, `profile`, `oracle`, `bench`), the measures on real data, for
+  development (`cargo run --release --bin measure -- …`; `cargo run` alone runs `engine`).
 - `src/gtfs.rs`: loads unzipped feeds (stops where vehicles stop, trips, stop times, calendars with their exceptions;
   several feeds since 2026-12-14, § Regional trains);
   `Feed::connections(date, from, to)` lists the connections of a window sorted by departure, times counted from the
@@ -101,7 +105,7 @@ Proposed order: (a) first, simplest, and the reference that validates the others
   `src/places.rs`: the candidate places of `data/pois-toulouse.json` (those with an `id`), read with `serde_json`;
   `engine zone-walks <osm> <places.json> <seconds>` gives the walks of at most that long between them, as JSON, for
   `scripts/build-zones.js` (2026-12-14: 3.1 s for the 3,808 places at 300 s, OSM read included).
-- Measured 2026-12-09 on the PC (`engine walks ~/motis/toulouse.osm.pbf <gtfs> data/pois-toulouse.json`, 5.6 s in all,
+- Measured 2026-12-09 on the PC (`measure walks ~/motis/toulouse.osm.pbf <gtfs> data/pois-toulouse.json`, 5.6 s in all,
   150 MB at most): OSM read in 3.0 s, 920,313 points and 1,001,887 segments, 907,139 nodes and 989,670 segments kept in the
   largest part (every OSM node of a way was then a node of the graph; reduced to its intersections on 2026-12-14,
   § The graph reduced to intersections); all 3,890 stops placed (to the street: median 3 m, max 34 m) and all 3,808 places (median 4 m, max 120 m);
@@ -117,7 +121,7 @@ Proposed order: (a) first, simplest, and the reference that validates the others
   `default_transfer_time`, decided by the user 2026-12-09); one walk between two vehicles, **counted at least 2 min**
   (decided by the user 2026-12-09: metro B to A at Jean Jaurès is 1 min 11 s on foot between the stops' surface positions). The sort of the
   connections is stable: 76,490 hops of Tisséo's feed (two stops within the same minute) share their trip's key and must
-  keep its order. `engine route <osm> <gtfs> <date> <HH:MM> <lat,lon> <lat,lon>` prints the trip.
+  keep its order. `measure route <osm> <gtfs> <date> <HH:MM> <lat,lon> <lat,lon>` prints the trip.
 - Measured 2026-12-09, Empalot to Saint-Cyprien – République, Tuesday 2026-12-15: a scan of ~55,000 connections (4 h)
   takes **0.35 ms** (listing them 7 ms, the walks from and to the two points 2.5 ms). Leaving 18:00: B to Palais de Justice,
   bus 66, 18:13; 18:03: **B to Carmes, a walk to Esquirol, A** (the user's route), 18:17; 18:07: B, change at Jean
@@ -130,14 +134,14 @@ Proposed order: (a) first, simplest, and the reference that validates the others
   arriving by T + 10 min, over the stops within 15 min on foot of the target; a direct walk of at most 15 min also counts.
   A trip is shown by a scan at a fixed departure, the one found (no pointers kept in the profile). Window: the connections
   leaving from T − 90 min and arriving by T + 10 min. Checked against brute force: on 30 random networks, the same best
-  time for each target as scans at every departure second of the window. `engine profile <osm> <gtfs> <places.json>
+  time for each target as scans at every departure second of the window. `measure profile <osm> <gtfs> <places.json>
   <date> <HH:MM> <lat,lon> [category]`.
 - Measured 2026-12-09 (PC, Tuesday 2026-12-15), one participant, per request: from Empalot, meeting 19:00: walks 2.3 ms,
   36,271 connections listed 5.9 ms and sorted by arrival 0.9 ms (both the same for every participant of a request, and
   cacheable per date and meeting time), **profile scan 4.4 ms** (22,184 pairs kept), best time to all 3,808 places
   2.5 ms; 3,736 places reached. Meeting 21:30, from Blagnac or Saint-Orens: scan 1.4–1.6 ms. So ~9 ms per participant
   plus ~7 ms per request before any sharing between participants (step 3).
-- **Compared with MOTIS** (2026-12-09), `engine oracle <osm> <gtfs> <places.json> <groups.json> ~/motis/kesako/eval
+- **Compared with MOTIS** (2026-12-09), `measure oracle <osm> <gtfs> <places.json> <groups.json> ~/motis/kesako/eval
   20261215 19:00`: the 30 groups of 3 of `scripts/eval/kesako.js` (`drawGroups` written as JSON), each person to the 316
   bars, beside the oracle's MOTIS times (same feed of 2026-12-08, same OSM extract; transit = `/plan` arriving by 19:10,
   best of 5 itineraries, at least one vehicle; walk = MOTIS's street times); 28,440 pairs in 12.6 s.
@@ -160,7 +164,7 @@ Proposed order: (a) first, simplest, and the reference that validates the others
     The Arènes pair: 56.6 min, MOTIS 58.
 - Step 3 (2026-12-09), `csa::profiles_of_group`: the profiles of k participants in one pass, each connection read once
   and looked at for every participant, their labels side by side (`stop * k + p`), a stop skipped while no one has reached
-  it. The same pairs as k passes alone (checked on the random networks). `engine bench <osm> <gtfs> <places.json>
+  it. The same pairs as k passes alone (checked on the random networks). `measure bench <osm> <gtfs> <places.json>
   <groups.json> <date> <HH:MM> <category> <k>` (the 90 people of the kesako groups, k at a time), PC, Tuesday 2026-12-15,
   medians per request of 10 people:
 
@@ -341,7 +345,7 @@ Decided by the user:
 Measured (PC, the kesako groups' 90 people, Tuesday 2026-12-15, on foot and transit):
 
 - Loading: 0.56 → 0.85 s for the feeds (49 stops, 568 trips, 2,590 stop times more), peak memory +25 MB; a day's
-  connections 270,422 → 271,582. A request of 10 people for the bars at 19:00: 44.1 → 45.1 ms (`engine bench`).
+  connections 270,422 → 271,582. A request of 10 people for the bars at 19:00: 44.1 → 45.1 ms (`measure bench`).
 - No time gets worse, and many get better: at 19:00, 15 % of the (person, bar) times shorter by at least 30 s (median
   11.7 min) before the 5 min rule, every person faster somewhere. Examples at 07:45: Muret → Capitole 63 → 43 min (P5 to
   Matabiau, metro A), Colomiers → Matabiau 57 → 41 min (C16 to Saint-Cyprien Arènes, metro A), Labège Innopole → Capitole

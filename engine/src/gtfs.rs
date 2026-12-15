@@ -673,6 +673,11 @@ fn read_table(
     Ok(())
 }
 
+/// `<gtfs-dirs>`: unzipped feeds separated by commas, the network's first (`Feed::load_all`).
+pub fn feed_dirs(list: &str) -> Vec<&Path> {
+    list.split(',').map(Path::new).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::parse_time;

@@ -11,8 +11,8 @@ FROM rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e28
 WORKDIR /src
 COPY engine/Cargo.toml engine/Cargo.lock ./
 COPY engine/src ./src
-# --locked: the versions of Cargo.lock, nothing else
-RUN cargo build --release --locked && strip target/release/engine
+# --locked: the versions of Cargo.lock, nothing else; --bin: the service, not the measures (src/bin/measure/)
+RUN cargo build --release --locked --bin engine && strip target/release/engine
 
 FROM gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd
 LABEL org.opencontainers.image.source=https://github.com/NicolasGresset/rendez-vous
