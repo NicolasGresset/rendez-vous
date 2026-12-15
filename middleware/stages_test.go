@@ -27,7 +27,7 @@ func TestAComputationLogsItsStages(t *testing.T) {
 			t.Errorf("no proposals%s in %v", field, line)
 		}
 	}
-	if strings.Contains(logs.String(), "43.60") || strings.Contains(logs.String(), "1.439") {
+	if text := withoutTimes(logs.String()); strings.Contains(text, "43.60") || strings.Contains(text, "1.439") {
 		t.Errorf("a position in the logs: %s", logs.String())
 	}
 }

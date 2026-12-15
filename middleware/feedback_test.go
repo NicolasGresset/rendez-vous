@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -27,6 +28,27 @@ func feedbackHandler(t *testing.T) (http.Handler, *service, *bytes.Buffer) {
 	}
 	svc.feedback = store
 	return newHandler(parseOrigins(siteOrigin), logger, svc), svc, logs
+}
+
+// logTimes are a log line's timestamp and durations, text or JSON.
+var logTimes = regexp.MustCompile(`"?\b(time|ms|\w+_ms)"?[=:]"?[0-9TZ:.+-]+"?`)
+
+// withoutTimes removes the timestamps and durations of logs before searching a position in them: 14:07:43.606 holds "43.6", the
+// start of Toulouse's latitude.
+func withoutTimes(logs string) string { return logTimes.ReplaceAllString(logs, "") }
+
+func TestATimestampIsNotAPosition(t *testing.T) {
+	for _, line := range []string{
+		"time=2026-12-15T14:07:43.606Z level=INFO msg=request ms=19",
+		`{"time":"2026-12-15T15:07:43.606123+01:00","level":"INFO","proposals_ms":43.61,"ms":43.6}`,
+	} {
+		if strings.Contains(withoutTimes(line), "43.6") {
+			t.Errorf("the time is still in %s", withoutTimes(line))
+		}
+		if !strings.Contains(withoutTimes(line+" lat=43.6045"), "43.6045") {
+			t.Errorf("a position is removed from %s", line)
+		}
+	}
 }
 
 func postFeedback(handler http.Handler, body, client string) *http.Response {
@@ -112,7 +134,7 @@ func TestFeedbackWithTheWholeStateIsStored(t *testing.T) {
 		t.Error("the answer stored differs from the one sent")
 	}
 	// Nothing of the feedback in the logs
-	if strings.Contains(logs.String(), "fermé") || strings.Contains(logs.String(), "43.6") {
+	if strings.Contains(logs.String(), "fermé") || strings.Contains(withoutTimes(logs.String()), "43.6") {
 		t.Errorf("logs: %s", logs.String())
 	}
 	if !strings.Contains(logs.String(), "route=/v1/feedback") {
