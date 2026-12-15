@@ -894,11 +894,20 @@ when a second city comes.
 Goal: announce the tool to the French-speaking community and let anyone host it for their city, by configuration only.
 
 - **What is tied to Toulouse leaves the code for a configuration**, before adding any city; Lyon is the test that the
-  mechanisms generalize. The format is still to choose.
+  mechanisms generalize.
+- **One TOML file per city, read by the engine only**: comments and typed values, the fields checked by a Rust `struct`;
+  rather than JSON (no comments), YAML (guesses types) or a schema language (one more tool). It describes the territory
+  and its data, nothing about the form: the engine tells any client what it needs (name, area, days, credits).
+- **One middleware for all the cities**, sending each question to its city's engine: one domain, one certificate, one set
+  of limits; the isolation that matters is the engines'. The page is one site with a choice of city.
+- **The data's update becomes a command of the engine** (`engine update`), instead of the server's private script and the Node
+  and osmium ones: hosting a city then needs the image only. More crates accepted for it (zip, HTTPS).
+- **The places file served by the API** first; a search on the server to consider with Paris, whose file is too big.
 - **One engine per city**, rather than one engine holding several: simpler, and a city that fails, restarts or reloads
   does not touch the others; each one takes its own memory (measured on the PC the same day, unchanged engine, at most: Toulouse
   581 MB, Lyon 841 MB, Paris and its inner suburbs 2.6 GB).
-- **Two repositories**: the engine and the middleware in one, the page in the other. When to split: to decide.
+- **Two repositories**: the engine and the middleware in one, the page in the other. Split last, once Lyon
+  works: until then each change of the interface would need two commits.
 
 ### What the service depends on
 
