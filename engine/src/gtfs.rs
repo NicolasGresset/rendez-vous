@@ -58,6 +58,8 @@ pub struct Route {
 pub struct Trip {
     pub id: String,
     pub route_id: String,
+    /// The feed it comes from: an index into `Feed::sources`.
+    pub source: usize,
     /// `trip_headsign`, possibly empty.
     pub headsign: String,
     /// Index into `Feed::services`.
@@ -290,6 +292,7 @@ impl Feed {
                 trips.push(Trip {
                     id,
                     route_id: format!("{prefix}{}", row.get("route_id")?),
+                    source: n,
                     headsign: row.optional("trip_headsign").to_string(),
                     // A service without any day (absent from the calendars) never runs.
                     service: services.index(&format!("{prefix}{}", row.get("service_id")?)),

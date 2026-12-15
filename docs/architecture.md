@@ -916,14 +916,21 @@ Goal: announce the tool to the French-speaking community and let anyone host it 
   no Internet access and a read-only folder. Ruled out: the route opened to other containers (a secret, each copy to
   call), a restart (the service cut 5 s on Toulouse, 26 s on Paris, measured on the PC), the update run by the serving
   engine (Internet and write access for it; possible later on top of this).
-  Done 2026-12-15 (`engine/src/data.rs`: the folder; `engine/src/server.rs`: the watch). **This engine cannot be
-  deployed before `engine update`**: the server's folder and its `engine-update` have the former layout and commands.
+  Done 2026-12-15 (`engine/src/data.rs`: the folder; `engine/src/server.rs`: the watch). **To deploy this engine, the
+  server must change first**: its folder and its `engine-update` have the former layout and commands.
 - **The checks of new timetables work for any city**, in place of a metro and a train trip named in the script: the
   files whole, 14 days ahead at least, the engine really loaded on them, then, for each of the next 10 days, the same
   date compared in the version served (so that a public holiday is not an alarm): no mode gone (the metro missing
   after a date, seen 2026-12-13), and **at least 20 % of the trips there were** (the user's figure; 50 % proposed).
   The network's feed refused: nothing changes, an alert; another's: the one served is kept, an alert. An option
   forces a real change through. Timetables at each update, the OSM extract and the places once a month.
+  Done 2026-12-15 for the timetables (`engine/src/update.rs`, steps in `docs/engine.md` § The update of the timetables);
+  the OSM extract and the places are laid by hand until the command prepares them too (decided by the user). Alerts
+  go to an optional address, `NOTIFY_URL`, called on success or failure as the server's script did (decided by the user).
+  HTTPS by `ureq` with `rustls` and the certificate authorities inside the binary: the image has neither curl nor
+  certificates to rely on; it costs about 46 crates with `zip`'s and takes the binary from 2.8 to 8.1 MB (6.6 stripped, as in the image). `rustls`'s default
+  cryptography (`aws-lc`, in C) was kept rather than set up another by hand. The same program serves and updates, but the one
+  serving never calls this code.
 - **The places file served by the API** first; a search on the server to consider with Paris, whose file is too big.
 - **One engine per city**, rather than one engine holding several: simpler, and a city that fails, restarts or reloads
   does not touch the others; each one takes its own memory (measured on the PC the same day, unchanged engine, at most: Toulouse

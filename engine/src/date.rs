@@ -4,6 +4,7 @@
 //! (the conversion is Howard Hinnant's `days_from_civil`).
 
 use std::fmt;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// A calendar day. `Copy` like an integer; ordered, so ranges of dates can be walked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -41,8 +42,22 @@ impl Date {
         (self.0 + 3).rem_euclid(7) as usize
     }
 
+    /// The day it is, in UTC.
+    pub fn today() -> Date {
+        // A clock set before 1970 would give day 0
+        let since = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default();
+        Date((since.as_secs() / 86_400) as i32)
+    }
+
     pub fn next(self) -> Date {
         Date(self.0 + 1)
+    }
+
+    /// The date so many days later.
+    pub fn plus(self, days: i32) -> Date {
+        Date(self.0 + days)
     }
 
     pub fn previous(self) -> Date {

@@ -70,10 +70,23 @@ cargo run --release -- serve ../cities/toulouse.toml <data-folder>   # HTTP API 
 curl -s localhost:8091/v1/health
 ```
 
-The data folder, until a command prepares it (`docs/architecture.md` § Other cities and self-hosting):
-`versions/<any name>/` with `osm.pbf`, `places.json` and an unzipped feed in `gtfs/<id>/` for each `[[gtfs]]` of the city;
-then `ln -s versions/<name> current` in the folder. The running engine looks at `current` every minute and takes the
-version it then points to, without a restart.
+The city's data folder is prepared by `engine update`, which downloads the timetables (`[[gtfs]]` of the city's file). The
+OpenStreetMap extract and the places file are still laid by hand, the first time or to replace them:
+
+```sh
+mkdir -p <data-folder>/incoming
+cp <extract.osm.pbf> <data-folder>/incoming/osm.pbf
+cp ../data/pois-toulouse.json <data-folder>/incoming/places.json
+cargo run --release -- update ../cities/toulouse.toml <data-folder>              # once; or
+cargo run --release -- update ../cities/toulouse.toml <data-folder> --every 3d   # again and again (12h, 3d…)
+```
+
+A new timetable is refused, and the one served kept, if its files are broken, if it goes less than 14 days ahead or if,
+on one of the next 10 days, a mode is gone or fewer than 20 % of the trips are left; `--force` takes it when the network
+really changed. Each success makes `versions/<date>` and points `current` to it (the one before is kept); the running
+engine looks at `current` every minute and takes the new version without a restart. With `NOTIFY_URL` in the environment, that
+address is called after each update, `<address>/fail` with the reason when something is wrong
+([healthchecks.io](https://healthchecks.io)'s convention).
 
 Tests (not deployed; the site itself still has no dependency and no build step):
 

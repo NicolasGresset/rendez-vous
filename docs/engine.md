@@ -182,7 +182,28 @@ Proposed order: (a) first, simplest, and the reference that validates the others
   2026-12-14, § The day's connections kept).
 - Dependencies: `csv` (GTFS fields may be quoted), `osmpbf`, `serde_json`, `tiny_http` (the HTTP server), `sha2` (the places
   file's version, as the middleware computes it); 47 crates in all with what they need (protobuf, rayon, flate2…). The
-  feed is read unzipped: unzipping is the import's job.
+  feed is read unzipped: unzipping is the import's job (`engine update` since 2026-12-15, § The update of the timetables).
+- Added 2026-12-15: `toml` (the city's file), `ureq` (HTTPS) and `zip`, for `engine update`.
+
+## The update of the timetables (2026-12-15)
+
+`engine update <city.toml> <data-folder> [--force | --every <12h|3d>]` (`src/update.rs`, its downloads and notifications in
+`src/fetch.rs`; what was decided and why: `docs/architecture.md` § Other cities and self-hosting). In order:
+
+1. Each feed is downloaded (3 tries, 2 GB at most), and the 8 files the engine reads are extracted, their CRC checked. A
+   zip with the SHA-256 of the one served (`manifest.json` of the version) is not extracted again.
+2. It is loaded and compared with the one served (`refusals`): at least 14 days ahead; on each of the next 10 days, every
+   mode there was and at least 20 % of the trips. A feed after the first is compared once cut to the network's area.
+3. The first feed missing or refused: the update fails, nothing changes. Another: the one served is kept, with a warning.
+4. Nothing new: done, a success all the same. Otherwise the OSM extract and the places join (those laid in `incoming/`, or the
+   served version's), and the whole engine is loaded on the result.
+5. The folder becomes `versions/<UTC date and time>`, `current` points to it, and the versions before the one replaced go.
+
+Files that do not change are hard links from one version to the next: they take room once. `--every` runs each update in
+a process of its own, when the last success (`last-success`) is old enough; a failure is tried again after 6 h. The
+exit code is 1 on a failure, 0 with warnings (told to `NOTIFY_URL` as a failure would be).
+
+Measured on the PC (Tisséo and SNCF): 8.7 s with a new version, 435 MB at most; 5.0 s when nothing is new.
 
 ## Cycling (decided by the user 2026-12-13)
 
