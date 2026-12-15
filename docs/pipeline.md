@@ -333,7 +333,7 @@ Fields (generation normalizes them, the browser only reads them):
 
 Zones (`scripts/build-zones.js <extract.osm.pbf>`, last step of the regeneration; alone: ~7 s), one
 kind at a time (bars, cafés, restaurants): complete linkage, so that no two places of a zone are more than 5 min apart on foot, either
-way, with the engine's walking times (`engine zone-walks`, run by cargo: the walks of at most 5 min between the candidate places,
+way, with the engine's walking times (`engine zone-walks`, run by cargo, which reads a file without zones yet; the engine that serves refuses one: the walks of at most 5 min between the candidate places,
 the times the service shows; MOTIS's until 2026-12-14) (no chaining: it runs away, `docs/evaluation.md` § Clusters); lone
 places are zones of one. Top-level `zones`: `[{ kind, name, lat, lon }]`, the position of the representative,
 the place closest to the zone's centroid. Names, automatic: a lone place's own name; otherwise the metro station or bus stop closest

@@ -63,9 +63,15 @@ pub fn load_targets(path: &Path) -> Result<Vec<Target>> {
     parse_targets(&text).map_err(|e| Error(format!("{}: {e}", path.display())))
 }
 
-/// The candidate places of a places file's text, in the file's order.
+/// The candidate places of a places file's text, in the file's order, their zones not checked:
+/// `scripts/build-zones.js` asks for the walks between the places of a file that has no zones
+/// yet, to make them.
 pub fn parse_targets(text: &str) -> Result<Vec<Target>> {
-    parse(text).map(|places| places.targets)
+    targets_of(&read(text)?)
+}
+
+fn read(text: &str) -> Result<Value> {
+    serde_json::from_str(text).map_err(|e| Error(e.to_string()))
 }
 
 /// The candidate places, the zones and the sources of a places file's text. The file comes from
@@ -74,7 +80,7 @@ pub fn parse_targets(text: &str) -> Result<Vec<Target>> {
 /// (but a station) without zone are refused.
 pub fn parse(text: &str) -> Result<Places> {
     let error = |message: String| Error(message);
-    let file: Value = serde_json::from_str(text).map_err(|e| error(e.to_string()))?;
+    let file = read(text)?;
     let mut sources = Map::new();
     if let Some(given) = file.get("sources") {
         for (name, date) in given.as_object().ok_or(error("bad `sources`".into()))? {
@@ -101,6 +107,37 @@ pub fn parse(text: &str) -> Result<Places> {
             _ => return Err(error(format!("zone {i}: kind or position invalid"))),
         }
     }
+    let targets = targets_of(&file)?;
+    for (t, target) in targets.iter().enumerate() {
+        let id = &target.id;
+        let kind = PlaceType::of_category(&target.category);
+        match (target.zone, kind) {
+            (Some(z), _) if z as usize >= zones.len() => {
+                return Err(error(format!("place {id}: zone invalid")))
+            }
+            (Some(z), Some(kind)) if zones[z as usize].kind != kind => {
+                return Err(error(format!("place {id}: zone of another kind")))
+            }
+            (Some(z), Some(_)) => zones[z as usize].members.push(t as u32),
+            (None, Some(kind)) if kind != PlaceType::Station => {
+                return Err(error(format!("place {id}: a {} without zone", kind.name())))
+            }
+            _ => {}
+        }
+    }
+    if let Some((i, zone)) = zones.iter().enumerate().find(|(_, z)| z.members.is_empty()) {
+        return Err(error(format!("zone {i} ({}) has no place", zone.name)));
+    }
+    Ok(Places {
+        targets,
+        zones,
+        sources,
+    })
+}
+
+/// The places with an `id` of a places file, each one's zone only read as a number.
+fn targets_of(file: &Value) -> Result<Vec<Target>> {
+    let error = |message: String| Error(message);
     let places = file["places"]
         .as_array()
         .ok_or_else(|| error("no list `places`".to_string()))?;
@@ -125,9 +162,8 @@ pub fn parse(text: &str) -> Result<Places> {
                 Value::Null => None,
                 zone => Some(
                     zone.as_u64()
-                        .filter(|&z| z < zones.len() as u64)
-                        .ok_or_else(|| error(format!("place {id}: zone invalid")))?
-                        as u32,
+                        .and_then(|z| u32::try_from(z).ok())
+                        .ok_or_else(|| error(format!("place {id}: zone invalid")))?,
                 ),
             },
             street: text("street"),
@@ -140,28 +176,9 @@ pub fn parse(text: &str) -> Result<Places> {
         if !ids.insert(id) {
             return Err(error(format!("place {id}: twice")));
         }
-        if let Some(kind) = PlaceType::of_category(&target.category) {
-            match target.zone {
-                Some(z) if zones[z as usize].kind != kind => {
-                    return Err(error(format!("place {id}: zone of another kind")))
-                }
-                Some(z) => zones[z as usize].members.push(targets.len() as u32),
-                None if kind != PlaceType::Station => {
-                    return Err(error(format!("place {id}: a {} without zone", kind.name())))
-                }
-                None => {}
-            }
-        }
         targets.push(target);
     }
-    if let Some((i, zone)) = zones.iter().enumerate().find(|(_, z)| z.members.is_empty()) {
-        return Err(error(format!("zone {i} ({}) has no place", zone.name)));
-    }
-    Ok(Places {
-        targets,
-        zones,
-        sources,
-    })
+    Ok(targets)
 }
 
 fn within_bounds(lat: f64, lon: f64) -> bool {
@@ -272,6 +289,22 @@ mod tests {
         }
         let good = file(zone, &[bar("node/1", r#", "zone": 0"#)]);
         assert_eq!(parse(&good).unwrap().zones[0].members, [0]);
+    }
+
+    /// As `scripts/build-places.js` writes it, before `scripts/build-zones.js` adds the zones:
+    /// enough for the walks between places, not to serve proposals.
+    #[test]
+    fn a_file_without_zones_yet_gives_its_places() {
+        let text = r#"{"places": [
+            {"id": "node/1", "category": "amenity=bar", "name": "B", "lat": 43.6, "lon": 1.44},
+            {"category": "shop=books", "name": "S", "lat": 43.6, "lon": 1.44},
+            {"id": "stop/A", "category": "metro", "name": "M", "lat": 43.6, "lon": 1.44}]}"#;
+        let targets = parse_targets(text).unwrap();
+        let ids: Vec<&str> = targets.iter().map(|t| t.id.as_str()).collect();
+        assert_eq!(ids, ["node/1", "stop/A"]);
+        assert!(parse(text).is_err());
+        // The other checks still apply
+        assert!(parse_targets(&text.replace("43.6", "93.6")).is_err());
     }
 
     #[test]
