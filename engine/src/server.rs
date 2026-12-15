@@ -150,25 +150,33 @@ fn respond(live: &Live<Engine>, mut request: tiny_http::Request) {
         .as_reader()
         .take(api::MAX_BODY as u64 + 1)
         .read_to_end(&mut body);
-    let (status, text) = match read {
+    // Kept to the request's end, even if a reload swaps the data meanwhile
+    let engine = live.get();
+    let mut headers = vec![("Content-Type", "application/json".to_string())];
+    let (status, answer) = match read {
+        Ok(_) if api::is_places(&method, &path) => {
+            headers.push(("Content-Encoding", "gzip".to_string()));
+            headers.push(("ETag", format!("\"{}\"", engine.places_version)));
+            (200, engine.places_file.clone())
+        }
         Ok(_) => {
             let body = (body.len() <= api::MAX_BODY).then_some(body.as_slice());
-            // Kept to the request's end, even if a reload swaps the data meanwhile
-            let engine = live.get();
-            api::handle(&engine, &method, &path, body)
+            let (status, text) = api::handle(&engine, &method, &path, body);
+            (status, text.into_bytes())
         }
-        Err(_) => (400, r#"{"error":"bad_request"}"#.to_string()),
+        Err(_) => (400, br#"{"error":"bad_request"}"#.to_vec()),
     };
-    let json = tiny_http::Header::from_bytes("Content-Type", "application/json").unwrap();
-    let response = tiny_http::Response::from_string(text)
-        .with_status_code(status)
-        .with_header(json);
+    let mut response = tiny_http::Response::from_data(answer).with_status_code(status);
+    for (name, value) in headers {
+        response.add_header(tiny_http::Header::from_bytes(name, value).unwrap());
+    }
     if let Err(e) = request.respond(response) {
         eprintln!("answering a request: {e}");
     }
     let known = [
         "/v1/health",
         "/v1/city",
+        "/v1/places",
         "/v1/trips",
         "/v1/proposals",
         "/v1/place",

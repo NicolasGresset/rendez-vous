@@ -2,8 +2,10 @@
 
 mod common;
 
+use std::io::Read;
+
 use common::mini_engine;
-use engine::api::handle;
+use engine::api::{handle, is_places};
 use engine::date::Date;
 use engine::engine::{Engine, Participant, PlaceType};
 use serde_json::{json, Value};
@@ -48,9 +50,24 @@ fn city() {
             "startArea": {"minLat": 43.4, "maxLat": 43.8, "minLon": 1.3, "maxLon": 1.6},
             "days": ["20261201", "20261231"],
             "credits": ["The Network", "The Trains"],
+            "places": engine.places_version,
         })
     );
     assert_eq!(handle(&engine, "POST", "/v1/city", None).0, 405);
+}
+
+/// The places file is given as it was read, compressed.
+#[test]
+fn places_file() {
+    let engine = mini_engine();
+    assert!(is_places("GET", "/v1/places"));
+    assert!(!is_places("POST", "/v1/places") && !is_places("GET", "/v1/city"));
+    assert_eq!(handle(&engine, "POST", "/v1/places", None).0, 405);
+    let mut text = String::new();
+    flate2::read::GzDecoder::new(engine.places_file.as_slice())
+        .read_to_string(&mut text)
+        .unwrap();
+    assert_eq!(text, common::PLACES);
 }
 
 #[test]

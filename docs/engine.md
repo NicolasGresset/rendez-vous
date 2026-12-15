@@ -438,7 +438,11 @@ listens (127.0.0.1:8091 by default). Contract validated by the user on 2026-12-0
 - `GET /v1/city` (2026-12-15): what any client needs to know of the city served, from its configuration (`cities/`,
   `src/city.rs`): `id`, `name`, `timezone`, `area` (where places are looked for) and `startArea` (0.1 degree around it, where
   people may start), both {`minLat`, `maxLat`, `minLon`, `maxLon`}, `days` (as `/v1/health`), `credits` (the timetables'
-  publishers, the network's first; OpenStreetMap is always to credit besides). Not called by the middleware yet.
+  publishers, the network's first; OpenStreetMap is always to credit besides), `places` (their version). The middleware
+  reads it every minute (`docs/architecture.md` § The middleware serves several cities).
+- `GET /v1/places` (2026-12-15): the version's `places.json` as it is, for the search of an address by name in the page.
+  Compressed once at loading (gzip at its best level: 3.2 MB → 531 KB for Toulouse, ~0.3 s more to start), always sent
+  compressed, its version as `ETag`.
 - `POST /v1/reload` (2026-12-14) **removed 2026-12-15**: the engine watches its data folder instead (`src/data.rs`,
   `src/server.rs`): `<data-folder>/current`, a link to `versions/<name>/` (`osm.pbf`, `places.json`, `gtfs/<id>/`), looked
   at every minute; another target is loaded beside the data served, then replaces it. A version that does not load is

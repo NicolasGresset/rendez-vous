@@ -8,9 +8,12 @@
 //! profiles of the participants in one pass.
 
 use std::collections::HashMap;
+use std::io::Write;
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
+
+use flate2::{write::GzEncoder, Compression};
 
 use crate::city::City;
 use crate::csa::{self, Changes, Day, Step};
@@ -194,6 +197,8 @@ pub struct Engine {
     /// The days asked lately, the last first (`Engine::day`).
     days: Mutex<Vec<(Date, DayCell)>>,
     pub places_version: String,
+    /// The places file as it was read, compressed (gzip) once for all: `GET /v1/places`.
+    pub places_file: Vec<u8>,
     pub gtfs_version: String,
 }
 
@@ -220,12 +225,12 @@ impl Engine {
             car,
             feed,
             places,
-            places::version(text.as_bytes()),
+            text.as_bytes(),
         ))
     }
 
     /// Places the stops and the targets on the graph and computes the walks that do not depend
-    /// on the time (1 to 2 s on Toulouse).
+    /// on the time (1 to 2 s on Toulouse). `places_file`: the text `places` was read from.
     pub fn new(
         city: City,
         graph: Graph,
@@ -233,7 +238,7 @@ impl Engine {
         car: Graph,
         feed: Feed,
         places: Places,
-        places_version: String,
+        places_file: &[u8],
     ) -> Engine {
         let Places {
             targets,
@@ -297,7 +302,8 @@ impl Engine {
             by_type,
             index,
             days: Mutex::new(Vec::new()),
-            places_version,
+            places_version: places::version(places_file),
+            places_file: compressed(places_file),
             gtfs_version,
         }
     }
@@ -998,6 +1004,14 @@ pub fn polyline(points: &[(f64, f64)]) -> String {
         previous = (lat, lon);
     }
     text
+}
+
+/// The bytes in the gzip format.
+fn compressed(bytes: &[u8]) -> Vec<u8> {
+    let mut encoder = GzEncoder::new(Vec::new(), Compression::best());
+    // `Write` may fail because it also serves files and sockets; a `Vec` never does
+    encoder.write_all(bytes).expect("written in memory");
+    encoder.finish().expect("written in memory")
 }
 
 #[cfg(test)]

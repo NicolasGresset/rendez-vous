@@ -27,7 +27,7 @@ gtfs = [
 ]
 "#;
 
-const PLACES: &str = r#"{
+pub const PLACES: &str = r#"{
 "sources": {"osm": "2026-12-01", "gtfs": "2026-12-08"},
 "zones": [
     {"kind": "bar", "name": "Saint-Cyprien", "lat": 43.5979, "lon": 1.4320},
@@ -88,6 +88,6 @@ pub fn mini_engine() -> Engine {
         driving,
         feed,
         places,
-        places::version(PLACES.as_bytes()),
+        PLACES.as_bytes(),
     )
 }

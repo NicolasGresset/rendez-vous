@@ -3,8 +3,10 @@
 //! - `GET /v1/health`: the data versions and the timetable's days.
 //! - `GET /v1/city`: what a client needs to know of the city served (`city.rs`): its id, name and
 //!   timezone, the area of the places, the larger one where people may start, the timetable's
-//!   days, whom to credit for the timetables.
-//! - `POST /v1/proposals` {meetingTime "YYYY-MM-DDTHH:MM" (Toulouse time), placeType station | bar |
+//!   days, whom to credit for the timetables, the version of its places.
+//! - `GET /v1/places`: the places file itself, for the search of an address by name in a client.
+//!   Always compressed (gzip), its version as `ETag`.
+//! - `POST /v1/proposals` {meetingTime "YYYY-MM-DDTHH:MM" (the city's time), placeType station | bar |
 //!   cafe | restaurant, participants 1–10 of {lat, lon, walk, transit, bike, car, people 1–15}}:
 //!   the proposals, complete (`method::propose`), as the middleware answers them but with times in
 //!   seconds from the meeting time and without `meetingTime`.
@@ -37,6 +39,11 @@ const MAX_PLACE_ID: usize = 64;
 /// An answer: the HTTP status and the JSON body.
 pub type Answer = (u16, String);
 
+/// The only answer that is not built for the request: the places file, for `GET /v1/places`.
+pub fn is_places(method: &str, path: &str) -> bool {
+    method == "GET" && path == "/v1/places"
+}
+
 fn error(status: u16, code: &str) -> Answer {
     (status, json!({ "error": code }).to_string())
 }
@@ -63,6 +70,8 @@ pub fn handle(engine: &Engine, method: &str, path: &str, body: Option<&[u8]>) ->
         "/v1/health" => error(405, "method_not_allowed"),
         "/v1/city" if method == "GET" => (200, city(engine).to_string()),
         "/v1/city" => error(405, "method_not_allowed"),
+        // Its GET is answered before (`is_places`)
+        "/v1/places" => error(405, "method_not_allowed"),
         "/v1/trips" => post(trips),
         "/v1/proposals" => post(proposals),
         "/v1/place" => post(place),
@@ -104,6 +113,7 @@ fn city(engine: &Engine) -> Value {
         "startArea": corners(city.area.with_margin()),
         "days": days(engine),
         "credits": credits,
+        "places": engine.places_version,
     })
 }
 
