@@ -907,6 +907,12 @@ Goal: announce the tool to the French-speaking community and let anyone host it 
   of limits; the isolation that matters is the engines'. The page is one site with a choice of city.
 - **The data's update becomes a command of the engine** (`engine update`), instead of the server's private script and the Node
   and osmium ones: hosting a city then needs the image only. More crates accepted for it (zip, HTTPS).
+- **The engine watches its data folder** (every minute) and loads a new version by itself, instead of being told by
+  `POST /v1/reload`: the update and the routing share only the folder, so whoever hosts chooses what runs the update
+  and how often (a second container, a cron, by hand), several copies of an engine follow alike, and the one serving keeps
+  no Internet access and a read-only folder. Ruled out: the route opened to other containers (a secret, each copy to
+  call), a restart (the service cut 5 s on Toulouse, 26 s on Paris, measured on the PC), the update run by the serving
+  engine (Internet and write access for it; possible later on top of this).
 - **The places file served by the API** first; a search on the server to consider with Paris, whose file is too big.
 - **One engine per city**, rather than one engine holding several: simpler, and a city that fails, restarts or reloads
   does not touch the others; each one takes its own memory (measured on the PC the same day, unchanged engine, at most: Toulouse
