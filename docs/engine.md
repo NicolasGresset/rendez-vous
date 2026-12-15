@@ -390,21 +390,14 @@ listens (127.0.0.1:8091 by default). Contract validated by the user on 2026-12-0
   `data` {`sources`, `sha256`}}. Street legs: one, `departure` −seconds, `arrival` 0.
 - `POST /v1/place` {the same and `place`, an id}: {`place` {as above, `reachable`, `score` only when reachable, `trips`
   with null for whoever cannot reach it}, `data`}; 400 `invalid_place` unless a candidate of a zone of the type.
-- Kept until the new middleware is deployed, then to remove: `/v1/times`, `/v1/trips`, `/v1/paths`, below.
-- `POST /v1/times` {`meetingTime` "YYYY-MM-DDTHH:MM" Toulouse time, a day of the timetable; `placeType` station | bar | cafe |
-  restaurant; `participants` 1–10 of {`lat`, `lon`, `walk`, `transit`, `bike` and `car` (optional, false by default: a
-  middleware of before them asks without)}} → {`places`, `gtfs`, `times`: per participant {`walk`: [seconds | null] | null,
-  `transit`: [seconds | null] | null, `bike`: [seconds | null] | null, `car`: [seconds | null] | null}}. `car`: door to door,
-  without the parking time.
-- `POST /v1/paths` {`paths` 1–500 of {`from` {`lat`, `lon`}, `to` a candidate's id, `mode` walk | bike | car}} → {`paths`: per
-  request {`seconds`, `path` {`points`, `precision`}} or null}: the trip on the streets as `times` counts it (90 min on foot
-  or by bike, 60 by car), drawn from the origin to the place (§ Street paths). No meeting time: the streets do not
-  depend on it. One column per candidate of the type, **in the places
-  file's order** (the middleware's `ByType`; its version tells the middleware the columns are its own). `walk`: on foot all
-  the way, **90 min at most** with the walk mode (decided by the user 2026-12-09, to improve later), 15 min at most for a
-  participant with transit only (the middleware's short walk, decided by the user 2026-11-08), null without either mode.
-  `transit`: the profile's best time as above, at least one vehicle. The two kept apart (2026-12-13), as the middleware
-  keeps them: at first a transit-only participant's short walk was folded into `transit`.
+- The times behind both (`Engine::times`, a route of its own, `/v1/times`, until 2026-12-15): per participant and mode, one
+  column per candidate of the type, in the places file's order. On foot all the way, **90 min at most** with the walk mode
+  (decided by the user 2026-12-09, to improve later), 15 min at most for a participant with transit only (the short walk,
+  decided by the user 2026-11-08), nothing without either mode. Transit: the profile's best time as above, at least one
+  vehicle; the two kept apart (2026-12-13; at first a transit-only participant's short walk was folded into transit). By
+  car, door to door; the method adds the parking time. The street trips shown (`Engine::paths`, the route `/v1/paths` until
+  2026-12-15): the trip as the times count it (90 min on foot or by bike, 60 by car), drawn from the origin to the place
+  (§ Street paths).
 - `POST /v1/trips` {`meetingTime`, `trips` 1–500 of {`from` {`lat`, `lon`}, `to` a candidate's id}} → {`gtfs`, `trips`: per
   request a trip or null}. The trip `times` counts, with at least one vehicle (as the middleware keeps of MOTIS's), in the
   middleware's `Trip` shape (`seconds`, `wait`, `departure`, `arrival`, `legs` of `mode` in MOTIS's names, `from`, `to`,
@@ -413,7 +406,11 @@ listens (127.0.0.1:8091 by default). Contract validated by the user on 2026-12-0
   (`time/tzdata`), the engine needs none. **The trace is simple** (decided by the user 2026-12-09, to improve later):
   straight lines for walks, the stops passed for rides (`shapes.txt` not read; both drawn better since, § Street
   paths). Stateless: the profiles are computed again
-  (one pass for the distinct origins), then one scan per origin and departure.
+  (one pass for the distinct origins), then one scan per origin and departure. **No longer the middleware's** since
+  2026-12-14: kept (2026-12-15) for the server's nightly `engine-update`, which checks with it that a new timetable gives
+  a metro and a train trip before serving it.
+- Removed on 2026-12-15, once the middleware asking `/v1/proposals` was deployed: `/v1/times` and `/v1/paths`. The measures
+  of this document that name them were taken before.
 - Refused as the middleware's API does: unknown fields, a body over 64 KB (413), errors as a fixed code (`bad_json`,
   `unknown_field`, `bad_meeting_time`, `outside_timetable`, `bad_place_type`, `bad_participants`, `bad_position`,
   `bad_trips`, `unknown_place`…) that never echoes the input; 404 and 405 otherwise. The log has one line per request

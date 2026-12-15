@@ -178,8 +178,11 @@ sources, checked at start-up as the middleware did), the engine's routes `POST /
 (`docs/engine.md` § The HTTP API: the middleware's answer, times in seconds from the meeting time); the middleware calls
 them (`middleware/engine.go`) and converts the times into Toulouse time; a place the engine refuses is a 400
 `invalid_place`, not asked again nor counted in the client's quota. The places file left the middleware's image
-(`PLACES_FILE` gone): deploy the engine first, then the middleware. The engine's former routes (`/v1/times`, `/v1/trips`,
-`/v1/paths`) stay until both are deployed.
+(`PLACES_FILE` gone): deploy the engine first, then the middleware. Both deployed on
+2026-12-14, in that order, and checked in production. The engine's former routes `/v1/times` and `/v1/paths` were then
+removed (2026-12-15). `/v1/trips` is kept for one caller: the server's nightly `engine-update`, which asks it for a metro
+and a train trip before serving a new timetable. Option not chosen: ask `/v1/proposals` instead and remove the three; the
+check would depend on which places the method proposes, where `/v1/trips` asks for one exact trip.
 
 Checked: the final answers of the former chain (the middleware of `f35ed82` and the engine of `e24c88b`) and of the new
 one compared byte for byte on 160 questions (the load test's 120, walk + transit, walk + bike, car, bike; and 40 drawn with
@@ -463,7 +466,7 @@ the user.
   services, ~3 % of throughput less); the middleware unchanged. Next: stop the searches once their targets are reached
   (the paths first), and a graph reduced to intersections. Both done the same day and measured locally (`docs/engine.md`
   § Street paths and § The graph reduced to intersections): the same answers, the engine's work per computation about
-  halved on the 120 questions, its memory at most 864 → 532 MB; not yet deployed.
+  halved on the 120 questions, its memory at most 864 → 532 MB; deployed the same evening (§ Load test after the engine's audit).
 
 ### Load test after the engine's audit (2026-12-14, evening)
 

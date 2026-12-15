@@ -1019,9 +1019,7 @@ fn respond(live: &Live<Engine>, mut request: tiny_http::Request) {
     }
     let known = [
         "/v1/health",
-        "/v1/times",
         "/v1/trips",
-        "/v1/paths",
         "/v1/proposals",
         "/v1/place",
         "/v1/reload",

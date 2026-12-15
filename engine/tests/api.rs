@@ -4,7 +4,8 @@ mod common;
 
 use common::mini_engine;
 use engine::api::handle;
-use engine::engine::Engine;
+use engine::date::Date;
+use engine::engine::{Engine, Participant, PlaceType};
 use serde_json::{json, Value};
 
 fn call(engine: &Engine, method: &str, path: &str, body: &Value) -> (u16, Value) {
@@ -22,20 +23,6 @@ fn error(engine: &Engine, path: &str, body: &Value) -> String {
     answer["error"].as_str().unwrap().to_string()
 }
 
-fn times_request() -> Value {
-    json!({
-        "meetingTime": "2026-12-14T08:10",
-        "placeType": "bar",
-        "participants": [
-            {"lat": 43.5978, "lon": 1.4455, "walk": true, "transit": true},
-            {"lat": 43.5978, "lon": 1.4455, "walk": false, "transit": true},
-            {"lat": 43.6000, "lon": 1.4442, "walk": false, "transit": true},
-            {"lat": 43.5978, "lon": 1.4455, "walk": false, "transit": false, "bike": true},
-            {"lat": 43.5978, "lon": 1.4455, "walk": false, "transit": false, "car": true},
-        ],
-    })
-}
-
 #[test]
 fn health() {
     let engine = mini_engine();
@@ -44,49 +31,6 @@ fn health() {
     assert_eq!(answer["gtfs"], "20261201-20261231");
     assert_eq!(answer["days"], json!(["20261201", "20261231"]));
     assert_eq!(answer["places"], engine.places_version.as_str());
-}
-
-#[test]
-fn times() {
-    let engine = mini_engine();
-    let (status, answer) = call(&engine, "POST", "/v1/times", &times_request());
-    assert_eq!(status, 200, "{answer}");
-    assert_eq!(answer["places"], engine.places_version.as_str());
-    let first = &answer["times"][0];
-    assert_eq!(first["walk"].as_array().unwrap().len(), 2, "two bars");
-    assert!(first["transit"][0].as_u64().unwrap() > 600);
-    assert_eq!(first["transit"][1], Value::Null);
-    let short = &answer["times"][1]["walk"];
-    assert_eq!(
-        short, &first["walk"],
-        "transit only: the walks of 15 min at most"
-    );
-    let far = &answer["times"][2]["walk"];
-    assert_eq!(
-        far[0],
-        Value::Null,
-        "from Esquirol, the bar is 17 min on foot"
-    );
-    // The bike mode is optional: absent, no bike times
-    assert_eq!(first["bike"], Value::Null);
-    let rides = &answer["times"][3];
-    assert!(rides["bike"][0].as_u64().unwrap() > 200, "{rides}");
-    assert_eq!(
-        (&rides["walk"], &rides["transit"]),
-        (&Value::Null, &Value::Null)
-    );
-    let drives = &answer["times"][4];
-    assert!(drives["car"][0].as_u64().unwrap() > 60, "{drives}");
-    assert_eq!(
-        (&rides["car"], &drives["bike"]),
-        (&Value::Null, &Value::Null)
-    );
-    let mut bad = times_request();
-    bad["participants"][3]["bike"] = json!("yes");
-    assert_eq!(
-        call(&engine, "POST", "/v1/times", &bad).1["error"],
-        "bad_participants"
-    );
 }
 
 #[test]
@@ -117,65 +61,21 @@ fn trips() {
 }
 
 #[test]
-fn paths() {
-    let engine = mini_engine();
-    let request = json!({
-        "paths": [
-            {"from": {"lat": 43.5978, "lon": 1.4455}, "to": "node/1", "mode": "walk"},
-            {"from": {"lat": 43.5978, "lon": 1.4455}, "to": "node/2", "mode": "car"},
-            {"from": {"lat": 43.0, "lon": 1.0}, "to": "node/1", "mode": "bike"},
-        ],
-    });
-    let (status, answer) = call(&engine, "POST", "/v1/paths", &request);
-    assert_eq!(status, 200, "{answer}");
-    let walk = &answer["paths"][0];
-    assert!(walk["seconds"].as_u64().unwrap() > 0);
-    assert_eq!(walk["path"]["precision"], 5);
-    assert!(walk["path"]["points"].as_str().unwrap().len() > 10);
-    assert!(answer["paths"][1]["seconds"].is_u64());
-    assert_eq!(answer["paths"][2], Value::Null);
-
-    let one = |path: Value| json!({ "paths": [path] });
-    let from = json!({"lat": 43.5978, "lon": 1.4455});
-    let bad = [
-        (
-            one(json!({"from": from, "to": "node/1", "mode": "plane"})),
-            "bad_paths",
-        ),
-        (one(json!({"from": from, "to": "node/1"})), "bad_paths"),
-        (
-            one(json!({"from": from, "to": "node/1", "mode": "walk", "x": 1})),
-            "bad_paths",
-        ),
-        (
-            one(json!({"from": from, "to": "node/99", "mode": "walk"})),
-            "unknown_place",
-        ),
-        (
-            one(json!({"from": {"lat": 91, "lon": 1}, "to": "node/1", "mode": "walk"})),
-            "bad_position",
-        ),
-        (json!({"paths": []}), "bad_paths"),
-    ];
-    for (body, code) in bad {
-        assert_eq!(error(&engine, "/v1/paths", &body), code, "{body}");
-    }
-}
-
-#[test]
 fn routes_and_methods() {
     let engine = mini_engine();
-    let body = times_request().to_string();
+    let body = bars_request().to_string();
     let some = Some(body.as_bytes());
-    assert_eq!(handle(&engine, "GET", "/v1/times", some).0, 405);
+    assert_eq!(handle(&engine, "GET", "/v1/proposals", some).0, 405);
     assert_eq!(handle(&engine, "POST", "/v1/health", some).0, 405);
-    assert_eq!(handle(&engine, "POST", "/v1/elsewhere", some).0, 404);
-    let (status, answer) = handle(&engine, "POST", "/v1/times", None);
+    for path in ["/v1/elsewhere", "/v1/times", "/v1/paths"] {
+        assert_eq!(handle(&engine, "POST", path, some).0, 404, "{path}");
+    }
+    let (status, answer) = handle(&engine, "POST", "/v1/proposals", None);
     assert_eq!(
         (status, answer.as_str()),
         (413, r#"{"error":"body_too_large"}"#)
     );
-    let (status, answer) = handle(&engine, "POST", "/v1/times", Some(b"{not json"));
+    let (status, answer) = handle(&engine, "POST", "/v1/proposals", Some(b"{not json"));
     assert_eq!((status, answer.as_str()), (400, r#"{"error":"bad_json"}"#));
 }
 
@@ -183,21 +83,21 @@ fn routes_and_methods() {
 fn requests_refused() {
     let engine = mini_engine();
     let with = |change: &dyn Fn(&mut Value)| {
-        let mut request = times_request();
+        let mut request = bars_request();
         change(&mut request);
-        error(&engine, "/v1/times", &request)
+        error(&engine, "/v1/proposals", &request)
     };
     assert_eq!(with(&|r| r["extra"] = json!(1)), "unknown_field");
     assert_eq!(
-        with(&|r| r["participants"][0]["people"] = json!(2)),
+        with(&|r| r["participants"][0]["extra"] = json!(2)),
         "bad_participants"
     );
     assert_eq!(with(&|r| r["placeType"] = json!("pub")), "bad_place_type");
     // A field missing is refused, not a panic.
     let without = |name: &str| {
-        let mut request = times_request();
+        let mut request = bars_request();
         request.as_object_mut().unwrap().remove(name);
-        error(&engine, "/v1/times", &request)
+        error(&engine, "/v1/proposals", &request)
     };
     assert_eq!(without("meetingTime"), "bad_meeting_time");
     assert_eq!(without("placeType"), "bad_place_type");
@@ -212,7 +112,7 @@ fn requests_refused() {
     assert_eq!(error(&engine, "/v1/trips", &trip), "bad_trips");
     assert_eq!(with(&|r| r["participants"] = json!([])), "bad_participants");
     let eleven: Vec<Value> = (0..11)
-        .map(|_| times_request()["participants"][0].clone())
+        .map(|_| bars_request()["participants"][0].clone())
         .collect();
     assert_eq!(
         with(&|r| r["participants"] = json!(eleven)),
@@ -251,7 +151,7 @@ fn requests_refused() {
         with(&|r| r["meetingTime"] = json!("2026-11-30T08:10")),
         "outside_timetable"
     );
-    assert_eq!(error(&engine, "/v1/times", &json!([1])), "bad_request");
+    assert_eq!(error(&engine, "/v1/proposals", &json!([1])), "bad_request");
 
     let trip = |to: &str| json!({"meetingTime": "2026-12-14T08:10", "trips": [{"from": {"lat": 43.6, "lon": 1.44}, "to": to}]});
     assert_eq!(
@@ -275,11 +175,22 @@ fn requests_refused() {
 #[test]
 fn errors_never_echo_the_input() {
     let engine = mini_engine();
-    let mut request = times_request();
+    let mut request = bars_request();
     request["placeType"] = json!("<script>secret</script>");
     let text = request.to_string();
-    let (_, answer) = handle(&engine, "POST", "/v1/times", Some(text.as_bytes()));
+    let (_, answer) = handle(&engine, "POST", "/v1/proposals", Some(text.as_bytes()));
     assert!(!answer.contains("secret"), "{answer}");
+}
+
+/// A valid question of /v1/proposals, for the refusals to spoil.
+fn bars_request() -> Value {
+    question(
+        "bar",
+        vec![
+            person(CARMES.0, CARMES.1, &["walk", "transit"], 1),
+            person(SAINT_CYPRIEN.0, SAINT_CYPRIEN.1, &["walk"], 1),
+        ],
+    )
 }
 
 /// A participant of /v1/proposals and /v1/place: modes among walk, transit, bike, car.
@@ -294,16 +205,6 @@ const SAINT_CYPRIEN: (f64, f64) = (43.5979, 1.4318);
 
 fn question(kind: &str, participants: Vec<Value>) -> Value {
     json!({"meetingTime": "2026-12-14T08:10", "placeType": kind, "participants": participants})
-}
-
-/// The time of a participant (its index in /v1/times's request) to a bar by a mode, from /v1/times.
-fn time_to(engine: &Engine, participant: Value, mode: &str, bar: usize) -> u64 {
-    let mut request = question("bar", vec![participant]);
-    for p in request["participants"].as_array_mut().unwrap() {
-        p.as_object_mut().unwrap().remove("people");
-    }
-    let (_, answer) = call(engine, "POST", "/v1/times", &request);
-    answer["times"][0][mode][bar].as_u64().unwrap()
 }
 
 #[test]
@@ -353,6 +254,8 @@ fn proposals() {
                     let leg = &trip["legs"][0];
                     assert_eq!(leg["mode"], "WALK");
                     assert_eq!(leg["arrival"], 0);
+                    assert_eq!(leg["path"]["precision"], 5);
+                    assert!(leg["path"]["points"].as_str().unwrap().len() > 10);
                     assert_eq!(
                         leg["departure"].as_f64().unwrap(),
                         -trip["seconds"].as_f64().unwrap()
@@ -408,7 +311,7 @@ fn a_car_counts_its_parking_and_a_short_walk_its_minutes() {
         &engine,
         "POST",
         "/v1/proposals",
-        &question("bar", vec![driver.clone(), rider]),
+        &question("bar", vec![driver, rider]),
     );
     assert_eq!(status, 200, "{answer}");
     let le_pub = answer["places"]
@@ -419,7 +322,18 @@ fn a_car_counts_its_parking_and_a_short_walk_its_minutes() {
         .unwrap();
     let (by_car, on_foot) = (&le_pub["trips"][0], &le_pub["trips"][1]);
     assert_eq!(by_car["mode"], "car");
-    let drive = time_to(&engine, driver, "car", 1);
+    // The drive alone, without the parking, from the engine's own times (the pub: the second bar)
+    let at_the_wheel = Participant {
+        lat: SAINT_CYPRIEN.0,
+        lon: SAINT_CYPRIEN.1,
+        walk: false,
+        transit: false,
+        bike: false,
+        car: true,
+    };
+    let date = Date::from_ymd(2026, 12, 14).unwrap();
+    let times = engine.times(date, 8 * 3600 + 600, PlaceType::Bar, &[at_the_wheel]);
+    let drive = times[0].car.as_ref().unwrap()[1].unwrap();
     assert_eq!(by_car["seconds"].as_f64().unwrap(), (drive + 300) as f64);
     assert_eq!(by_car["legs"][0]["mode"], "CAR");
     assert_eq!(on_foot["mode"], "walk");

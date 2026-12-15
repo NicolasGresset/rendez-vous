@@ -1,19 +1,15 @@
-//! The engine's HTTP API, called by the middleware only (Docker network `backend`), as JSON:
+//! The engine's HTTP API, called by the middleware (Docker network `backend`), as JSON:
 //!
 //! - `GET /v1/health`: the data versions and the timetable's days.
-//! - `POST /v1/times` {meetingTime "YYYY-MM-DDTHH:MM" (Toulouse time), placeType station | bar |
-//!   cafe | restaurant, participants 1–10 of {lat, lon, walk, transit, bike, car}}: each
-//!   participant's times to every candidate of the type, in the places file's order
-//!   (`Engine::times`).
-//! - `POST /v1/trips` {meetingTime, trips 1–500 of {from {lat, lon}, to (a candidate's id)}}: the
-//!   transit trip of each, or null (`Engine::trips`).
-//! - `POST /v1/paths` {paths 1–500 of {from {lat, lon}, to (a candidate's id), mode walk | bike |
-//!   car}}: the trip on the streets of each, {seconds, path}, or null (`Engine::paths`).
-//! - `POST /v1/proposals` {meetingTime, placeType, participants 1–10 of {lat, lon, walk, transit,
-//!   bike, car, people 1–15}}: the proposals, complete (`method::propose`), as the middleware
-//!   answers them but with times in seconds from the meeting time and without `meetingTime`.
+//! - `POST /v1/proposals` {meetingTime "YYYY-MM-DDTHH:MM" (Toulouse time), placeType station | bar |
+//!   cafe | restaurant, participants 1–10 of {lat, lon, walk, transit, bike, car, people 1–15}}:
+//!   the proposals, complete (`method::propose`), as the middleware answers them but with times in
+//!   seconds from the meeting time and without `meetingTime`.
 //! - `POST /v1/place` {meetingTime, placeType, participants, place (an id)}: one place of a zone
 //!   of the type, chosen in the page, with its trips (`method::place`); `invalid_place` otherwise.
+//! - `POST /v1/trips` {meetingTime, trips 1–500 of {from {lat, lon}, to (a candidate's id)}}: the
+//!   transit trip of each, or null (`Engine::trips`). Not for the middleware: the server's nightly
+//!   `engine-update` checks with it that a new timetable gives a metro and a train trip.
 //!
 //! As the middleware's API: unknown fields refused, a body of 64 KB at most, errors as a fixed
 //! code (`{"error": "…"}`) that never echoes the input. `handle` is the whole API without the
@@ -22,7 +18,7 @@
 use serde_json::{json, Map, Value};
 
 use crate::date::Date;
-use crate::engine::{self, Engine, Leg, Participant, PlaceType, StreetMode, Trip};
+use crate::engine::{self, Engine, Leg, Participant, PlaceType, Trip};
 use crate::gtfs::Time;
 use crate::method::{self, Scored, Shown};
 
@@ -30,7 +26,6 @@ use crate::method::{self, Scored, Shown};
 pub const MAX_BODY: usize = 64 * 1024;
 const MAX_PARTICIPANTS: usize = 10;
 const MAX_TRIPS: usize = 500;
-const MAX_PATHS: usize = 500;
 const MAX_PEOPLE: u64 = 15;
 /// An id is looked up only after this bound (an OSM id such as "node/13013557499").
 const MAX_PLACE_ID: usize = 64;
@@ -62,9 +57,7 @@ pub fn handle(engine: &Engine, method: &str, path: &str, body: Option<&[u8]>) ->
     match path {
         "/v1/health" if method == "GET" => (200, health(engine).to_string()),
         "/v1/health" => error(405, "method_not_allowed"),
-        "/v1/times" => post(times),
         "/v1/trips" => post(trips),
-        "/v1/paths" => post(paths),
         "/v1/proposals" => post(proposals),
         "/v1/place" => post(place),
         _ => error(404, "not_found"),
@@ -273,48 +266,6 @@ fn data(engine: &Engine) -> Value {
     json!({ "sources": engine.sources, "sha256": engine.places_version })
 }
 
-fn times(engine: &Engine, request: &Value) -> Result<Value, &'static str> {
-    let request = object(request, &["meetingTime", "placeType", "participants"])?;
-    let (date, meeting) = meeting_time(engine, &request["meetingTime"])?;
-    let kind = place_type(&request["placeType"])?;
-    let participants = list(
-        &request["participants"],
-        MAX_PARTICIPANTS,
-        "bad_participants",
-    )?
-    .iter()
-    .map(|p| {
-        let p = object(p, &["lat", "lon", "walk", "transit", "bike", "car"])
-            .map_err(|_| "bad_participants")?;
-        let (lat, lon) = position(p)?;
-        let mode = |name: &str| p[name].as_bool().ok_or("bad_participants");
-        // Optional: a middleware of before the bike or the car asks without them
-        let optional_mode = |name: &str| match p.get(name) {
-            None => Ok(false),
-            Some(value) => value.as_bool().ok_or("bad_participants"),
-        };
-        Ok(Participant {
-            lat,
-            lon,
-            walk: mode("walk")?,
-            transit: mode("transit")?,
-            bike: optional_mode("bike")?,
-            car: optional_mode("car")?,
-        })
-    })
-    .collect::<Result<Vec<_>, &str>>()?;
-    let times: Vec<Value> = engine
-        .times(date, meeting, kind, &participants)
-        .into_iter()
-        .map(|t| json!({ "walk": t.walk, "transit": t.transit, "bike": t.bike, "car": t.car }))
-        .collect();
-    Ok(json!({
-        "places": engine.places_version,
-        "gtfs": engine.gtfs_version,
-        "times": times,
-    }))
-}
-
 fn trips(engine: &Engine, request: &Value) -> Result<Value, &'static str> {
     let request = object(request, &["meetingTime", "trips"])?;
     let (date, meeting) = meeting_time(engine, &request["meetingTime"])?;
@@ -336,39 +287,6 @@ fn trips(engine: &Engine, request: &Value) -> Result<Value, &'static str> {
         .map(|t| t.as_ref().map_or(Value::Null, trip))
         .collect();
     Ok(json!({ "gtfs": engine.gtfs_version, "trips": trips }))
-}
-
-fn paths(engine: &Engine, request: &Value) -> Result<Value, &'static str> {
-    let request = object(request, &["paths"])?;
-    let asked = list(&request["paths"], MAX_PATHS, "bad_paths")?
-        .iter()
-        .map(|p| {
-            let p = object(p, &["from", "to", "mode"]).map_err(|_| "bad_paths")?;
-            let from = object(&p["from"], &["lat", "lon"]).map_err(|_| "bad_paths")?;
-            let to = p["to"].as_str().ok_or("bad_paths")?;
-            let mode = p["mode"]
-                .as_str()
-                .and_then(StreetMode::parse)
-                .ok_or("bad_paths")?;
-            if !engine.knows(to) {
-                return Err("unknown_place");
-            }
-            Ok((position(from)?, to, mode))
-        })
-        .collect::<Result<Vec<_>, &str>>()?;
-    let paths: Vec<Value> = engine
-        .paths(&asked)
-        .iter()
-        .map(|p| {
-            p.as_ref().map_or(Value::Null, |p| {
-                json!({
-                    "seconds": p.seconds,
-                    "path": { "points": engine::polyline(&p.path), "precision": 5 },
-                })
-            })
-        })
-        .collect();
-    Ok(json!({ "paths": paths }))
 }
 
 /// A leg as the middleware's `Leg` reads it, times as seconds from the meeting time.

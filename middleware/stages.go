@@ -38,7 +38,7 @@ func withStages(ctx context.Context) (context.Context, *stages) {
 	return context.WithValue(ctx, stagesKey{}, s), s
 }
 
-// recordCall adds a call to the context's stages, if it has any. path: the engine's route, such as /v1/times.
+// recordCall adds a call to the context's stages, if it has any. path: the engine's route, such as /v1/proposals.
 func recordCall(ctx context.Context, path string, wait, http, decode time.Duration) {
 	s, ok := ctx.Value(stagesKey{}).(*stages)
 	if !ok {

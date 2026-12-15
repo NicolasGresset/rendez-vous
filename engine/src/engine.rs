@@ -48,7 +48,7 @@ type DayCell = Arc<OnceLock<Arc<Day>>>;
 type Placed = (f64, f64, Option<Snap>);
 
 /// The kinds of place the page offers, and the categories of the places file each one takes
-/// (the middleware's `placeCategories`, `middleware/data.go`).
+/// (`PlaceType::categories`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlaceType {
     Station,
@@ -122,7 +122,7 @@ pub struct Times {
     pub car: Option<Vec<Option<u32>>>,
 }
 
-/// A transit trip, in the middleware's shape (`Trip` of `middleware/motis.go`). Times are
+/// A transit trip, in the middleware's shape (`Trip` of `middleware/trip.go`). Times are
 /// seconds from the meeting time (negative before it): the middleware knows the time zone.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Trip {
@@ -159,17 +159,6 @@ pub enum StreetMode {
     Walk,
     Bike,
     Car,
-}
-
-impl StreetMode {
-    pub fn parse(text: &str) -> Option<StreetMode> {
-        match text {
-            "walk" => Some(StreetMode::Walk),
-            "bike" => Some(StreetMode::Bike),
-            "car" => Some(StreetMode::Car),
-            _ => None,
-        }
-    }
 }
 
 /// A trip all the way on the streets: its time as `times` counts it, and the points drawn, from
