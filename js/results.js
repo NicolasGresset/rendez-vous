@@ -55,10 +55,10 @@ function transitSteps(trip, placeName) {
 const placeAddress = place => [place.street, [place.postcode, place.city].filter(Boolean).join(' ')]
     .filter(Boolean).join(', ');
 
-// How Google Maps is asked for a Tisséo stop: by its name (the address kept here is only the nearest one)
+// How Google Maps is asked for a stop: by its name (the address kept here is only the nearest one)
 const STOP_SEARCH = { metro: 'Station de métro', bus: 'Arrêt de bus' };
 
-// The place on OpenStreetMap (its own page for an OSM feature, a marker for a Tisséo stop) and on
+// The place on OpenStreetMap (its own page for an OSM feature, a marker for a stop) and on
 // Google Maps (searched in text, which finds its page there: an OSM place by name and address, a
 // stop by kind, name and city; by position otherwise). No key links the two: Google picks the match
 export function placeLinks(place) {
@@ -68,7 +68,7 @@ export function placeLinks(place) {
         : `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=19/${lat}/${lon}`;
     const address = placeAddress(place);
     let query = `${lat},${lon}`;
-    if (STOP_SEARCH[place.category]) query = `${STOP_SEARCH[place.category]} ${place.name}, ${place.city || 'Toulouse'}`;
+    if (STOP_SEARCH[place.category]) query = [`${STOP_SEARCH[place.category]} ${place.name}`, place.city].filter(Boolean).join(', ');
     else if (address) query = `${place.name}, ${address}`;
     return { osm, google: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}` };
 }

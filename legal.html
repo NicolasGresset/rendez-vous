@@ -90,8 +90,7 @@
                     keeps them in its logs to run and protect the service, under
                     <a href="https://vercel.com/legal/privacy-policy" target="_blank" rel="noopener noreferrer">its
                     privacy policy</a>. Vercel is in the United States and relies on the EU-U.S. Data Privacy
-                    Framework. The fonts, the map library and the places database are served by the tool itself,
-                    not by third parties.
+                    Framework. The fonts and the map library are served by the tool itself, not by third parties.
                 </p>
 
                 <h2>Third-party services contacted by your browser</h2>
@@ -113,7 +112,8 @@
                 </ul>
                 <p>
                     The times and journeys are computed by <strong>the author's own server</strong>,
-                    <code>api.onsevoitou.fr</code>, in France: it receives the positions of the
+                    <code>api.onsevoitou.fr</code>, in France. As the page opens, it gives the list of cities and the
+                    places of yours, for the address search. For a computation, it receives the positions of the
                     participants, their modes of transport and numbers of people, the place type, the meeting time, and, like
                     any server, your IP address. The connection is encrypted (HTTPS). The positions are used for the
                     computation only: neither they nor your IP address are written to any log or kept after the
@@ -134,7 +134,7 @@
                     (under the results) send to the author's server your rating, your comment and whether the page is in
                     its phone or computer layout. Only if you tick &laquo;&nbsp;Joindre les positions et le
                     résultat&nbsp;&raquo; (not ticked by default) does it also send the positions of the participants placed
-                    on the map (not the addresses typed), their modes of transport and numbers of people, the place type,
+                    on the map (not the addresses typed), their modes of transport and numbers of people, the city, the place type,
                     the meeting time and the result shown, so that I can replay your search as you saw it; the dialog lists
                     what is joined before you send it. These positions are often homes, sometimes other people's: join them
                     only with their agreement.
@@ -150,7 +150,9 @@
 
                 <h2>Cookies and storage</h2>
                 <p>
-                    The tool sets no cookies and stores nothing in your browser, so there is no consent banner. Your position is only
+                    The tool sets no cookies, so there is no consent banner. If you choose a city in the list, its name is kept in your
+                    browser (local storage), only to open the page on it next time; it is not sent anywhere, and
+                    clearing the site's data removes it. Your position is only
                     read when you click &laquo;&nbsp;ma position actuelle&nbsp;&raquo;, after your browser asks
                     your permission.
                 </p>

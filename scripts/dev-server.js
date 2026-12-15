@@ -2,7 +2,7 @@
 //
 // Usage: node scripts/dev-server.js   ->  http://localhost:3001 (3000 is often the portfolio's)
 //
-// The headers and cleanUrls of vercel.json are applied as on Vercel. To check a Content-Security-Policy change, set
+// The headers, cleanUrls and rewrites of vercel.json are applied as on Vercel. To check a Content-Security-Policy change, set
 // CSP_REPORT=1 (violations logged here, policy enforced) or CSP_REPORT=only (logged, not enforced).
 //
 // /v1/... is relayed to the API (API_URL, default the deployed one): it accepts only the site's origin, and here the
@@ -48,6 +48,11 @@ function setVercelHeaders(pathname, res) {
     }
 }
 
+// vercel.json rewrites (a city's address shows the tool's page), used when no file has that path: their ":name(regex)"
+// turned into the regex
+const REWRITES = (VERCEL_CONFIG.rewrites || [])
+    .map(({ source, destination }) => ({ pattern: new RegExp(`^${source.replace(/:\w+(\([^)]*\))/g, '$1')}$`), destination }));
+
 const MIME = {
     '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript',
     '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png',
@@ -74,8 +79,11 @@ http.createServer((req, res) => {
     if (url.pathname.startsWith(API_PREFIX)) {
         const target = new URL(url.pathname + url.search, API_URL);
         const client = target.protocol === 'https:' ? https : http;
-        const proxied = client.request(target, { method: req.method, headers: { 'content-type': req.headers['content-type'] || '' } }, answer => {
-            res.writeHead(answer.statusCode, { 'Content-Type': answer.headers['content-type'] || 'application/json' });
+        // What the browser needs to keep a city's places file and to ask whether it changed
+        const some = (headers, names) => Object.fromEntries(names.filter(name => headers[name]).map(name => [name, headers[name]]));
+        const headers = some(req.headers, ['content-type', 'accept-encoding', 'if-none-match']);
+        const proxied = client.request(target, { method: req.method, headers }, answer => {
+            res.writeHead(answer.statusCode, some(answer.headers, ['content-type', 'content-encoding', 'etag', 'cache-control']));
             answer.pipe(res);
         });
         proxied.on('error', () => { res.statusCode = 502; res.end('{"error":"engine_unavailable"}'); });
@@ -101,6 +109,8 @@ http.createServer((req, res) => {
         return res.end();
     }
     if (VERCEL_CONFIG.cleanUrls && !path.extname(file) && fs.existsSync(`${file}.html`)) file += '.html';
+    const rewrite = !fs.existsSync(file) && REWRITES.find(({ pattern }) => pattern.test(url.pathname));
+    if (rewrite) file = path.join(ROOT, rewrite.destination);
     if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
     fs.readFile(file, (err, data) => {
         if (err) { res.statusCode = 404; return res.end('Not found'); }

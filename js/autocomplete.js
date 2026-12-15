@@ -9,8 +9,8 @@ const SUGGEST_DELAY_MS = 250;
 
 // row: the participant's element. localPlaces(text): local suggestions, addresses(text): those of the
 // service, onChoose(option) then onChosen(): an option was picked (the list closed in between),
-// onEdit(): the field was edited, scrollToSection and finePointer: for touch screens, see below
-export function attachAutocomplete(row, { localPlaces, addresses, onChoose, onChosen, onEdit, scrollToSection, finePointer }) {
+// nothingFound(): what to say without any, onEdit(): the field was edited, scrollToSection and finePointer: for touch screens, see below
+export function attachAutocomplete(row, { localPlaces, addresses, nothingFound, onChoose, onChosen, onEdit, scrollToSection, finePointer }) {
     const input = row.querySelector('[name="address"]');
     const box = row.querySelector('.address-options');
     let options = [];
@@ -56,7 +56,7 @@ export function attachAutocomplete(row, { localPlaces, addresses, onChoose, onCh
                         ? `<strong>${escapeHtml(o.name)}</strong> <span class="address-tag">${escapeHtml(o.kind)}</span>
                            <span class="address-detail">${escapeHtml(o.address)}</span>`
                         : `${escapeHtml(o.label)} <span class="location-muted">${escapeHtml(o.kind)}</span>`}</li>`).join('')
-            : '<li class="address-empty">Aucun résultat en Haute-Garonne</li>';
+            : `<li class="address-empty">${escapeHtml(nothingFound())}</li>`;
         box.hidden = false;
         input.setAttribute('aria-expanded', 'true');
         active = -1;

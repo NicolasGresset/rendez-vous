@@ -3,15 +3,18 @@
 
 import { MODE_LABELS, formatDuration, escapeHtml } from './labels.js';
 
-export const TOULOUSE = [43.6045, 1.4440]; // place du Capitole
+const FRANCE = [46.6, 2.5];
 
-export function createMap(elementId) {
-    const map = L.map(elementId).setView(TOULOUSE, 12);
+// The map, usable at once, without its images until the city is known (showTiles): none is loaded for nothing
+export const createMap = elementId => L.map(elementId).setView(FRANCE, 5);
+
+export const centerOn = (map, city) => map.setView([city.center.lat, city.center.lon], 12, { animate: false });
+
+export function showTiles(map) {
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     }).addTo(map);
-    return map;
 }
 
 // Candidates. proposals: indices of the best ones, numbered pins from 1; selected: the one shown, an orange pin

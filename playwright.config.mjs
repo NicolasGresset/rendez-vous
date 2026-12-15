@@ -3,6 +3,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const CI = !!process.env.CI;
+// Another port when 3001 is taken by a dev server to leave alone: BASE_URL=http://localhost:3002 npm run test:e2e
+const BASE_URL = process.env.BASE_URL || 'http://localhost:3001';
 
 export default defineConfig({
     testDir: 'tests/e2e',
@@ -13,8 +15,9 @@ export default defineConfig({
     retries: CI ? 1 : 0,
     workers: CI ? 2 : undefined,
     reporter: CI ? [['list'], ['html', { open: 'never' }]] : 'list',
-    use: { baseURL: 'http://localhost:3001', trace: 'retain-on-failure', screenshot: 'only-on-failure' },
-    webServer: { command: 'node scripts/dev-server.js', url: 'http://localhost:3001', reuseExistingServer: !CI },
+    use: { baseURL: BASE_URL, trace: 'retain-on-failure', screenshot: 'only-on-failure' },
+    // No API behind it: what a test does not answer itself fails, rather than calling the real one
+    webServer: { command: 'node scripts/dev-server.js', env: { API_URL: 'http://127.0.0.1:9', PORT: new URL(BASE_URL).port }, url: BASE_URL, reuseExistingServer: !CI },
     projects: [
         { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
         { name: 'mobile-chrome', use: { ...devices['Pixel 7'] } },

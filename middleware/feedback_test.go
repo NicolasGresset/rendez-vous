@@ -97,7 +97,7 @@ func recordedAnswers(t *testing.T) (proposals, place json.RawMessage) {
 	if err := json.Unmarshal(raw, &fixture); err != nil {
 		t.Fatal(err)
 	}
-	return json.RawMessage(fixture.Answers["/v1/proposals"].Text), json.RawMessage(fixture.Answers["/v1/place"].Text)
+	return json.RawMessage(fixture.Answers["/v1/toulouse/proposals"].Text), json.RawMessage(fixture.Answers["/v1/toulouse/place"].Text)
 }
 
 const twoPlaced = `[{"lat":43.6045,"lon":1.4440,"modes":["walk","transit"],"people":1},{"lat":43.5560,"lon":1.4750,"modes":[],"people":20}]`

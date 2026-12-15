@@ -1,10 +1,11 @@
 // main.js - Meeting point finder: the form's submission, the service's answer, the results and the glue between the
 // page's modules. The computation is on the server (docs/architecture.md).
 
-import { askPlace, askProposals, ApiError, UNAVAILABLE, warmUp } from './api.js';
+import { askPlace, askPlaces, askProposals, ApiError, UNAVAILABLE, warmUp } from './api.js';
+import { loadCity, showCity } from './city.js';
 import { placeOf, questionOf, resultOf } from './answer.js';
 import { slotPicker } from './slots.js';
-import { createMap, drawCandidates, drawRoute as drawPath } from './map.js';
+import { centerOn, createMap, drawCandidates, showTiles, drawRoute as drawPath } from './map.js';
 import { resultsHtml, choiceText, placeLinks, shareText, inSameZone } from './results.js';
 import { escapeHtml } from './labels.js';
 import { beginBatch, cancelBatch } from './cancel.js';
@@ -62,21 +63,37 @@ import { createFeedback, feedbackState } from './feedback.js';
         results.hidden = true;
     }
 
-    // Places for the address search and category labels, loaded once per page, as soon as it is shown
+    // ---- The city: asked as the page opens; after a failure, again at the first use of the form ----
+    let city = null;
+    let cityPromise = null;
+    const getCity = () => {
+        cityPromise = cityPromise || loadCity().then(found => {
+            city = found.city;
+            showCity(city, found.cities);
+            slotValue.setTimeZone(city.timezone);
+            // Someone may already be placed, where they are, if the service was slow to answer
+            if (!participantForm.snapshot().length) centerOn(map, city);
+            return city;
+        }, err => {
+            cityPromise = null;
+            throw err;
+        });
+        return cityPromise;
+    };
+    // Without the city, the map shows the whole country
+    getCity().catch(err => console.error(err)).then(() => showTiles(map));
+
+    // Its places for the address search and category labels, loaded once per page, as soon as it is shown
     let dataPromise = null;
     let categoryLabels = {};
     const getData = () => {
-        dataPromise = dataPromise || fetch('data/pois-toulouse.json')
-            .then(res => {
-                if (!res.ok) throw new Error(`data/pois-toulouse.json failed: ${res.status}`);
-                return res.json();
-            })
+        dataPromise = dataPromise || getCity().then(askPlaces)
             .then(data => { categoryLabels = data.categories; return data; })
             .catch(err => { dataPromise = null; throw err; });
         return dataPromise;
     };
 
-    const participantForm = createParticipants({ map, finePointer, getData, defaultModes, maxParticipants: () => MAX_PARTICIPANTS,
+    const participantForm = createParticipants({ map, finePointer, getCity: () => city, getData, defaultModes, maxParticipants: () => MAX_PARTICIPANTS,
         scrollToSection, setStatus, onStale: () => { clearResults(); updateReady(); } });
     // Phones: two cards, so that the first screen fits without scrolling; more with "+ ajouter un participant"
     participantForm.start(window.matchMedia(PHONE).matches ? 2 : 3);
@@ -127,7 +144,8 @@ import { createFeedback, feedbackState } from './feedback.js';
     let warmingUp = null;
     let serverDown = false;
     function warmUpOnce() {
-        warmingUp = warmingUp || warmUp().then(ok => {
+        // Without its city, the page can ask nothing: the same as a service down
+        warmingUp = warmingUp || warmUp().then(ok => ok && getCity().then(() => true, () => false)).then(ok => {
             serverDown = !ok;
             if (ok) {
                 if (status.textContent === UNAVAILABLE) setStatus('');
@@ -174,7 +192,7 @@ import { createFeedback, feedbackState } from './feedback.js';
         data.candidates[j].failed = false;
         renderResults();
         try {
-            const answer = await askPlace(shown.question, data.candidates[j].id, beginBatch());
+            const answer = await askPlace(city, shown.question, data.candidates[j].id, beginBatch());
             if (current === shown) shown.placeAnswers.push(answer);
             data.candidates[j] = placeOf(answer, data.candidates[j]);
         } catch (err) {
@@ -258,7 +276,7 @@ import { createFeedback, feedbackState } from './feedback.js';
         submit.disabled = true;
         try {
             await getData();
-            const answer = await askProposals(question, signal);
+            const answer = await askProposals(city, question, signal);
             if (signal.aborted) return;
             const data = resultOf(answer, participants.map(({ row, ...p }) => p));
             current = { data, question, rows, selected: data.best, answer, placeAnswers: [] };
@@ -285,6 +303,7 @@ import { createFeedback, feedbackState } from './feedback.js';
         dialog: document.getElementById('feedback'),
         phone: () => window.matchMedia(PHONE).matches,
         getState: () => feedbackState({
+            city,
             participants: participantForm.snapshot(),
             placeType: form.querySelector('[name="place-type"]:checked').value,
             meetingTime: slotValue(),
@@ -307,6 +326,7 @@ import { createFeedback, feedbackState } from './feedback.js';
     if (replay) replayState(replay);
 
     async function replayState(state) {
+        await getCity();
         participantForm.replaceWith(state.participants.map((p, i) => ({ ...p, name: `Participant ${i + 1} (rejoué)` })),
             i => state.participants[i].modes);
         const placeType = [...form.querySelectorAll('[name="place-type"]')].find(input => input.value === state.placeType);

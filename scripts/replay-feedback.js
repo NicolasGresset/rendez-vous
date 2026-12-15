@@ -40,6 +40,7 @@ function readFeedback(file) {
     if (s == null) return f;
     if (!Array.isArray(s.participants) || !s.participants.every(p => isNumber(p.lat) && isNumber(p.lon) && isNumber(p.people)
         && Array.isArray(p.modes) && p.modes.every(m => typeof m === 'string'))) fail('participants');
+    if (s.city != null && !/^[a-z0-9-]+$/.test(s.city)) fail('city');
     if (s.meetingTime != null && !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(s.meetingTime)) fail('meetingTime');
     if (s.answer != null && (!Array.isArray(s.answer.places) || !Array.isArray(s.answer.proposals) || !Array.isArray(s.answer.zones))) fail('answer');
     if (s.places != null && !Array.isArray(s.places)) fail('places');
@@ -81,6 +82,11 @@ function replayPreload(state, now) {
         }
         window.Date = ReplayDate;
     }
+    // The city, as far as showing the answer needs it (the feedback keeps its id only)
+    const id = state.city || 'toulouse';
+    const everywhere = { minLat: -90, maxLat: 90, minLon: -180, maxLon: 180 };
+    const city = { id, name: id[0].toUpperCase() + id.slice(1), timezone: 'Europe/Paris', area: everywhere, startArea: everywhere,
+        center: { lat: state.participants[0]?.lat ?? 43.6, lon: state.participants[0]?.lon ?? 1.44 }, credits: [], available: true };
     const realFetch = window.fetch.bind(window);
     const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
     window.fetch = async (input, init = {}) => {
@@ -91,9 +97,13 @@ function replayPreload(state, now) {
             return json({ status: 'ok' });
         }
         if (!state.answer) return realFetch(input, init);
-        if (url.pathname === '/v1/health') return json({ status: 'ok' });
-        if (url.pathname === '/v1/proposals') return json(state.answer);
-        if (url.pathname === '/v1/place') {
+        const route = url.pathname.split('/').pop(); // after the city's id, which changes nothing here
+        if (route === 'health') return json({ status: 'ok' });
+        if (route === 'cities') return json({ cities: [city] });
+        // For its names of categories only: the repository's copy has them all
+        if (route === 'places') return realFetch('/data/pois-toulouse.json');
+        if (route === 'proposals') return json(state.answer);
+        if (route === 'place') {
             const id = JSON.parse(init.body).place;
             const found = (state.places || []).find(p => p.place?.id === id);
             if (!found) console.info('replay: this place was not asked by the visitor');
@@ -102,6 +112,8 @@ function replayPreload(state, now) {
         return realFetch(input, init);
     };
     window.__rendezVousReplay = state;
+    // Without an answer to show, the form is replayed on the real service, in its city
+    if (!state.answer && state.city) window.history.replaceState(null, '', `/${state.city}`);
 }
 
 // The content of /__replay.js for a feedback
@@ -120,6 +132,7 @@ function describe(f) {
     const s = f.state;
     if (!s) return [...lines, 'Sans état joint.'];
     lines.push(`${s.participants.length} participant(s) : ${s.participants.map(p => `${p.lat.toFixed(4)},${p.lon.toFixed(4)} ${p.modes.join('+') || '(aucun mode)'}${p.people > 1 ? ` ×${p.people}` : ''}`).join(' ; ')}`);
+    if (s.city) lines.push(`Ville : ${printable(s.city)}`);
     lines.push(`${PLACE_TYPES[s.placeType] ?? printable(s.placeType ?? '?')} à ${printable(s.meetingTime ?? '?')}`);
     if (s.answer) {
         const { places, proposals } = s.answer;

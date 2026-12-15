@@ -16,21 +16,22 @@ export function feedbackOf({ rating, comment, phone, consent, state }) {
     return body;
 }
 
-// The page's state: the participants placed, the place type and meeting time, and when a result is shown, the answers
+// The page's state: the city (null if not known), the participants placed, the place type and meeting time, and when a result is shown, the answers
 // as received (the proposals', the places asked since) and the place chosen. null when there is nothing to join
-export function feedbackState({ participants, placeType, meetingTime, shown }) {
+export function feedbackState({ city, participants, placeType, meetingTime, shown }) {
     if (!participants.length && !shown) return null;
+    const where = city ? { city: city.id } : {};
     if (shown) {
-        return { ...shown.question, answer: shown.answer, places: shown.placeAnswers, selected: shown.selected };
+        return { ...where, ...shown.question, answer: shown.answer, places: shown.placeAnswers, selected: shown.selected };
     }
-    return { meetingTime, placeType, participants };
+    return { ...where, meetingTime, placeType, participants };
 }
 
 // What the state holds, in words, for the visitor to see before sending it
 export function stateSummary(state) {
     const n = state.participants.length;
     const lines = [`La position de ${plural(n, 'participant')} sur la carte, avec ${n > 1 ? 'leurs' : 'ses'} modes de transport et nombres de personnes (pas les adresses saisies).`];
-    lines.push(`Le type de lieu (${PLACE_TYPES[state.placeType] ?? state.placeType}) et l'heure du rendez-vous (${state.meetingTime.slice(11)}).`);
+    lines.push(`La ville, le type de lieu (${PLACE_TYPES[state.placeType] ?? state.placeType}) et l'heure du rendez-vous (${state.meetingTime.slice(11)}).`);
     if (state.answer) {
         const { places, proposals, zones } = state.answer;
         const names = proposals.map(j => places[j].name);

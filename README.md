@@ -45,7 +45,7 @@ No build step, no dependency: vanilla HTML, CSS and JavaScript modules, with
 [Leaflet](https://leafletjs.com) served from `assets/vendor/`.
 
 ```sh
-node scripts/dev-server.js    # http://localhost:3001
+node scripts/dev-server.js    # http://localhost:3001, http://localhost:3001/lyon
 ```
 
 The dev server applies the clean URLs and the Content-Security-Policy of `vercel.json`, and relays `/v1/` to the API
@@ -112,7 +112,7 @@ Development scripts (not deployed):
   Géoplateforme endpoints that can complete them (`/completion`, and `/search`, which the page uses since this comparison), and shows at which
   letters the expected suggestion appears; with texts, both endpoints' suggestions for them.
 - `scripts/search-queries.js [query…]`: rankings of the local address search for reference queries.
-- `data/pois-toulouse.json`, the page's own copy of the places, has no script: copy the `current/places.json` of a data
+- `data/pois-toulouse.json`, a copy of Toulouse's places for the tests and the scripts, has no script: copy the `current/places.json` of a data
   folder `engine update` has made.
 - `scripts/eval/`: the measures of `docs/evaluation.md`, on fixed test groups (needs MOTIS; `baseline.js` asks a local
   middleware).
@@ -128,12 +128,12 @@ index.html, legal.html   the tool, and its legal notice and privacy page
 comment-ca-marche.html   how it works: generated from docs/kesako.md (images in assets/img/comment-ca-marche)
 middleware/              the server side (Go): validation, limits, feedback, one call to the city's engine, local times; not deployed by Vercel
 engine/                  the home-made routing engine (Rust): GTFS, street graphs (OSM), Connection Scan, the method, HTTP API; not deployed by Vercel
-js/                      api.js, answer.js (the API: calls, question and answer), search.js, geocode.js, autocomplete.js
+js/                      api.js, answer.js (the API: calls, question and answer), city.js (which city), search.js, geocode.js, autocomplete.js
                          (address search), main.js, participants.js, map.js, results.js, slots.js, steps.js (phones:
                          one screen at a time), feedback.js (the feedback's dialog), cancel.js, labels.js
 css/                     base.css (shared), rendez-vous.css, article.css (legal notice, how it works), fonts.css
 cities/                  one configuration per city, read by the engine (README.md: every field)
-data/                    pois-toulouse.json (places), README.md (sources)
+data/                    pois-toulouse.json (places, for the tests and scripts), README.md (sources); not deployed
 docs/                    kesako.md (how it works, the page's source), pipeline.md (a computation, end to end),
                          evaluation.md (measures),
                          architecture.md (the self-hosted target and its decisions)

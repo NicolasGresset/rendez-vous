@@ -57,8 +57,11 @@ function preload(fixture) {
     window.fetch = async (input, init = {}) => {
         const url = new URL(typeof input === 'string' ? input : input.url, location.href);
         if (url.origin !== location.origin || !url.pathname.startsWith('/v1/')) return realFetch(input, init);
+        // The places file is not part of the recording: the copy kept in the repository
+        if (fixture.now != null && url.pathname.endsWith('/places')) return realFetch('/data/pois-toulouse.json');
         if (fixture.now == null) {
             const res = await realFetch(input, init);
+            if (url.pathname.endsWith('/places')) return res;
             recorded[url.pathname] = { status: res.status, text: await res.clone().text() };
             return res;
         }
@@ -135,7 +138,7 @@ async function main(command) {
             await openWithFixture(page, { record: true });
             await runComputation(page);
             await page.evaluate(`[...document.querySelectorAll('.zone-other')].find(b => b.textContent.includes('calculer')).click()`);
-            await until(page.evaluate, `!!window.__fixtureRecorded['/v1/place']`, 'another place');
+            await until(page.evaluate, `!!window.__fixtureRecorded['/v1/toulouse/place']`, 'another place');
             const answers = JSON.parse(await page.evaluate('JSON.stringify(window.__fixtureRecorded)'));
             fs.mkdirSync(path.dirname(FIXTURE_FILE), { recursive: true });
             fs.writeFileSync(FIXTURE_FILE, `${JSON.stringify({ recorded: new Date(now).toISOString(), now, scenario: SCENARIO, answers }, null, 1)}\n`);

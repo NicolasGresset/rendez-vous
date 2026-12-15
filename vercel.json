@@ -1,5 +1,12 @@
 {
     "cleanUrls": true,
+    "trailingSlash": false,
+    "rewrites": [
+        {
+            "source": "/:city([a-z0-9-]+)",
+            "destination": "/"
+        }
+    ],
     "headers": [
         {
             "source": "/(.*)",

@@ -2,7 +2,7 @@
 
 ## `pois-toulouse.json`
 
-Places of the Toulouse area used by the meeting point finder (`index.html`): bars, restaurants,
+Places of the Toulouse area, as the meeting point finder uses them: bars, restaurants,
 shops, companies… with their addresses, and the Tisséo metro stations and bus stops. It is built from:
 
 | Data | Source | Licence |
@@ -11,8 +11,9 @@ shops, companies… with their addresses, and the Tisséo metro stations and bus
 | Metro stations, bus stops | [Tisséo GTFS](https://data.toulouse-metropole.fr/explore/dataset/tisseo-gtfs/), Toulouse Métropole open data | ODbL 1.0, © Tisséo |
 | Addresses missing from OpenStreetMap | Base Adresse Nationale, through the [IGN Géoplateforme](https://geoservices.ign.fr/) | [Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/) |
 
-The dates of each source are in the file's `sources` field. It is a copy, for the
-page, of a `places.json` made by `engine update` (see `docs/pipeline.md` § 6); the engine serves its own, made again every month.
+The dates of each source are in the file's `sources` field. It is a copy of a
+`places.json` made by `engine update` (see `docs/pipeline.md` § 6), for the tests and the scripts: the page gets
+its city's from the API, made again every month.
 
 **Licence**: as a database derived from ODbL data, `pois-toulouse.json` is made available under the
 [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/), unlike the rest of

@@ -33,7 +33,7 @@ const maxTypos = token => (token.length >= 8 ? 2 : token.length >= 4 ? 1 : 0);
 const categoryRank = category => (category === 'metro' ? 0 : category === 'bus' ? 2 : 1);
 const placeAddress = p => [p.street, [p.postcode, p.city].filter(Boolean).join(' ')].filter(Boolean).join(', ');
 
-// Index of the places of the data file (see loadData in engine.js), built once (~16 ms on a PC);
+// Index of the places of the data file (GET /v1/<city>/places), built once (~16 ms on a PC);
 // returns search(text, origin)
 export function createPlaceSearch(data) {
     // [{ place, rank, name (normalized words joined), nameLength, fields: [{ field, weight, words }] }]
@@ -228,7 +228,7 @@ export function createPlaceSearch(data) {
         return { score, typo };
     }
 
-    // origin: center of the participants already located (Capitole if none), to rank near places first
+    // origin: center of the participants already located (the city's center if none), to rank near places first
     return function search(text, origin) {
         const tokens = words(text);
         if (!tokens.length) return [];

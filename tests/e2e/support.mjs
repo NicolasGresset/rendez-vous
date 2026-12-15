@@ -27,7 +27,8 @@ function instrument() {
                 properties: { _type: 'address', label: `<img src=x>${text} 31000 Toulouse`, type: 'housenumber' } }] : [] }));
         }
         if (url.origin !== location.origin || !url.pathname.startsWith('/v1/')) return replayed(input, init);
-        const name = url.pathname.slice('/v1/'.length);
+        const name = url.pathname.split('/').pop();
+        if (name === 'cities' || name === 'places') return replayed(input, init);
         window.__calls[name]++;
         if (name === 'health') {
             if (window.__fail.health === 'network') return Promise.reject(new TypeError('network'));

@@ -20,7 +20,7 @@ participant at the same place). Every person counts as one in the mean time; the
 people. Shown as ×n next to the participant's disc on the map and in their trip. 2 to 10 participants with a position.
 
 One place type at a time (stations, bars, cafés or restaurants: one goes to a bar or to a restaurant, not to both), and a
-meeting time among the next 24 hours' quarter hours (from the one already begun, Toulouse time): a time already past today
+meeting time among the next 24 hours' quarter hours (from the one already begun, the city's time): a time already past today
 means tomorrow, with tomorrow's timetable; only the list says so, by a mark at midnight (`slots.js`). The results: the 3 proposals (each a zone's best place, with the zone as
 context), each participant's trip as one line (mode, time, lines taken) and its steps folded under "Voir l'itinéraire"
 (a click anywhere on the card folds or unfolds them), the paths on the map, and the zone's other places, folded, any of
@@ -57,7 +57,7 @@ Mermaid editor (e.g. https://mermaid.live) can display or export them.
 Legend used in the diagrams:
 
 - **blue**: a call over the network
-- **green**: local data (`data/pois-toulouse.json`)
+- **green**: the city's places (`places.json`)
 - **orange**: algorithm choice
 - **grey**: user input
 
@@ -87,7 +87,7 @@ flowchart TB
         MERGE --> REVCSV --> ADDR --> ZONES
     end
 
-    ZONES --> DATA[("places.json, copied as<br/>data/pois-toulouse.json for the page<br/>~17,400 places, one category each;<br/>candidates and their zones")]:::local
+    ZONES --> DATA[("places.json, the engine's and, through<br/>GET /v1/{city}/places, the page's<br/>~17,400 places, one category each;<br/>candidates and their zones")]:::local
 
     subgraph BROWSER["In the browser (js/)"]
         direction TB
@@ -121,9 +121,9 @@ flowchart LR
 
     TYPE["User types<br/>in an address field"]:::user
     TYPE -->|">= 2 chars, instant"| LOCAL["Local search: typed words<br/>(accents / case ignored, split on apostrophes)<br/>against name, aliases, former names,<br/>category label + synonyms, city;<br/>stop words optional, every other word required;<br/>typos tolerated from 4 letters (1) and 8 (2);<br/>sorted word index: only the places of the<br/>most selective word are scored (all if it<br/>matches > 25 %), ~0.4 ms on a PC"]:::algo
-    LOCAL --> JSON[("pois-toulouse.json<br/>loaded once the page is shown; words per field<br/>and sorted word index built then, ~16 ms")]:::local
-    LOCAL --> RANK["Rank: places found without typos first,<br/>then score rounded down,<br/>then metro > others > bus,<br/>then distance to the located participants<br/>(Capitole if none), then shortest name; max 5"]:::algo
-    TYPE -->|">= 3 chars, 250 ms debounce"| COMPLETION[("Géoplateforme search, autocomplete<br/>addresses (BAN) + points of interest (BD TOPO)<br/>with their category, Haute-Garonne only, max 6<br/>(not /completion: it loses a word being typed)")]:::api
+    LOCAL --> JSON[("GET /v1/{city}/places<br/>loaded once the page is shown; words per field<br/>and sorted word index built then, ~16 ms")]:::local
+    LOCAL --> RANK["Rank: places found without typos first,<br/>then score rounded down,<br/>then metro > others > bus,<br/>then distance to the located participants<br/>(the city's center if none), then shortest name; max 5"]:::algo
+    TYPE -->|">= 3 chars, 250 ms debounce"| COMPLETION[("Géoplateforme search, autocomplete<br/>addresses (BAN) + points of interest (BD TOPO)<br/>with their category, in the places' départements,<br/>those out of the city's area left out, max 6<br/>(not /completion: it loses a word being typed)")]:::api
     RANK --> LIST["Suggestions:<br/>local places first, then addresses"]
     COMPLETION --> LIST
     LIST -->|"choice"| POS["Position recorded<br/>(field framed in green)"]:::user
@@ -135,6 +135,22 @@ flowchart LR
     MAPCLICK["Click on the map<br/>(active participant)<br/>or drag of a participant's<br/>point (computers only)"]:::user -->|"at once, exact point"| POS
     MAPCLICK -->|"then"| REVERSE
 ```
+
+The city (`city.js`, 2026-12-15): as it opens, the page asks `GET /v1/cities`, then shows the city of its address (`/lyon`),
+else the one chosen last on this browser (local storage), else the first. Its name in the page is a list to choose from
+when several are served. The map's and the searches' center, the time zone, the credits and the places come from there.
+
+The Géoplateforme knows no area, only départements: the page gives those of 1 % at least of the city's places (from their
+postcodes: 31; 01, 38 and 69 for Lyon), asks 20 results and shows the first 6 within the area where one may start.
+Measured 2026-12-15 letter by letter: the expected address or place is among the 6 after
+
+| | Toulouse, 41 texts (558 keystrokes) | Lyon, 21 texts (284) |
+|---|---|---|
+| One département, as before (31; 69) | 60.8 % | 66.5 % (nothing in the Ain, such as Miribel) |
+| **The places' départements, then the area** | **60.8 %** | **64.8 %** (Miribel found) |
+| No département, 50 results around the center, then the area | 45.5 % | 51.1 % |
+
+and none shown is refused by the API afterwards: in Toulouse, 139 of the suggestions shown before were out of its area.
 
 Placing on the map: the *active* participant (highlighted card, named above the map) is the one
 whose card was focused or touched last; at load, the first one. Once it is placed, by a suggestion,
@@ -191,7 +207,7 @@ flowchart TB
 
     START(["Question: participants, place type, meeting time T"]) --> VALID["Middleware: validation (validate.go): types, bounds,<br/>Tisséo area, quarter hours; then the limits<br/>per client and for the service (limits.go)"]:::algo
     VALID -->|"one call: engine POST /v1/proposals"| GROUPS["Engine (method.rs): candidates, every place of the type,<br/>each in its zone (a station alone)"]:::algo
-    DATA[("pois-toulouse.json<br/>loaded by the engine at start-up")]:::local --> GROUPS
+    DATA[("places.json<br/>loaded by the engine at start-up")]:::local --> GROUPS
 
     subgraph FIRST["Every place scored, exactly"]
         STREET[("Engine::times, once: every participant's walk<br/>(90 min at most; 15 min for transit without walk),<br/>transit, bike (90 min) and car (60 min, + 5 min to park)<br/>to every candidate of the type, exact")]:::api
@@ -247,9 +263,9 @@ sequenceDiagram
 | Call | Per computation | Limit |
 |---|---|---|
 | `GET /v1/health` | once per page, at the first use of the form | not logged when it answers |
-| `POST /v1/{city}/proposals` (the page still asks `/v1/proposals`, the first city's) | 1 | per client 50 a minute and 1,000 a day (IPv4 address or IPv6 /64); 4 computations at once for the service |
+| `POST /v1/{city}/proposals` (`/v1/proposals`, the first city's, for the pages opened before) | 1 | per client 50 a minute and 1,000 a day (IPv4 address or IPv6 /64); 4 computations at once for the service |
 | `POST /v1/{city}/place` (`/v1/place`, the same) | 1 per other place of a zone chosen | per client 300 a minute and 3,000 a day |
-| `GET /v1/cities`, `GET /v1/{city}/places` | not asked by the page yet | places file: per client 60 a minute and 2,000 a day |
+| `GET /v1/cities`, `GET /v1/{city}/places` | 1 of each as the page opens | places file: per client 60 a minute and 2,000 a day |
 | `POST /v1/feedback` | 1 per feedback sent | per client 10 an hour and 20 a day; body ≤ 512 KB; 2,000 files or 200 MB stored at most |
 | Engine of the city (from the middleware only) | 1 `/v1/proposals` (or `/v1/place`); besides, `/v1/city` every minute | 4 calls at once (one per computation), 10 s each, the computation 25 s; a refusal (400) not asked again |
 | Géoplateforme search | 1 per pause while typing (≥ 3 chars) | 50 a second per IP address (IGN, 2026) |
@@ -280,7 +296,8 @@ The places file's dates are in its `sources` field (and in every answer of the A
 ## 6. Place categories
 
 `engine update` makes the file (`engine/src/build/`, `docs/engine.md` § The streets and places) from the city's configuration
-(`cities/`), every month, as `places.json` in the city's data folder; `data/pois-toulouse.json` is the page's copy of one.
+(`cities/`), every month, as `places.json` in the city's data folder; the API gives it to the page. `data/pois-toulouse.json` is
+a copy of Toulouse's for the tests and the scripts, not deployed.
 
 Every place of `data/pois-toulouse.json` has exactly one `category` code; the French label of
 each code is in the file's `categories` table. The code depends on where the place comes from

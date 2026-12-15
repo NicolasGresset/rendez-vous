@@ -91,8 +91,8 @@ test('under the results: the result shown is joined, the places asked since and 
     const { state } = body;
     expect(state.participants).toEqual(bodies[0].participants);
     expect([state.meetingTime, state.placeType]).toEqual([bodies[0].meetingTime, bodies[0].placeType]);
-    expect(state.answer).toEqual(JSON.parse(fixture.answers['/v1/proposals'].text));
-    expect(state.places).toEqual([JSON.parse(fixture.answers['/v1/place'].text)]);
+    expect(state.answer).toEqual(JSON.parse(fixture.answers['/v1/toulouse/proposals'].text));
+    expect(state.places).toEqual([JSON.parse(fixture.answers['/v1/toulouse/place'].text)]);
     expect(state.selected).toBeGreaterThanOrEqual(state.answer.places.length); // another place of a zone
 });
 

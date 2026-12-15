@@ -53,6 +53,19 @@
     @media (max-width: 768px) { font-size: 0.9rem; }
 }
 
+/* The city inside a sentence (js/city.js): the browser's own list, looking like a link */
+.city-select {
+    max-width: 100%;
+    border: none;
+    border-bottom: 1px dashed currentColor;
+    border-radius: 0;
+    background: none;
+    color: var(--color-accent);
+    font-weight: 700;
+    cursor: pointer;
+}
+.city-select:hover { color: var(--color-accent-light); }
+
 /* Sections are flex items so that the results can come before the map on phones */
 .location-layout {
     display: flex;

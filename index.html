@@ -24,11 +24,11 @@
     <meta property="og:image:alt" content="Trois personnes parties de trois endroits se rejoignent au même lieu">
     <meta name="twitter:card" content="summary_large_image">
     <!-- Leaflet 1.9.4 served with the tool (BSD 2-Clause, assets/vendor/leaflet/LICENSE) -->
-    <link rel="stylesheet" href="assets/vendor/leaflet/leaflet.css"
+    <link rel="stylesheet" href="/assets/vendor/leaflet/leaflet.css"
         integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=">
-    <link rel="stylesheet" href="css/fonts.css">
-    <link rel="stylesheet" href="css/base.css">
-    <link rel="stylesheet" href="css/rendez-vous.css">
+    <link rel="stylesheet" href="/css/fonts.css">
+    <link rel="stylesheet" href="/css/base.css">
+    <link rel="stylesheet" href="/css/rendez-vous.css">
 </head>
 
 <body class="page-wide" data-step="welcome">
@@ -49,7 +49,7 @@
         <div class="container">
             <!-- The name is in the navigation: the heading for screen readers only, one line under it -->
             <h1 class="visually-hidden">On se voit où&nbsp;?</h1>
-            <p class="page-header-intro">Le lieu le plus rapide pour tout le groupe, à Toulouse.</p>
+            <p class="page-header-intro">Le lieu le plus rapide pour tout le groupe, à <span data-city>Toulouse</span>.</p>
         </div>
     </header>
 
@@ -58,14 +58,14 @@
             <!-- ======= PHONES, FIRST SCREEN: what the tool does, then the form (js/steps.js) ======= -->
             <section class="location-welcome location-phone-only" aria-labelledby="welcome-title">
                 <h2 class="location-welcome-title" id="welcome-title">Où se retrouver ?</h2>
-                <p class="location-welcome-lead">Le lieu de rendez-vous le plus rapide à rejoindre pour tout le groupe, sans pénaliser personne.</p>
+                <p class="location-welcome-lead">Le lieu de rendez-vous le plus rapide à rejoindre pour tout le groupe, à <span data-city>Toulouse</span>, sans pénaliser personne.</p>
                 <ol class="location-welcome-steps">
                     <li>Chacun indique d'où il part et comment il se déplace : à pied, à vélo, en voiture, en bus ou en métro.</li>
                     <li>Vous choisissez un bar, un café, un restaurant ou une station, et l'heure du rendez-vous.</li>
                     <li>Trois lieux vous sont proposés, avec le trajet de chacun, à partager au groupe.</li>
                 </ol>
                 <button type="button" class="location-button location-button--primary location-start" id="start">Essayez !</button>
-                <p class="location-muted">Agglomération toulousaine, avec les horaires Tisséo. Sans compte.</p>
+                <p class="location-muted">Avec les horaires officiels des transports en commun. Sans compte.</p>
             </section>
 
             <!-- ======= PHONES: where one is among the three screens, and back to the one before (same place on each) ======= -->
@@ -139,9 +139,9 @@
 
             <!-- ======= DATA AND ROUTING CREDITS (required by their licences and usage policies) ======= -->
             <p class="location-sources location-muted">
-                Données : lieux &copy; contributeurs OpenStreetMap, arrêts &copy; Tisséo et horaires des trains &copy; SNCF (GTFS),
-                sous licence ODbL ; adresses : IGN Géoplateforme.
-                Itinéraires : notre propre moteur de calcul, sur les données OpenStreetMap, Tisséo et SNCF.
+                Données : lieux et rues &copy; contributeurs OpenStreetMap (ODbL)&nbsp;; arrêts et horaires
+                &copy; <span data-credits>Tisséo (ODbL), SNCF (ODbL)</span>&nbsp;; adresses : IGN Géoplateforme.
+                Itinéraires : notre propre moteur de calcul, sur ces données.
                 Plus d'infos <a href="https://github.com/NicolasGresset/rendez-vous" target="_blank" rel="noopener noreferrer">sur GitHub</a>.
             </p>
         </div>
@@ -198,9 +198,9 @@
         </div>
     </footer>
 
-    <script src="assets/vendor/leaflet/leaflet.js"
+    <script src="/assets/vendor/leaflet/leaflet.js"
         integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="></script>
-    <script type="module" src="js/main.js"></script>
+    <script type="module" src="/js/main.js"></script>
 </body>
 
 </html>

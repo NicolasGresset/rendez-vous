@@ -67,11 +67,11 @@ This file is excluded from the deployment (`.vercelignore`) but versioned on Git
   Content-Security-Policy for every path, long cache for `assets/fonts/`. **Any new external service
   called from the page (fetch, image, script) must be added to the CSP**, and the third-party list of
   `legal.html` kept true.
-- Fonts (`assets/fonts`, no italic), Leaflet (`assets/vendor/leaflet`) and the places file are served
-  with the tool: no third-party request on load besides the map tiles. No cookies.
+- Fonts (`assets/fonts`, no italic) and Leaflet (`assets/vendor/leaflet`) are served
+  with the tool, the places by the API: no third-party request on load besides the map tiles. No cookies.
 - Tests and CI (2026-11-03): `npm test` = ESLint, `tests/unit` (`node:test`, no dependency), `tests/e2e` (Playwright, Firefox and a
   phone-sized Chrome here; a phone-sized Safari on GitHub only, WebKit needing system libraries, and no sudo here). No API call, map
-  tiles included; any page error or CSP violation fails a test. `.github/workflows/ci.yml` runs them on every push (actions pinned by
+  tiles included; any page error or CSP violation fails a test. Port 3001 taken: `BASE_URL=http://localhost:3002 npm run test:e2e`. `.github/workflows/ci.yml` runs them on every push (actions pinned by
   commit). Vercel's Deployment Checks (set by the user, tried 2026-11-03: a failing test kept production as it was, then a passing commit reached it about 2 min after the push) require the jobs
   `lint-and-unit` and `browser-tests` (since 2026-12-15 the latter only gathers the three `browsers` jobs, skipped when only `engine/`, `middleware/` or the docs
   changed since the last green commit of `main`, `scripts/page-changed.sh`; `docs/architecture.md` § Faster checks): renaming a job means updating them in Vercel's settings. A push on `main` is thus live only once they pass; Force Promote on the deployment's page bypasses them. `package.json` is for development tools only (`dependencies` stays empty, a test checks it), kept out of the deployment
@@ -100,7 +100,7 @@ This file is excluded from the deployment (`.vercelignore`) but versioned on Git
   the whole file, on 10 fixed groups x 3 mode configurations, with exact times from a **local MOTIS** (`~/motis`, Tisséo GTFS + OSM extract, port
   8080, setup in the doc; no quota). Oracle files in `~/motis/eval`. Shared helpers: `common.js`. `baseline.js` asks a local middleware
   (`API_URL`, default port 8090) through the API, which refuses a past date: build the oracle for a date to come in a directory of its own (`EVAL_DATE`, `EVAL_DIR`).
-- `docs/`, `scripts/`, `data/README.md` (sources, ODbL licence of the places file)
+- `docs/`, `scripts/`, `data/` (Toulouse's places for the tests; sources, ODbL licence)
   are not deployed.
 
 ## The tool (`index.html`, `js/`)
@@ -108,19 +108,23 @@ This file is excluded from the deployment (`.vercelignore`) but versioned on Git
 Proposes 3 meeting places for a meeting time with a fixed late tolerance (10 min), Toulouse area. Computed on the server
 (`docs/architecture.md`); the page asks and shows. Full pipeline: `docs/pipeline.md`.
 
+- Several cities (2026-12-15, not deployed yet; `docs/architecture.md` § The page shows several cities): `city.js`, one address per city
+  (`/lyon`, a rewrite of `vercel.json`), `/` the one chosen last (`localStorage`, its only use) else the first of `ENGINES`; everything of a city (name,
+  center, area, time zone, credits, places) comes from `GET /v1/cities` and `/v1/{city}/places`: nothing of a city in the page's code.
+  **The page needs the new engine and middleware live first**: push up to the commit before it, deploy them, then push the rest.
 - `main.js` the form's submission, the answer, the results; `api.js` the API's calls and its error messages; `answer.js` from the form to the
   question and from the answer to what is shown (polylines decoded there); `participants.js` the cards and their points on the map; `autocomplete.js` an
   address field's list, `geocode.js` Géoplateforme, `search.js` local address search (no DOM), `slots.js` meeting time picker, `steps.js` the three screens of phones, `feedback.js` the feedback's dialog, `map.js` Leaflet
   drawing, `results.js` results HTML, `labels.js` shared labels, duration format and `escapeHtml`; `cancel.js` the signal cancelling the work of a stale result.
-- Address search: local instant lookup in `data/pois-toulouse.json` (≥ 2 chars), then IGN Géoplateforme
-  completion (≥ 3 chars, Haute-Garonne, addresses and IGN points of interest, no companies).
+- Address search: local instant lookup in the city's places (≥ 2 chars), then IGN Géoplateforme
+  search (≥ 3 chars, the places' départements then the city's area, addresses and IGN points of interest, no companies).
 - `data/pois-toulouse.json`: one list `places` (~17,400) with one `category` code each (OSM `key=value`
   such as `amenity=bar`, `office=company`, or GTFS `metro` / `bus`) and a `categories` label table.
   Candidates: `amenity=bar`, `pub`, `biergarten`, `cafe`, `restaurant`, `metro`, `bus` (only they keep an `id`); the rest is
   for the address search. Address split into street / postcode / city (normalized at generation),
   `addrSrc` (index in the `addressSources` table), `near`; `aliases` and `oldNames` apart. Same name within 300 m = one place (bar > restaurant
-  > …). Rules and fields: `docs/pipeline.md` § 6. Made by `engine update`; this one is the page's copy of a `places.json`
-  (they may differ until the API serves the places). ~3.1 MB raw, ~325 KB at the highest brotli level but ~490 KB as Vercel serves it (measured 2026-10-30), loaded once the page is shown (window load).
+  > …). Rules and fields: `docs/pipeline.md` § 6. Made by `engine update`, served to the page by the API; this one is a copy of a `places.json` for the
+  tests and scripts, not deployed (2026-12-15). ~3.1 MB raw, ~325 KB at the highest brotli level but ~490 KB as Vercel serves it (measured 2026-10-30), loaded once the page is shown (window load).
 - Local search: scored over name, aliases, oldNames, category label + synonyms, city; weights and bonuses
   are constants in `search.js` (`SEARCH_WEIGHTS`…), doc § 2. Typos (2026-10-30): 1 from 4 letters,
   2 from 8 (Damerau, start of a word), quality 1 only where the place has no exact / prefix match,

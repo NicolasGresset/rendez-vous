@@ -910,8 +910,8 @@ Goal: announce the tool to the French-speaking community and let anyone host it 
   and its data, nothing about the form: the engine tells any client what it needs (name, area, days, credits).
   Written 2026-12-15: `cities/toulouse.toml`, every field in `cities/README.md`, read by `engine serve` and at each reload.
 - **One middleware for all the cities**, sending each question to its city's engine: one domain, one certificate, one set
-  of limits; the isolation that matters is the engines'. The page is one site with a choice of city. Done in the
-  middleware 2026-12-15 (§ The middleware serves several cities); the page next.
+  of limits; the isolation that matters is the engines'. The page is one site with a choice of city. Done
+  2026-12-15 (§ The middleware serves several cities, § The page shows several cities).
 - **The data's update becomes a command of the engine** (`engine update`), instead of the server's private script and the Node
   and osmium ones: hosting a city then needs the image only. More crates accepted for it (zip, HTTPS).
 - **The engine watches its data folder** (every minute) and loads a new version by itself, instead of being told by
@@ -946,8 +946,6 @@ Goal: announce the tool to the French-speaking community and let anyone host it 
     places of a type, or of the streets (stricter than the timetables': a month changes little, and there are no
     public holidays);
   - stops without a station grouped by name within 300 m: Lyon's buses have none.
-  The page keeps its own copy, `data/pois-toulouse.json`, until the API serves the places: it may differ a little from
-  the engine's, without any effect on a computation.
 - **The places file served by the API** first; a search on the server to consider with Paris, whose file is too big.
 - **One engine per city**, rather than one engine holding several: simpler, and a city that fails, restarts or reloads
   does not touch the others; each one takes its own memory (measured on the PC the same day, unchanged engine, at most: Toulouse
@@ -984,6 +982,25 @@ after their first questions; two participants, bars: 32 ms in Toulouse, 115 ms i
 
 **To deploy**: the engine first (the former one has neither `/v1/city` nor `/v1/places`), then the middleware with
 `ENGINES`, which is required: it stops at once without it.
+
+### The page shows several cities (decided by the user 2026-12-15, done the same day; not deployed yet)
+
+- **One address per city**, `/lyon`, rather than `?ville=lyon`: easier to share, better for search engines. One rule of
+  `vercel.json` sends any address of one word to the page when no file has it, so a new city needs nothing here; an
+  unknown one shows the default city at `/`. Another host needs the same rule.
+- **`/` is the city chosen last** on this browser (`localStorage`, the page's only use of it, told by `legal.html`), else
+  the first of `ENGINES`. Following a link to a city does not change it. Choosing a city opens its address: the form
+  starts again, its positions meaning nothing elsewhere.
+- **The choice is in the sentence** that says what the tool does ("…pour tout le groupe, à Toulouse"), where a list
+  replaces the name once several cities are served; a browser's own `<select>`.
+- **Nothing of a city is in the page's code**: name, center, area, time zone, credits and places come from the API. The
+  center is the median of its candidate places, computed by the engine. The search of addresses: `docs/pipeline.md` § 2.
+  Still Toulouse's, in the HTML: the title, the description and the shared link's, left to the work on search engines.
+- **Cost**: two requests as the page opens (the cities, ~1 KB; the places, 0.5 to 0.9 MB once per version), on the home
+  server, the places coming from Vercel before. The service down, the page opens without its city, says so at the first use and asks again.
+
+**To deploy**: the server's side first. The page needs the middleware's new routes, and a push on `main` puts it online:
+push up to the commit before the page's, deploy the engine and the middleware, then push the rest.
 
 ### What the service depends on
 

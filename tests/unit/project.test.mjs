@@ -23,7 +23,22 @@ test('the page calls the services expected', () => {
 test('the page asks for no key', () => {
     const page = read('index.html');
     assert.ok(!/type="password"|obtenir une clé/.test(page));
-    sources.forEach(text => assert.ok(!/api[_-]?key|localStorage/i.test(text)));
+    sources.forEach(text => assert.ok(!/api[_-]?key/i.test(text)));
+});
+
+test('the browser keeps the city chosen and nothing else, as the legal page says', () => {
+    const names = fs.readdirSync(new URL('../../js/', import.meta.url)).filter(name => /localStorage|sessionStorage|indexedDB/.test(read(`js/${name}`)));
+    assert.deepEqual(names, ['city.js']);
+    assert.deepEqual([...read('js/city.js').matchAll(/localStorage\.(\w+)\((\w+)/g)].map(m => `${m[1]} ${m[2]}`), ['getItem STORED', 'setItem STORED']);
+    assert.match(read('legal.html'), /local storage/);
+});
+
+test('a city\'s address shows the tool, and only such an address', () => {
+    const { rewrites } = JSON.parse(read('vercel.json'));
+    assert.deepEqual(rewrites, [{ source: '/:city([a-z0-9-]+)', destination: '/' }]);
+    // Read from /lyon as from /: the page's own files by their whole path
+    const relative = [...read('index.html').matchAll(/(?:src|href)="((?:css|js|assets)\/[^"]+)"/g)].map(m => m[1]);
+    assert.deepEqual(relative, []);
 });
 
 test('every service called is allowed by the Content-Security-Policy', () => {
@@ -41,7 +56,7 @@ test('no inline script allowed', () => {
 
 test('nothing for development is deployed', () => {
     const ignored = read('.vercelignore').split('\n');
-    for (const path of ['scripts/', 'docs/', 'tests/', '.github/', 'package.json', 'package-lock.json', 'CLAUDE.md']) {
+    for (const path of ['scripts/', 'docs/', 'tests/', 'data/', '.github/', 'package.json', 'package-lock.json', 'CLAUDE.md']) {
         assert.ok(ignored.includes(path), path);
     }
 });

@@ -4,7 +4,7 @@
 
 import { attachAutocomplete } from './autocomplete.js';
 import { reverseGeocode, suggestPlaces } from './geocode.js';
-import { TOULOUSE } from './map.js';
+import { departmentsOf } from './city.js';
 import { MODE_LABELS, PARTICIPANT_COLORS } from './labels.js';
 import { createPlaceSearch } from './search.js';
 import { PHONE } from './steps.js';
@@ -76,10 +76,10 @@ function rowHtml(uid, checkedModes) {
 }
 
 // map: the Leaflet map, finePointer: a computer's mouse or touchpad (keyboard flow between the fields,
-// draggable points), getData: the places file, defaultModes() and maxParticipants(): settings of the
+// draggable points), getCity(): the city, null until it is known, getData: its places file, defaultModes() and maxParticipants(): settings of the
 // moment, scrollToSection and setStatus: of the page, onStale(): a change makes the displayed result
 // stale, onGeocode(): a geocoding call is made
-export function createParticipants({ map, finePointer, getData, defaultModes, maxParticipants, scrollToSection, setStatus,
+export function createParticipants({ map, finePointer, getCity, getData, defaultModes, maxParticipants, scrollToSection, setStatus,
     onStale }) {
     const form = document.getElementById('location-form');
     const list = document.getElementById('participants');
@@ -232,10 +232,15 @@ export function createParticipants({ map, finePointer, getData, defaultModes, ma
 
     // ---- Local place search (search.js), without any call ----
     let placeSearch = null; // search(text, origin), once the places are loaded and indexed
+    let departments = [];   // those of the places
 
     function loadPlaceIndex() {
         return getData()
-            .then(data => { placeSearch = placeSearch || createPlaceSearch(data); })
+            .then(data => {
+                if (placeSearch) return;
+                placeSearch = createPlaceSearch(data);
+                departments = departmentsOf(data.places);
+            })
             .catch(err => console.error(err));
     }
 
@@ -250,10 +255,17 @@ export function createParticipants({ map, finePointer, getData, defaultModes, ma
         return placeSearch ? placeSearch(text, searchOrigin()) : [];
     }
 
-    // Center of the participants already located, the Capitole (TOULOUSE) if none
+    // The service's addresses, around the city: without it (our own service down), nowhere to search
+    async function addresses(text) {
+        const city = getCity();
+        if (!city) throw new Error('the city is not known');
+        return suggestPlaces(text, city, departments);
+    }
+
+    // Center of the participants already located, the city's if none
     function searchOrigin() {
         const located = [...list.children].filter(r => r.dataset.lat);
-        if (!located.length) return { lat: TOULOUSE[0], lon: TOULOUSE[1] };
+        if (!located.length) return getCity().center;
         return {
             lat: located.reduce((s, r) => s + Number(r.dataset.lat), 0) / located.length,
             lon: located.reduce((s, r) => s + Number(r.dataset.lon), 0) / located.length,
@@ -299,7 +311,8 @@ export function createParticipants({ map, finePointer, getData, defaultModes, ma
         list.appendChild(row);
         attachAutocomplete(row, {
             localPlaces,
-            addresses: suggestPlaces,
+            addresses,
+            nothingFound: () => `Aucun résultat autour de ${getCity()?.name ?? 'la ville'}`,
             onChoose: option => { setPosition(row, option); placed(row); },
             onChosen: () => focusNextParticipant(row),
             onEdit: () => { if (row.dataset.lat) setPosition(row, null); },

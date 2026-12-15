@@ -12,8 +12,8 @@ import { feedbackErrorMessage } from '../../js/api.js';
 const require = createRequire(import.meta.url);
 const { readFeedback, replayClock, replayScript, toulouseEpoch, printable } = require('../../scripts/replay-feedback.js');
 const fixture = require('../../scripts/fixtures/rendez-vous.json');
-const ANSWER = JSON.parse(fixture.answers['/v1/proposals'].text);
-const PLACE = JSON.parse(fixture.answers['/v1/place'].text);
+const ANSWER = JSON.parse(fixture.answers['/v1/toulouse/proposals'].text);
+const PLACE = JSON.parse(fixture.answers['/v1/toulouse/place'].text);
 
 const participants = [{ lat: 43.6, lon: 1.44, modes: ['walk'], people: 1 }, { lat: 43.55, lon: 1.47, modes: [], people: 3 }];
 const question = { meetingTime: '2026-11-08T12:30', placeType: 'restaurant', participants };
@@ -33,6 +33,10 @@ test('feedbackState: nothing, the form, or the result shown', () => {
     const shown = { question, answer: ANSWER, placeAnswers: [PLACE], selected: 1 };
     assert.deepEqual(feedbackState({ participants: [], placeType: 'bar', meetingTime: 'x', shown }),
         { ...question, answer: ANSWER, places: [PLACE], selected: 1 });
+    // The city, by its id, in both cases
+    const city = { id: 'lyon', name: 'Lyon' };
+    assert.equal(feedbackState({ city, participants, placeType: 'bar', meetingTime: 'x', shown: null }).city, 'lyon');
+    assert.equal(feedbackState({ city, participants, placeType: 'bar', meetingTime: 'x', shown }).city, 'lyon');
 });
 
 test('stateSummary: what is joined, in words, with the names of the result', () => {
@@ -88,13 +92,14 @@ test('readFeedback: refuses what the API does not write', () => {
     assert.throws(() => readFeedback(write('a.json', { ...good, received: 'hier' })), /received/);
     assert.throws(() => readFeedback(write('b.json', { ...good, state: { participants: [{ lat: '43', lon: 1, modes: [], people: 1 }] } })), /participants/);
     assert.throws(() => readFeedback(write('c.json', { ...good, state: { ...question, meetingTime: '19h' } })), /meetingTime/);
+    assert.throws(() => readFeedback(write('d.json', { ...good, state: { ...question, city: '../x' } })), /city/);
     fs.rmSync(dir, { recursive: true });
 });
 
 test('replayScript: the page gets the state, the clock set back and the answers carried', async () => {
     const received = toulouseEpoch('2026-11-08T12:00');
     const script = replayScript({ received: new Date(received).toISOString(), comment: '', phone: false,
-        state: { ...question, answer: ANSWER, places: [PLACE], selected: 0 } });
+        state: { city: 'lyon', ...question, answer: ANSWER, places: [PLACE], selected: 0 } });
     const calls = [];
     const window = { fetch: async url => { calls.push(url); return 'real'; } };
     const context = vm.createContext({ window, location: { href: 'http://localhost:3001/', origin: 'http://localhost:3001' },
@@ -102,9 +107,11 @@ test('replayScript: the page gets the state, the clock set back and the answers 
     vm.runInContext(script, context);
     assert.deepEqual(JSON.parse(JSON.stringify(window.__rendezVousReplay.participants)), participants); // from another realm
     assert.ok(Math.abs(window.Date.now() - received) < 5000);
-    assert.deepEqual(await (await window.fetch('/v1/proposals', { method: 'POST', body: '{}' })).json(), ANSWER);
-    assert.deepEqual(await (await window.fetch('/v1/place', { method: 'POST', body: JSON.stringify({ place: PLACE.place.id }) })).json(), PLACE);
-    assert.equal((await window.fetch('/v1/place', { method: 'POST', body: '{"place":"node/0"}' })).status, 503);
+    const { cities } = await (await window.fetch('/v1/cities')).json();
+    assert.deepEqual(cities.map(({ id, name, center }) => [id, name, center]), [['lyon', 'Lyon', { lat: 43.6, lon: 1.44 }]]);
+    assert.deepEqual(await (await window.fetch('/v1/toulouse/proposals', { method: 'POST', body: '{}' })).json(), ANSWER);
+    assert.deepEqual(await (await window.fetch('/v1/toulouse/place', { method: 'POST', body: JSON.stringify({ place: PLACE.place.id }) })).json(), PLACE);
+    assert.equal((await window.fetch('/v1/toulouse/place', { method: 'POST', body: '{"place":"node/0"}' })).status, 503);
     assert.equal((await window.fetch('/v1/feedback', { method: 'POST', body: '{}' })).status, 200);
     assert.equal(await window.fetch('https://data.geopf.fr/x'), 'real');
     assert.deepEqual(calls, ['https://data.geopf.fr/x']);
