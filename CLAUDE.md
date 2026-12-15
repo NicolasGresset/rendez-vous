@@ -77,6 +77,8 @@ This file is excluded from the deployment (`.vercelignore`) but versioned on Git
   changed since the last green commit of `main`, `scripts/page-changed.sh`; `docs/architecture.md` § Faster checks): renaming a job means updating them in Vercel's settings. A push on `main` is thus live only once they pass; Force Promote on the deployment's page bypasses them. `package.json` is for development tools only (`dependencies` stays empty, a test checks it), kept out of the deployment
   (`.vercelignore`). **A bug fixed or a behaviour added comes with a test; check a new test can fail by breaking the code once.** MOTIS features and
   `scripts/eval` are not in CI (they need local data). `npm audit` (2026-12-09): 3 moderate and 1 critical, all inside ESLint (`minimatch`; `cross-spawn`, Windows only), a tool, not deployed.
+- Search engines and shared links (2026-12-15): the head of each page (canonical, icons, Open Graph), `favicon.svg`, `robots.txt`,
+  `sitemap.xml` (a new page goes there too, a test checks it); `scripts/build-site-images.mjs` draws the shared image and the icons (`assets/img/site`).
 - Ad hoc browser scenarios and screenshots: headless Firefox (`/snap/bin/firefox`) against the dev server, driven through
   WebDriver BiDi by `scripts/firefox-bidi.js` (`withFirefox(async ({ send, context, evaluate,
   screenshot, errors }) => …)`: navigation, in-page scenarios, console errors, screenshots under

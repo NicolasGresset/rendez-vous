@@ -98,6 +98,7 @@ Development scripts (not deployed):
   `scripts/build-places.js`, then `scripts/build-zones.js`, whose walking times come from the engine, run by cargo).
 - `scripts/eval/`: the measures of `docs/evaluation.md`, on fixed test groups (needs MOTIS; `baseline.js` asks a local
   middleware).
+- `scripts/build-site-images.mjs`: the image shown by shared links and the icons, drawn from `favicon.svg` (Playwright's Chromium).
 - `scripts/build-explainer.mjs`: after editing `docs/kesako.md` or its figures, rebuilds `comment-ca-marche.html` (marked);
   a unit test fails while the page is not current. The figures' own scripts write WebP straight to
   `assets/img/comment-ca-marche/` (ImageMagick, `scripts/webp.js`): `docs/evaluation.md`.

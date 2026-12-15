@@ -83,6 +83,22 @@ export function renderPage(markdown, sizeOf) {
         content="Comment On se voit où ? choisit un lieu de rendez-vous équitable pour un groupe : temps de trajet, transports en commun, zones de bars.">
     <!-- Generated from docs/kesako.md by scripts/build-explainer.mjs: edit the article, then run the script -->
     <title>${title.replace(/<[^>]+>/g, '')} — On se voit où ?</title>
+    <link rel="canonical" href="https://onsevoitou.fr/comment-ca-marche">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="icon" href="/assets/img/site/icon-48.png" type="image/png" sizes="48x48">
+    <link rel="apple-touch-icon" href="/assets/img/site/icon-180.png">
+    <!-- What a shared link shows (scripts/build-site-images.mjs draws the image) -->
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="On se voit où ?">
+    <meta property="og:locale" content="fr_FR">
+    <meta property="og:url" content="https://onsevoitou.fr/comment-ca-marche">
+    <meta property="og:title" content="Comment ça marche ? — On se voit où ?">
+    <meta property="og:description" content="Comment l'outil choisit un lieu équitable pour un groupe : temps de trajet, transports en commun, zones de bars.">
+    <meta property="og:image" content="https://onsevoitou.fr/assets/img/site/share.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Trois personnes parties de trois endroits se rejoignent au même lieu">
+    <meta name="twitter:card" content="summary_large_image">
     <link rel="stylesheet" href="css/fonts.css">
     <link rel="stylesheet" href="css/base.css">
     <link rel="stylesheet" href="css/article.css">

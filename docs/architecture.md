@@ -765,6 +765,13 @@ shared widely.
 Order, so that nothing is ever down: the API answers on both names and accepts both origins; the new domain serves the
 page; the page calling the new API goes live; only then does the old address redirect.
 
+### What search engines and shared links read (2026-12-15)
+
+Each page names its own address (canonical), its icons, and the title, description and image a messaging app shows for its link
+(Open Graph); `robots.txt` and `sitemap.xml` list the pages. The image is drawn by `scripts/build-site-images.mjs` rather
+than a screenshot of the page: readable at a small size, and no map tiles, which would need OpenStreetMap's credit in it.
+Nothing is sent to anyone: no analytics. The words of the page itself are left for after the other cities.
+
 ### Faster checks before production (decided by the user 2026-12-15)
 
 Vercel publishes the page once the browser tests pass: 3 min to 3 min 30 at each push, of which about 2 min of tests and
