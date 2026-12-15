@@ -53,7 +53,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.page == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
@@ -70,9 +70,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # 30 to 80 s for the three browsers together; stuck for more than 10 min on 2026-12-14
-      - run: npx playwright install --with-deps --only-shell ${{ matrix.browser }}
-        timeout-minutes: 3
+      - run: scripts/install-browser.sh ${{ matrix.browser }}
+        timeout-minutes: 8
       - run: npm run test:e2e -- --project=${{ matrix.project }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()

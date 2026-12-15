@@ -769,9 +769,12 @@ Vercel publishes the page once the browser tests pass: 3 min to 3 min 30 at each
 |---|---|---|
 | The three browsers | One after the other on one machine, side by side, or fewer browsers | **One machine each, at once**: same tests. Safari stays: two layout tests failed there only (2026-12-08), and it cannot run on the author's machine |
 | Pushes without the page | Always test, or skip | **Skipped** when only `engine/`, `middleware/` or the docs changed (46 of the last 80 commits). The list names what is skipped, so an unknown folder runs the tests. Compared with the last commit of `main` whose checks all passed, not the previous push: a push of docs after a broken page must not let that page go live |
-| Installing the browsers | No limit, or one | **3 min at most**: it hung for more than 10 min on 2026-12-14 |
+| Installing the browsers | No limit, one limit, or several attempts | **3 attempts of 150 s** (`scripts/install-browser.sh`; WebKit, the slowest, took up to 92 s without hanging): the download of the packages hung for more than 10 min on 2026-12-14. A single limit of 3 min, tried first, only turned the next hang into a failure to restart by hand (2026-12-15) |
 
 The job `browser-tests`, which Vercel waits for, keeps its name and gathers the result.
+
+Measured on the first run (2026-12-15): Firefox 1 min 25, Chrome 1 min, Safari 2 min 50 (92 s of installation, 65 s of tests),
+which sets the total.
 
 ### Feedback (decided by the user 2026-12-09)
 
