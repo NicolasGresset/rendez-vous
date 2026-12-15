@@ -196,6 +196,11 @@ time 4,522 → 4,732 (105 → 101 ms).
 
 ### The engine's data reloaded without a restart (decided by the user 2026-12-14, done the same day)
 
+**Since 2026-12-15 the engine notices new data by itself** (§ Other cities and self-hosting): `/v1/reload` and `engine
+reload`, below, are gone, the replacement under way requests is the same. Measured again on the PC with two clients
+asking all along: 20 reloads, 2,949 requests, none failed, 96 ms at most; memory 420 MB after the first, level at
+~560 MB from the tenth, 1.09 GB at the peak.
+
 Every night the new timetable meant restarting the engine (a few seconds without it, the requests in flight cut). Now
 the engine keeps its data behind an `Arc` it can replace (`engine/src/live.rs`); `engine-update` asks it to reload
 (`/engine reload` run inside its container, as `/engine health` is; `POST /v1/reload` answers only the loopback, a
@@ -900,9 +905,7 @@ Goal: announce the tool to the French-speaking community and let anyone host it 
   and its data, nothing about the form: the engine tells any client what it needs (name, area, days, credits).
   Written 2026-12-15: `cities/toulouse.toml`, every field in `cities/README.md`, read by `engine serve` and at each reload.
   The middleware's bounds (`middleware/validate.go`) and the places' scripts (`data/tisseo-area.json`) still hold
-  Toulouse's, until the two next points; a test of the engine checks they agree. **Deploying this engine needs its new
-  first argument**, `/cities/toulouse.toml` (the file is in the image), in the server's `compose.yaml` and
-  `engine-update`.
+  Toulouse's, until the two next points; a test of the engine checks they agree.
 - **One middleware for all the cities**, sending each question to its city's engine: one domain, one certificate, one set
   of limits; the isolation that matters is the engines'. The page is one site with a choice of city.
 - **The data's update becomes a command of the engine** (`engine update`), instead of the server's private script and the Node
@@ -913,6 +916,14 @@ Goal: announce the tool to the French-speaking community and let anyone host it 
   no Internet access and a read-only folder. Ruled out: the route opened to other containers (a secret, each copy to
   call), a restart (the service cut 5 s on Toulouse, 26 s on Paris, measured on the PC), the update run by the serving
   engine (Internet and write access for it; possible later on top of this).
+  Done 2026-12-15 (`engine/src/data.rs`: the folder; `engine/src/server.rs`: the watch). **This engine cannot be
+  deployed before `engine update`**: the server's folder and its `engine-update` have the former layout and commands.
+- **The checks of new timetables work for any city**, in place of a metro and a train trip named in the script: the
+  files whole, 14 days ahead at least, the engine really loaded on them, then, for each of the next 10 days, the same
+  date compared in the version served (so that a public holiday is not an alarm): no mode gone (the metro missing
+  after a date, seen 2026-12-13), and **at least 20 % of the trips there were** (the user's figure; 50 % proposed).
+  The network's feed refused: nothing changes, an alert; another's: the one served is kept, an alert. An option
+  forces a real change through. Timetables at each update, the OSM extract and the places once a month.
 - **The places file served by the API** first; a search on the server to consider with Paris, whose file is too big.
 - **One engine per city**, rather than one engine holding several: simpler, and a city that fails, restarts or reloads
   does not touch the others; each one takes its own memory (measured on the PC the same day, unchanged engine, at most: Toulouse

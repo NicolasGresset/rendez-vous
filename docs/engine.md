@@ -83,7 +83,7 @@ Proposed order: (a) first, simplest, and the reference that validates the others
   `maxspeed` counts 80 km/h, even in town.
 ## The code (`engine/`)
 
-- Two programs on one library (split 2026-12-15): `engine` (`src/main.rs`: `serve`, `zone-walks`, `health`, `reload`), the
+- Two programs on one library (split 2026-12-15): `engine` (`src/main.rs`: `serve`, `zone-walks`, `health`), the
   only one in the image, with its HTTP server in `src/server.rs` and what asks a running service in `src/client.rs`; and
   `measure` (`src/bin/measure/`: `stats`, `walks`, `route`, `profile`, `oracle`, `bench`), the measures on real data, for
   development (`cargo run --release --bin measure -- …`; `cargo run` alone runs `engine`).
@@ -372,7 +372,7 @@ middleware's integration tests).
 
 ## The HTTP API (2026-12-10)
 
-`src/engine.rs` answers, `src/api.rs` reads and writes JSON, `engine serve <city.toml> <osm> <gtfs> <places.json> [address:port]`
+`src/engine.rs` answers, `src/api.rs` reads and writes JSON, `engine serve <city.toml> <data-folder> [address:port]`
 listens (127.0.0.1:8091 by default). Contract validated by the user on 2026-12-09, for the middleware only (network
 `backend`):
 
@@ -384,11 +384,10 @@ listens (127.0.0.1:8091 by default). Contract validated by the user on 2026-12-0
   `src/city.rs`): `id`, `name`, `timezone`, `area` (where places are looked for) and `startArea` (0.1 degree around it, where
   people may start), both {`minLat`, `maxLat`, `minLon`, `maxLon`}, `days` (as `/v1/health`), `credits` (the timetables'
   publishers, the network's first; OpenStreetMap is always to credit besides). Not called by the middleware yet.
-- `POST /v1/reload` (2026-12-14), from the loopback only (404 otherwise): reads the files again from the same paths and
-  serves them without a restart; answers once done with `/v1/health`'s body, 409 `reload_in_progress` during another,
-  500 `reload_failed` when the load fails (the reason in the log, the old data still served). `engine reload
-  [address:port]` asks it, as `engine health` asks the health (`docs/architecture.md` § The engine's data reloaded
-  without a restart).
+- `POST /v1/reload` (2026-12-14) **removed 2026-12-15**: the engine watches its data folder instead (`src/data.rs`,
+  `src/server.rs`): `<data-folder>/current`, a link to `versions/<name>/` (`osm.pbf`, `places.json`, `gtfs/<id>/`), looked
+  at every minute; another target is loaded beside the data served, then replaces it. A version that does not load is
+  logged, the old one stays served, and it is not tried again until the link changes.
 - `POST /v1/proposals` (2026-12-14, the method moved from the middleware: `src/method.rs`, `docs/architecture.md` § The
   method moves into the engine) {`meetingTime`, `placeType`, `participants` 1–10 of {`lat`, `lon`, `walk`, `transit`, `bike`,
   `car`, `people` 1–15}, all required} → the middleware's answer without `meetingTime`, times in seconds from the meeting

@@ -198,16 +198,9 @@ pub struct Engine {
 }
 
 impl Engine {
-    /// Reads the city's configuration, the OSM extract, the unzipped feeds (`Feed::load_all`) and the places file, then
+    /// Reads the OSM extract, the unzipped feeds (`Feed::load_all`) and the places file, then
     /// builds the engine.
-    pub fn load(
-        city_path: &Path,
-        osm_path: &Path,
-        gtfs: &[&Path],
-        places_path: &Path,
-    ) -> Result<Engine> {
-        // First, being read at once: a mistake in it is said without waiting for the rest
-        let city = City::load(city_path)?;
+    pub fn load(city: City, osm_path: &Path, gtfs: &[&Path], places_path: &Path) -> Result<Engine> {
         let network = osm::read(osm_path)?;
         let graph = Graph::new(&network.points, &network.segments);
         let bike = bike::graph(&network);

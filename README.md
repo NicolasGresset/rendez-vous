@@ -66,10 +66,14 @@ cargo run --release --bin measure -- stats <unzipped-gtfs-dir> 20261215 17:00 19
 cargo run --release --bin measure -- walks <extract.osm.pbf> <unzipped-gtfs-dir> ../data/pois-toulouse.json
 cargo run --release --bin measure -- route <extract.osm.pbf> <unzipped-gtfs-dir> 20261215 18:00 43.5799,1.4420 43.5979,1.4310
 cargo run --release --bin measure -- profile <extract.osm.pbf> <unzipped-gtfs-dir> ../data/pois-toulouse.json 20261215 19:00 43.5799,1.4420 amenity=bar
-cargo run --release -- serve ../cities/toulouse.toml <extract.osm.pbf> <unzipped-gtfs-dir> ../data/pois-toulouse.json   # HTTP API on 127.0.0.1:8091
+cargo run --release -- serve ../cities/toulouse.toml <data-folder>   # HTTP API on 127.0.0.1:8091
 curl -s localhost:8091/v1/health
-cargo run --release -- reload                 # the running engine reads its files again, without a restart
 ```
+
+The data folder, until a command prepares it (`docs/architecture.md` § Other cities and self-hosting):
+`versions/<any name>/` with `osm.pbf`, `places.json` and an unzipped feed in `gtfs/<id>/` for each `[[gtfs]]` of the city;
+then `ln -s versions/<name> current` in the folder. The running engine looks at `current` every minute and takes the
+version it then points to, without a restart.
 
 Tests (not deployed; the site itself still has no dependency and no build step):
 

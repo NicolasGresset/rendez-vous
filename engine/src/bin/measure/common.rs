@@ -5,7 +5,7 @@ use std::time::Instant;
 
 use engine::csa::Changes;
 use engine::engine::MAX_TRANSFER;
-use engine::gtfs::{feed_dirs, Feed, Time};
+use engine::gtfs::{Feed, Time};
 use engine::osm;
 use engine::walk::{self, Graph, Snap};
 
@@ -30,6 +30,11 @@ pub fn minutes(seconds: Time) -> String {
 
 pub fn ms(start: Instant) -> f64 {
     start.elapsed().as_secs_f64() * 1000.0
+}
+
+/// `<gtfs-dirs>`: unzipped feeds separated by commas, the network's first (`Feed::load_all`).
+fn feed_dirs(list: &str) -> Vec<&Path> {
+    list.split(',').map(Path::new).collect()
 }
 
 pub fn load_feed(dirs: &str) -> Result<Feed, String> {
