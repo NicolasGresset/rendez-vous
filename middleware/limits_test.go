@@ -33,17 +33,17 @@ func TestClientKey(t *testing.T) {
 	}
 }
 
-func TestFiveAMinute(t *testing.T) {
+func TestTheLimitOfTheMinute(t *testing.T) {
 	l := newRateLimiter(perMinute, time.Minute, perDay)
 	start := time.Date(2026, 11, 8, 20, 0, 0, 0, time.UTC)
 	for k := 0; k < perMinute; k++ {
-		if ok, _ := l.allow("a", start.Add(time.Duration(k)*time.Second)); !ok {
+		if ok, _ := l.allow("a", start.Add(time.Duration(k)*100*time.Millisecond)); !ok {
 			t.Fatalf("computation %d refused", k+1)
 		}
 	}
 	ok, wait := l.allow("a", start.Add(10*time.Second))
 	if ok || wait != 50*time.Second {
-		t.Errorf("sixth in the minute: %v, wait %v (until the first is a minute old)", ok, wait)
+		t.Errorf("one too many in the minute: %v, wait %v (until the first is a minute old)", ok, wait)
 	}
 	if ok, _ := l.allow("b", start.Add(10*time.Second)); !ok {
 		t.Error("another client is refused")
@@ -128,7 +128,7 @@ func postFrom(handler http.Handler, client string) *http.Response {
 	return rec.Result()
 }
 
-func TestTheSixthComputationOfTheMinuteIsA429(t *testing.T) {
+func TestOneComputationTooManyInTheMinuteIsA429(t *testing.T) {
 	handler, _ := proposalsHandler(t)
 	for k := 0; k < perMinute; k++ {
 		if res := postFrom(handler, "2a01:cb19:9936:7000::"+fmt.Sprint(k+1)); res.StatusCode != http.StatusOK {

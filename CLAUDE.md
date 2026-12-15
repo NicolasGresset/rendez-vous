@@ -181,7 +181,7 @@ Target architecture (stated by the user, 2026-11-03): Transitous and Tisséo go 
    `proposals` [indices into places], data versions (GTFS, places file). Later: a second route
    for the times of another place of a zone, chosen in the page.
    API security (decided by the user 2026-11-07): CORS for the site's origin only (not a protection against abuse);
-   per client 5 computations a minute and 100 a day (a computation = one `POST /v1/proposals`, the whole chain), with an
+   per client 50 computations a minute (5 until 2026-12-15: an address may be shared by many) and 100 a day (a computation = one `POST /v1/proposals`, the whole chain), with an
    answer the page turns into a clear message; at most 4 computations at once for the service; body ≤ 16 KB and timeouts;
    strict validation; two Docker networks (`edge` Caddy–middleware, `backend` middleware–MOTIS); minimal image, non-root,
    read-only, no capabilities, memory limit; HSTS; no IP nor position in the logs (may change); images updated by hand
@@ -201,6 +201,10 @@ removed with the switch to the middleware (2026-11-08). Measured then: 20 journe
 Tisséo network only (no TER / liO), departure time only.
 
 ## Open topics (update when they move)
+
+- Next, in this order (stated by the user 2026-12-15): generalize to other cities (Lyon and Paris tried in a session of its own), split the
+  repository in two (the server: engine, middleware and data builds; the page), more configuration at deployment so that others can
+  self-host with their data, then SEO (including the link's preview) and the README, rewritten by the user (too AI-generated for them).
 
 - Switch to `onsevoitou.fr` (decided by the user 2026-12-15, `docs/architecture.md` § A domain of its own; live since that day, **the old names still to remove**): API at
   `api.onsevoitou.fr` (a DynHost of its own, no CNAME to the personal domain); the author's name in the legal notice only, with
