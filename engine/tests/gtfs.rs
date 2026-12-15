@@ -3,6 +3,7 @@
 //! forbidden at some stops.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use engine::csa::{by_arrival, by_departure, Day};
 use engine::date::Date;
@@ -137,9 +138,12 @@ fn boarding_and_getting_off() {
     assert!(!connections[1].boarding && connections[1].alighting);
 }
 
-/// A fresh directory with the given files.
+/// A fresh directory with the given files, another one at each call: the tests run side by side.
 fn feed_dir(name: &str, files: &[(&str, &str)]) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("engine-test-{}-{name}", std::process::id()));
+    static CALLS: AtomicUsize = AtomicUsize::new(0);
+    let call = CALLS.fetch_add(1, Ordering::Relaxed);
+    let id = std::process::id();
+    let dir = std::env::temp_dir().join(format!("engine-test-{id}-{call}-{name}"));
     std::fs::create_dir_all(&dir).unwrap();
     for (file, content) in files {
         std::fs::write(dir.join(file), content).unwrap();
