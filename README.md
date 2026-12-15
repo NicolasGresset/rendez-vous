@@ -55,7 +55,7 @@ The server side (Go 1.22 or later):
 
 ```sh
 cd middleware && go test ./...
-ALLOWED_ORIGINS=http://localhost:3001 ENGINE_URL=http://localhost:8091 LISTEN_ADDR=:8090 FEEDBACK_DIR=/tmp/feedback go run .
+ALLOWED_ORIGINS=http://localhost:3001 ENGINES=toulouse=http://localhost:8091 LISTEN_ADDR=:8090 FEEDBACK_DIR=/tmp/feedback go run .
 ```
 
 The home-made routing engine (Rust, walk and transit for the middleware, deployed since 2026-12-13: `docs/engine.md`):
@@ -126,7 +126,7 @@ Development scripts (not deployed):
 ```
 index.html, legal.html   the tool, and its legal notice and privacy page
 comment-ca-marche.html   how it works: generated from docs/kesako.md (images in assets/img/comment-ca-marche)
-middleware/              the server side (Go): validation, limits, feedback, one call to the engine, Toulouse times; not deployed by Vercel
+middleware/              the server side (Go): validation, limits, feedback, one call to the city's engine, local times; not deployed by Vercel
 engine/                  the home-made routing engine (Rust): GTFS, street graphs (OSM), Connection Scan, the method, HTTP API; not deployed by Vercel
 js/                      api.js, answer.js (the API: calls, question and answer), search.js, geocode.js, autocomplete.js
                          (address search), main.js, participants.js, map.js, results.js, slots.js, steps.js (phones:

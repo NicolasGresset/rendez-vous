@@ -113,7 +113,7 @@ func proposalsHandler(t *testing.T) (http.Handler, *service) {
 	t.Helper()
 	engine, _ := scriptedEngine(t)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	svc := newService(engine, logger)
+	svc := newService(citiesOf(t, engine), logger)
 	return newHandler(parseOrigins(siteOrigin), logger, svc), svc
 }
 

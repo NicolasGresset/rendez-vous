@@ -50,7 +50,7 @@ type Summary struct {
 }
 
 func main() {
-	url := flag.String("url", "http://middleware:8080/v1/proposals", "the middleware's computation endpoint")
+	url := flag.String("url", "http://middleware:8080/v1/toulouse/proposals", "the middleware's computation endpoint")
 	questionsFile := flag.String("questions", "questions.json", "JSON array of request bodies")
 	out := flag.String("out", "results.jsonl", "one line per request")
 	stepsFlag := flag.String("steps", "1,2,4,6,8", "workers of each step")

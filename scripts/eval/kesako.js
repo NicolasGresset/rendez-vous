@@ -182,7 +182,7 @@ let asked = 0;
 async function askService(group, modes) {
     asked++;
     const start = Date.now();
-    const res = await fetch(`${API_URL}/v1/proposals`, {
+    const res = await fetch(`${API_URL}/v1/toulouse/proposals`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': `10.9.${asked >> 8 & 255}.${asked & 255}` },
         body: JSON.stringify({ meetingTime: `${DATE}T${SLOT}`, placeType: 'bar',

@@ -50,7 +50,7 @@ pub struct Places {
     pub sources: Map<String, Value>,
 }
 
-/// The places file's version as the middleware gives it (`middleware/data.go`): the first 12
+/// The places file's version as the answers give it: the first 12
 /// hexadecimal digits of the SHA-256 of the file.
 pub fn version(bytes: &[u8]) -> String {
     let digest = Sha256::digest(bytes);

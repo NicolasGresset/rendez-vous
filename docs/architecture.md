@@ -131,7 +131,7 @@ Each entry: what was decided, the options considered, and why.
   nothing of the question; and since the same day each failed attempt of a call (retried once), its time and its kind, a
   fixed word: `timeout`, `network`, `status_503`…, `too_large`, `decode`, `cancelled` (as `paths_failed 1`,
   `paths_failed_ms 10000.2`, `paths_failures timeout`: the 14.4 s computation of the load test left no trace of its
-  failed call). `ENGINE_URL`, default `http://engine:8091`.
+  failed call). `ENGINE_URL`, default `http://engine:8091` (`ENGINES` since 2026-12-15, one engine per city).
 - Measured on the 16-core PC (engine and MOTIS local, the integration tests, Tuesday 2026-12-15 19:00, 3 or 4
   participants on walk + transit): a whole computation **70–100 ms** for every place type (MOTIS alone: bars
   0.96–1.21 s, restaurants 1.80–2.15 s, stations 3.16–3.55 s); with bike and car participants 0.26–0.37 s. On the
@@ -253,7 +253,8 @@ names or shapes. The article's figures of the zones (`docs/kesako.md`, `scripts/
 
 ### API contract (2026-11-07)
 
-`POST /v1/proposals` (versioned path, so the format can change without breaking open pages):
+`POST /v1/{city}/proposals` (versioned path, so the format can change without breaking open pages; the city in it since
+2026-12-15, § The middleware serves several cities):
 
 ```json
 {
@@ -270,20 +271,20 @@ No string from the user is trusted: every field is typed, bounded or taken from 
 else is refused with a `400` carrying a fixed error code (`{"error": "invalid_time"}`), never echoing the input.
 Implemented in `middleware/validate.go` (2026-11-07): the body must be `application/json` (so browsers always send a
 preflight), is read through a 16 KB limit, decoded refusing unknown fields and anything after the first value, then
-turned into typed values (time in Toulouse's zone, the time zone database built into the binary). Error codes:
+turned into typed values (time in the city's zone, the time zone database built into the binary). Error codes:
 `unsupported_media_type` (415), `body_too_large` (413), `invalid_json`, `invalid_time`, `time_out_of_range`,
 `invalid_place_type`, `invalid_participants`, and, with `"participant": <index>` so that the page can point at the
 card, `invalid_position`, `outside_area`, `invalid_modes`, `invalid_people` (400). A meeting time up to 15 min in the
-past is accepted (the page offers the quarter hour already begun); until the end of the imported timetable is known,
-at most 30 days ahead. Go's decoder matches field names regardless of case (`MEETINGTIME` is accepted): harmless,
+past is accepted (the page offers the quarter hour already begun), and a day of the city's timetable is required (30 days
+ahead at most until 2026-12-15). Go's decoder matches field names regardless of case (`MEETINGTIME` is accepted): harmless,
 the value still goes through the same checks. A valid question gets `501 not_implemented` until the computation exists.
 
 | Field | Rule |
 |---|---|
-| `meetingTime` | Exactly `YYYY-MM-DDTHH:MM`, Toulouse time (the server handles daylight saving), minutes 00, 15, 30 or 45, between now and the end of the imported timetable |
+| `meetingTime` | Exactly `YYYY-MM-DDTHH:MM`, the city's time (the server handles daylight saving), minutes 00, 15, 30 or 45, between now and the end of the city's timetable |
 | `placeType` | `station`, `bar`, `cafe` or `restaurant` |
 | `participants` | 2 to 10 |
-| `lat`, `lon` | Finite numbers inside the Tisséo area (the OpenStreetMap extract: longitude 1.10–1.72, latitude 43.32–43.85) |
+| `lat`, `lon` | Finite numbers inside the city's area and 0.1 degree around it (its engine's `startArea`; Toulouse: longitude 1.10–1.72, latitude 43.32–43.85) |
 | `modes` | Non-empty, no duplicate, among `walk`, `bike`, `car`, `transit` |
 | `people` | Integer, 1 to 15 |
 | Anything else | Unknown fields refused; body at most 16 KB |
@@ -366,7 +367,7 @@ reach further.
 
 | Threat | Protection |
 |---|---|
-| Abuse by one client | **50 computations a minute and 1,000 a day** per client (a computation = one `POST /v1/proposals`, the whole chain), counted per IPv4 address and per **IPv6 /64** (one subscriber has a whole /64, so per address would be trivial to bypass); a `429` with the delay, shown as a clear message in French |
+| Abuse by one client | **50 computations a minute and 1,000 a day** per client, whatever the cities (a computation = one `POST /v1/{city}/proposals`, the whole chain), 60 places files a minute and 2,000 a day (up to ~1 MB each, over a home connection), counted per IPv4 address and per **IPv6 /64** (one subscriber has a whole /64, so per address would be trivial to bypass); a `429` with the delay, shown as a clear message in French |
 | Saturation, even by legitimate users | **At most 4 computations at once**; a request finding them busy waits up to ~5 s, then gets a `503` with a delay; timeouts on each computation and each MOTIS call. No daily ceiling for the whole service (the load test of 2026-11-12 led to keeping the limits as they are) |
 | Huge or slow requests | Body ≤ 16 KB (Caddy and Go; 512 KB for a feedback, which may carry an answer), header read timeouts |
 | Crafted input | The strict contract above; JSON decoding refusing unknown fields; errors expose nothing internal |
@@ -892,7 +893,7 @@ The page keeps loading OpenStreetMap's raster tiles from the visitor's browser (
 are vector tiles for its own interface (Leaflet would need a plugin), and serving them would add 0.5–2 MB
 of traffic per visit through a home connection. OSM's tile usage policy is to check if the audience grows.
 
-### Places per city, later
+### Places per city (settled 2026-12-15: one file per city, served by the API, below)
 
 The places file is ~490 KB as served for the Toulouse area: fine in the browser. For other cities it may
 grow too big: load one file per city, or move the search to the server (a request per keystroke). To decide
@@ -908,10 +909,9 @@ Goal: announce the tool to the French-speaking community and let anyone host it 
   rather than JSON (no comments), YAML (guesses types) or a schema language (one more tool). It describes the territory
   and its data, nothing about the form: the engine tells any client what it needs (name, area, days, credits).
   Written 2026-12-15: `cities/toulouse.toml`, every field in `cities/README.md`, read by `engine serve` and at each reload.
-  The middleware's bounds (`middleware/validate.go`) still hold Toulouse's, until the next point; a test of the engine
-  checks they agree.
 - **One middleware for all the cities**, sending each question to its city's engine: one domain, one certificate, one set
-  of limits; the isolation that matters is the engines'. The page is one site with a choice of city.
+  of limits; the isolation that matters is the engines'. The page is one site with a choice of city. Done in the
+  middleware 2026-12-15 (§ The middleware serves several cities); the page next.
 - **The data's update becomes a command of the engine** (`engine update`), instead of the server's private script and the Node
   and osmium ones: hosting a city then needs the image only. More crates accepted for it (zip, HTTPS).
 - **The engine watches its data folder** (every minute) and loads a new version by itself, instead of being told by
@@ -954,6 +954,36 @@ Goal: announce the tool to the French-speaking community and let anyone host it 
   581 MB, Lyon 841 MB, Paris and its inner suburbs 2.6 GB).
 - **Two repositories**: the engine and the middleware in one, the page in the other. Split last, once Lyon
   works: until then each change of the interface would need two commits.
+
+### The middleware serves several cities (decided by the user 2026-12-15, done the same day; not deployed yet)
+
+`ENGINES=toulouse=http://engine:8091,lyon=http://engine-lyon:8091`: nothing else names a city in the middleware
+(`middleware/city.go`).
+
+- **The city in the path** (`POST /v1/toulouse/proposals`, `/v1/toulouse/place`), rather than a field of the question:
+  readable in the logs, and an unknown city is a plain `404 unknown_city`. `/v1/proposals` and `/v1/place` remain, for
+  the pages already open: they mean the first city of `ENGINES`. To remove once the new page is live and those closed.
+- **What it knows of a city comes from its engine** (`GET /v1/city`: area, time zone, days of the timetable), instead of
+  constants: asked at the start, every 5 s until the engine answers, then every minute (a new timetable changes the
+  days). A meeting time is refused outside the timetable rather than 30 days ahead. An engine that says another city's
+  id than `ENGINES` is refused: a wrong address would otherwise propose the places of another city.
+- **`GET /v1/cities`** lists them for the page, in the order of `ENGINES`, with the engine's words and `available`,
+  false once an engine no longer answers. One that never answered since the start is left out (its name is unknown).
+- **An engine down stops its city only**: the others answer, its own questions get `503 engine_unavailable`, as before.
+- **`GET /v1/{city}/places`**: the places file for the address search, instead of a copy deployed with the page. The
+  middleware keeps it compressed in memory (0.5 MB for Toulouse, 0.9 MB for Lyon), asks it again only when its
+  version changes, and answers without its engine. The browser keeps it and checks each time (`ETag`, `no-cache`: an
+  empty `304` when nothing changed). Rather than the version in the address and a file kept for ever: one
+  small request more a visit, after the page is shown, but never an old file and nothing to pass around.
+- **The limits are the service's**, not each city's: the cities share the machine.
+- **A feedback carries its city** (`state.city`; without it, the first one), and no longer depends on an area: being told
+  out of it, or an engine down, are worth a feedback too.
+
+Measured on the PC with both engines (2026-12-15): the middleware 14 MB, Toulouse's engine 455 MB and Lyon's 643 MB
+after their first questions; two participants, bars: 32 ms in Toulouse, 115 ms in Lyon (the first question of the day).
+
+**To deploy**: the engine first (the former one has neither `/v1/city` nor `/v1/places`), then the middleware with
+`ENGINES`, which is required: it stops at once without it.
 
 ### What the service depends on
 

@@ -1,12 +1,13 @@
 // Command middleware is the front door of Rendez-vous: it validates the page's requests, applies the limits, asks the
-// routing engine (engine/: the whole method, every time, the trips and the paths) and answers the proposals with Toulouse
-// times (docs/architecture.md): GET /v1/health, POST /v1/proposals and /v1/place; it also keeps the visitors' feedback
-// (POST /v1/feedback).
+// routing engine of the city (engine/: the whole method, every time, the trips and the paths) and answers the proposals with the
+// city's times (docs/architecture.md): GET /v1/health and /v1/cities, then for each city POST /v1/<city>/proposals and
+// /v1/<city>/place, GET /v1/<city>/places; it also keeps the visitors' feedback (POST /v1/feedback).
 //
 // Configuration, by environment variables:
 //
 //	ALLOWED_ORIGINS  comma-separated origins allowed by CORS, e.g. "https://onsevoitou.fr"
-//	ENGINE_URL       the home-made engine (default http://engine:8091, its name on the Docker network backend)
+//	ENGINES          the cities and their engines, e.g. "toulouse=http://engine:8091,lyon=http://engine-lyon:8091": the id
+//	                 of each city's configuration (cities/); the first one is the city of the routes without a city
 //	LISTEN_ADDR      where to listen (default :8080)
 //	FEEDBACK_DIR     where the visitors' feedback is written (POST /v1/feedback); unset or not writable, the feedback is
 //	                 refused as unavailable, the rest works
@@ -63,25 +64,31 @@ func main() {
 	if listenAddr == "" {
 		listenAddr = defaultAddr
 	}
-	engineURL := os.Getenv("ENGINE_URL")
-	if engineURL == "" {
-		engineURL = "http://engine:8091"
-	}
-
 	computations, err := maxComputationsFrom(os.Getenv("MAX_COMPUTATIONS"))
 	if err != nil {
 		logger.Error(err.Error())
 		os.Exit(1)
 	}
-	// The calls to the engine in flight: one per computation running (the engine spreads a request's searches over its
+	// The calls to an engine in flight: one per computation running (the engine spreads a request's searches over its
 	// threads itself)
-	svc := newService(NewEngineClient(engineURL, computations), logger)
+	cities, err := parseEngines(os.Getenv("ENGINES"), computations)
+	if err != nil {
+		logger.Error(err.Error())
+		os.Exit(1)
+	}
+	svc := newService(cities, logger)
+	watching, stopWatching := context.WithCancel(context.Background())
+	defer stopWatching()
+	for _, city := range cities {
+		go city.watch(watching, logger)
+	}
 	svc.slots = make(chan struct{}, computations)
 	logger.Info("computations at once", "max", computations)
 	stopPurge := make(chan struct{})
 	defer close(stopPurge)
 	go svc.limits.purgeEvery(clientsPurgeEvery, stopPurge)
 	go svc.places.purgeEvery(clientsPurgeEvery, stopPurge)
+	go svc.files.purgeEvery(clientsPurgeEvery, stopPurge)
 	go svc.feedbackLimits.purgeEvery(clientsPurgeEvery, stopPurge)
 	if store, err := newFeedbackStore(os.Getenv("FEEDBACK_DIR")); err != nil {
 		logger.Error("feedback disabled", "error", err.Error())

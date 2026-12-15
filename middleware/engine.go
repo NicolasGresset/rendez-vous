@@ -2,12 +2,16 @@ package main
 
 // The client of the home-made engine (engine/, docs/engine.md § The HTTP API), which runs the whole method since
 // 2026-12-14 (docs/architecture.md § The method moves into the engine): the proposals of a question, and the trips to
-// one other place of a proposed zone. The engine counts in seconds from the meeting time: the time zone stays here.
+// one other place of a proposed zone; and what it serves (city.go). The engine counts in seconds from the meeting time: the
+// time zone stays here.
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
+	"strings"
 	"time"
 )
 
@@ -27,9 +31,6 @@ type EngineClient struct {
 func NewEngineClient(base string, parallel int) *EngineClient {
 	return &EngineClient{newJSONClient(base, parallel, errEngine, engineCallTimeout, engineMaxAnswer)}
 }
-
-// engineMeetingTime is the meeting time as the engine reads it, Toulouse time.
-func engineMeetingTime(t time.Time) string { return t.In(toulouse).Format("2006-01-02T15:04") }
 
 // engineParticipant is a participant as the engine reads it: the modes as flags.
 type engineParticipant struct {
@@ -51,7 +52,7 @@ type engineQuestion struct {
 }
 
 func newEngineQuestion(q Question) engineQuestion {
-	e := engineQuestion{MeetingTime: engineMeetingTime(q.MeetingTime), PlaceType: q.PlaceType}
+	e := engineQuestion{MeetingTime: q.MeetingTime.Format(timeLayout), PlaceType: q.PlaceType}
 	for _, p := range q.Participants {
 		e.Participants = append(e.Participants, engineParticipant{Lat: p.Lat, Lon: p.Lon, Walk: p.has(ModeWalk),
 			Transit: p.has(ModeTransit), Bike: p.has(ModeBike), Car: p.has(ModeCar), People: p.People})
@@ -97,7 +98,7 @@ type enginePlace struct {
 	Trips     []*engineTrip `json:"trips"`
 }
 
-// trip is the trip as the page reads it, times in Toulouse time.
+// trip is the trip as the page reads it, in the meeting time's zone, the city's.
 func (t *engineTrip) trip(meeting time.Time) *AnswerTrip {
 	at := func(seconds int) time.Time { return meeting.Add(time.Duration(seconds) * time.Second) }
 	trip := &AnswerTrip{Mode: t.Mode, Seconds: t.Seconds, Travel: t.Travel, Legs: make([]Leg, 0, len(t.Legs))}
@@ -110,6 +111,42 @@ func (t *engineTrip) trip(meeting time.Time) *AnswerTrip {
 			Arrival: at(l.Arrival), Path: l.Path, Line: l.Line, Headsign: l.Headsign, Color: l.Color, Stops: l.Stops})
 	}
 	return trip
+}
+
+// City asks the engine what it serves. Once: the caller asks again regularly.
+func (c *EngineClient) City(ctx context.Context) (*CityInfo, error) {
+	var info CityInfo
+	if err := c.callOnce(ctx, c.get("/v1/city"), &info); err != nil {
+		return nil, err
+	}
+	if err := info.check(); err != nil {
+		return nil, fmt.Errorf("%w: %v", errEngine, err)
+	}
+	return &info, nil
+}
+
+// PlacesFile asks the engine its places file, compressed, and its version.
+func (c *EngineClient) PlacesFile(ctx context.Context) (*placesFile, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	req, err := c.get("/v1/places")(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// Asked by name, the compressed file is given as it is: Go's client would otherwise decompress it by itself
+	req.Header.Set("Accept-Encoding", "gzip")
+	res, err := c.http.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", errEngine, err)
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(res.Body, int64(c.maxAnswer)+1))
+	version := strings.Trim(res.Header.Get("ETag"), `"`)
+	if err != nil || res.StatusCode != http.StatusOK || res.Header.Get("Content-Encoding") != "gzip" || version == "" ||
+		len(body) > c.maxAnswer {
+		return nil, fmt.Errorf("%w: the places file: status %d, %d bytes", errEngine, res.StatusCode, len(body))
+	}
+	return &placesFile{version: version, gzipped: body}, nil
 }
 
 // Proposals asks the engine the proposals of a question.

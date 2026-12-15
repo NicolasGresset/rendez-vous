@@ -21,7 +21,7 @@ func askProposals(t *testing.T, engine *EngineClient, deadline time.Duration, ki
 func askProposalsLogged(t *testing.T, engine *EngineClient, deadline time.Duration, kind, modes string, logs io.Writer) *http.Response {
 	t.Helper()
 	logger := slog.New(slog.NewJSONHandler(logs, nil))
-	svc := newService(engine, logger)
+	svc := newService(citiesOf(t, engine), logger)
 	svc.deadline = deadline
 	handler := newHandler(parseOrigins(siteOrigin), logger, svc)
 	soon := time.Now().In(toulouse).Add(time.Hour).Truncate(15 * time.Minute).Format(timeLayout)

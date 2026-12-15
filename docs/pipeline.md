@@ -106,7 +106,7 @@ flowchart TB
 
     DATA --> SEARCH
     DATA -->|"built into the image"| MW
-    INPUT -->|"POST /v1/proposals"| MW
+    INPUT -->|"POST /v1/{city}/proposals"| MW
     MW -->|"answer"| RESULT
 ```
 
@@ -203,7 +203,7 @@ flowchart TB
     KEEP --> SECOND[("Each proposed zone: its 5 best places;<br/>their transit trips, Engine::trips at once<br/>(arriving by T + 10 min, shortest time from leaving to T or arrival)")]:::api
     SECOND --> FINAL["Score = (mean per person + longest) / 2;<br/>zones best first by their best place"]:::algo
     FINAL --> PATHS[("Street paths of every scored place:<br/>Engine::paths at once, 1 search per participant and mode")]:::api
-    PATHS --> ANSWER["Answer, times from T: proposals, zones (their places,<br/>the others without times), each trip with its legs;<br/>the middleware turns the times into Toulouse time"]:::algo
+    PATHS --> ANSWER["Answer, times from T: proposals, zones (their places,<br/>the others without times), each trip with its legs;<br/>the middleware turns the times into the city's time"]:::algo
 
     ANSWER -.->|"the visitor chooses another place of a zone"| PLACE["POST /v1/place (engine /v1/place): that place's<br/>street times, exact transit, score, paths"]:::algo
 ```
@@ -247,10 +247,11 @@ sequenceDiagram
 | Call | Per computation | Limit |
 |---|---|---|
 | `GET /v1/health` | once per page, at the first use of the form | not logged when it answers |
-| `POST /v1/proposals` | 1 | per client 50 a minute and 1,000 a day (IPv4 address or IPv6 /64); 4 computations at once for the service |
-| `POST /v1/place` | 1 per other place of a zone chosen | per client 300 a minute and 3,000 a day |
+| `POST /v1/{city}/proposals` (the page still asks `/v1/proposals`, the first city's) | 1 | per client 50 a minute and 1,000 a day (IPv4 address or IPv6 /64); 4 computations at once for the service |
+| `POST /v1/{city}/place` (`/v1/place`, the same) | 1 per other place of a zone chosen | per client 300 a minute and 3,000 a day |
+| `GET /v1/cities`, `GET /v1/{city}/places` | not asked by the page yet | places file: per client 60 a minute and 2,000 a day |
 | `POST /v1/feedback` | 1 per feedback sent | per client 10 an hour and 20 a day; body ≤ 512 KB; 2,000 files or 200 MB stored at most |
-| Engine (from the middleware only) | 1 `/v1/proposals` (or `/v1/place`) | 4 calls at once (one per computation), 10 s each, the computation 25 s; a refusal (400) not asked again |
+| Engine of the city (from the middleware only) | 1 `/v1/proposals` (or `/v1/place`); besides, `/v1/city` every minute | 4 calls at once (one per computation), 10 s each, the computation 25 s; a refusal (400) not asked again |
 | Géoplateforme search | 1 per pause while typing (≥ 3 chars) | 50 a second per IP address (IGN, 2026) |
 | Géoplateforme reverse | 1 per "ma position actuelle", map click or drag of a point | 50 a second per IP address, with search (IGN, 2026) |
 

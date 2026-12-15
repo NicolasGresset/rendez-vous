@@ -134,6 +134,12 @@ func (c *jsonClient) callOnce(ctx context.Context, newRequest func(context.Conte
 	return nil
 }
 
+func (c *jsonClient) get(path string) func(context.Context) (*http.Request, error) {
+	return func(ctx context.Context) (*http.Request, error) {
+		return http.NewRequestWithContext(ctx, http.MethodGet, c.base+path, nil)
+	}
+}
+
 func (c *jsonClient) postJSON(path string, payload any) func(context.Context) (*http.Request, error) {
 	return func(ctx context.Context) (*http.Request, error) {
 		body, err := json.Marshal(payload)

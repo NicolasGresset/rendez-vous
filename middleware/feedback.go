@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -40,6 +39,9 @@ const (
 	feedbackTmpPrefix  = ".tmp-"
 )
 
+// wholeEarth is where a participant of a feedback may be. (A NaN, in no box, cannot come from JSON anyway.)
+var wholeEarth = Area{MinLat: -90, MaxLat: 90, MinLon: -180, MaxLon: 180}
+
 // feedbackRequest is the body as sent; state only with the visitor's consent.
 type feedbackRequest struct {
 	Rating  *int                `json:"rating"`
@@ -49,6 +51,7 @@ type feedbackRequest struct {
 }
 
 type feedbackStateInput struct {
+	City         *string            `json:"city"`
 	MeetingTime  *string            `json:"meetingTime"`
 	PlaceType    *string            `json:"placeType"`
 	Participants []participantInput `json:"participants"`
@@ -69,6 +72,7 @@ type Feedback struct {
 // FeedbackState is the page as the visitor saw it: the participants placed (all of them, even fewer than two), and the
 // answers shown, as received from this service.
 type FeedbackState struct {
+	City         string                `json:"city,omitempty"`
 	MeetingTime  string                `json:"meetingTime,omitempty"`
 	PlaceType    PlaceType             `json:"placeType,omitempty"`
 	Participants []FeedbackParticipant `json:"participants"`
@@ -125,11 +129,15 @@ func validateFeedback(req feedbackRequest) (Feedback, *requestError) {
 }
 
 // validateFeedbackState checks the page's state like a question, but leniently: any number of participants up to the
-// maximum, maybe without modes, a meeting time maybe past (the feedback may come later).
+// maximum, maybe without modes, anywhere (being told out of the area is worth a feedback), a meeting time maybe past (the
+// feedback may come later). Nothing here asks the engine: its failure is worth a feedback too.
 func validateFeedbackState(in feedbackStateInput) (*FeedbackState, *requestError) {
 	s := &FeedbackState{Participants: []FeedbackParticipant{}}
+	if in.City != nil {
+		s.City = *in.City // one of the cities served: handleFeedback checks it
+	}
 	if in.MeetingTime != nil {
-		meeting, err := time.ParseInLocation(timeLayout, *in.MeetingTime, toulouse)
+		meeting, err := time.Parse(timeLayout, *in.MeetingTime)
 		if err != nil || meeting.Format(timeLayout) != *in.MeetingTime {
 			return nil, refuse("invalid_time")
 		}
@@ -145,11 +153,8 @@ func validateFeedbackState(in feedbackStateInput) (*FeedbackState, *requestError
 		return nil, refuse("invalid_participants")
 	}
 	for i, p := range in.Participants {
-		if p.Lat == nil || p.Lon == nil || math.IsNaN(*p.Lat) || math.IsNaN(*p.Lon) {
+		if p.Lat == nil || p.Lon == nil || !wholeEarth.contains(*p.Lat, *p.Lon) {
 			return nil, refuseParticipant("invalid_position", i)
-		}
-		if *p.Lat < minLat || *p.Lat > maxLat || *p.Lon < minLon || *p.Lon > maxLon {
-			return nil, refuseParticipant("outside_area", i)
 		}
 		if len(p.Modes) > len(validModes) {
 			return nil, refuseParticipant("invalid_modes", i)
@@ -325,6 +330,14 @@ func (svc *service) handleFeedback(w http.ResponseWriter, r *http.Request) {
 	if refusal != nil {
 		writeRequestError(w, refusal)
 		return
+	}
+	if f.State != nil && len(svc.cities) > 0 {
+		if f.State.City == "" {
+			f.State.City = svc.cities[0].ID // a page opened before the cities
+		} else if svc.city(f.State.City) == nil {
+			writeError(w, http.StatusBadRequest, "unknown_city")
+			return
+		}
 	}
 	key := clientKey(r)
 	if ok, wait := svc.feedbackLimits.allow(key, time.Now()); !ok {

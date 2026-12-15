@@ -24,7 +24,7 @@ const PLACE_TYPES = ['bar', 'cafe', 'restaurant', 'station'];
 let questions = 0;
 async function askProposals(participants, placeType) {
     questions++;
-    const res = await fetch(`${API_URL}/v1/proposals`, {
+    const res = await fetch(`${API_URL}/v1/toulouse/proposals`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': `10.${questions >> 16 & 255}.${questions >> 8 & 255}.${questions & 255}` },
         body: JSON.stringify({ meetingTime: `${DATE}T${SLOT}`, placeType,

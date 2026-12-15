@@ -30,7 +30,8 @@ func ask(t *testing.T, contentType, body string) (Question, *requestError) {
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
-	return readQuestion(httptest.NewRecorder(), req, testNow)
+	info := infoOf(t, cityAnswer("toulouse", "Toulouse", "Europe/Paris", "20261101", "20261209", "v1"))
+	return readQuestion(httptest.NewRecorder(), req, info, testNow)
 }
 
 func TestValidRequest(t *testing.T) {
@@ -164,7 +165,8 @@ func TestProposalsRouteRefusesBadQuestions(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "/v1/proposals", strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()
-		newHandler(parseOrigins(siteOrigin), slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), nil).ServeHTTP(rec, req)
+		handler, _ := proposalsHandler(t)
+		handler.ServeHTTP(rec, req)
 		return rec.Result()
 	}
 	// A meeting time in the near future, whatever the day the test runs

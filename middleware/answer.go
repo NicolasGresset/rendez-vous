@@ -1,13 +1,13 @@
 package main
 
-// The answer of POST /v1/proposals (docs/architecture.md § API contract): complete, so that the page needs no file
+// The answer of POST /v1/{city}/proposals (docs/architecture.md § API contract): complete, so that the page needs no file
 // to show it, and indirect (places and zones in tables, proposals as indices). The engine computes it (engine.go);
 // these types write it for the page, and read it back in a visitor's feedback (feedback.go).
 
 import "time"
 
 type Answer struct {
-	MeetingTime string        `json:"meetingTime"` // as asked, Toulouse time
+	MeetingTime string        `json:"meetingTime"` // as asked, the city's time
 	Proposals   []int         `json:"proposals"`   // indices in Places: each zone's best place, best first
 	Zones       []AnswerZone  `json:"zones"`
 	Places      []AnswerPlace `json:"places"`
@@ -23,7 +23,7 @@ type AnswerZone struct {
 }
 
 type OtherPlace struct {
-	ID       string  `json:"id"` // to ask its trips (POST /v1/place)
+	ID       string  `json:"id"` // to ask its trips (POST /v1/{city}/place)
 	Name     string  `json:"name"`
 	Category string  `json:"category"`
 	Lat      float64 `json:"lat"`
@@ -52,7 +52,7 @@ type AnswerTrip struct {
 	Legs      []Leg      `json:"legs"` // with transit, the journey's; otherwise the street path; empty when the engine had none
 }
 
-// PlaceAnswer is the answer of POST /v1/place: the trips to one other place of a kept zone, chosen in the page.
+// PlaceAnswer is the answer of POST /v1/{city}/place: the trips to one other place of a kept zone, chosen in the page.
 type PlaceAnswer struct {
 	Place PlaceTrips  `json:"place"`
 	Data  DataVersion `json:"data"`

@@ -21,11 +21,18 @@ func TestIntegrationAnswerSizeAndTime(t *testing.T) {
 		engineURL = "http://localhost:8091"
 	}
 	engine := NewEngineClient(engineURL, maxComputations)
-	day := time.Now().In(toulouse)
+	info, err := engine.City(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if places, err := engine.PlacesFile(context.Background()); err != nil || places.version != info.Places {
+		t.Fatalf("places file: %v", err)
+	}
+	day := time.Now().In(info.location)
 	for day.Weekday() != time.Tuesday || !day.After(time.Now()) {
 		day = day.AddDate(0, 0, 1)
 	}
-	meeting := time.Date(day.Year(), day.Month(), day.Day(), 19, 0, 0, 0, toulouse)
+	meeting := time.Date(day.Year(), day.Month(), day.Day(), 19, 0, 0, 0, info.location)
 	groups := map[string][]struct{ Lat, Lon float64 }{
 		"T1": {{43.60331, 1.43941}, {43.6005, 1.4760}, {43.59499, 1.43368}},
 		"Q3": {{43.66843, 1.42896}, {43.58264, 1.34517}, {43.51703, 1.498}, {43.58534, 1.53031}},

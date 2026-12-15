@@ -8,7 +8,6 @@ import (
 	"mime"
 	"net/http"
 	"time"
-	_ "time/tzdata" // the time zone database inside the binary: Toulouse time does not depend on the image
 )
 
 // Limits of the request (docs/architecture.md § API contract).
@@ -21,22 +20,6 @@ const (
 	pastTolerance = 15 * time.Minute
 	timeLayout    = "2006-01-02T15:04"
 )
-
-// The area where positions are accepted: the OpenStreetMap extract the engine routes on (docs/evaluation.md).
-const (
-	minLat, maxLat = 43.32, 43.85
-	minLon, maxLon = 1.10, 1.72
-)
-
-var toulouse = mustLoadLocation("Europe/Paris")
-
-func mustLoadLocation(name string) *time.Location {
-	loc, err := time.LoadLocation(name)
-	if err != nil {
-		panic(err)
-	}
-	return loc
-}
 
 // Mode is a way of travelling of a participant.
 type Mode string
@@ -110,16 +93,16 @@ func refuseParticipant(code string, index int) *requestError {
 	return &requestError{status: http.StatusBadRequest, code: code, participant: &index}
 }
 
-// readQuestion decodes and validates the body of POST /v1/proposals. now is passed in for the tests.
-func readQuestion(w http.ResponseWriter, r *http.Request, now time.Time) (Question, *requestError) {
+// readQuestion decodes and validates the body of POST /v1/{city}/proposals. now is passed in for the tests.
+func readQuestion(w http.ResponseWriter, r *http.Request, city *CityInfo, now time.Time) (Question, *requestError) {
 	var req proposalsRequest
 	if refusal := decodeBody(w, r, &req); refusal != nil {
 		return Question{}, refusal
 	}
-	return validate(req, now)
+	return validate(req, city, now)
 }
 
-// placeRequest is the body of POST /v1/place: the question, and one place of a kept zone (its id, from an answer).
+// placeRequest is the body of POST /v1/{city}/place: the question, and one place of a kept zone (its id, from an answer).
 type placeRequest struct {
 	proposalsRequest
 	Place *string `json:"place"`
@@ -128,14 +111,14 @@ type placeRequest struct {
 // maxPlaceIDLength bounds the place's id before it is looked up (an OpenStreetMap id such as "node/13013557499").
 const maxPlaceIDLength = 64
 
-// readPlaceQuestion decodes and validates the body of POST /v1/place, and bounds the place's id. The engine checks
+// readPlaceQuestion decodes and validates the body of POST /v1/{city}/place, and bounds the place's id. The engine checks
 // the rest (a candidate of a zone of the place type asked): it only looks the id up, never uses it otherwise.
-func readPlaceQuestion(w http.ResponseWriter, r *http.Request, now time.Time) (Question, string, *requestError) {
+func readPlaceQuestion(w http.ResponseWriter, r *http.Request, city *CityInfo, now time.Time) (Question, string, *requestError) {
 	var req placeRequest
 	if refusal := decodeBody(w, r, &req); refusal != nil {
 		return Question{}, "", refusal
 	}
-	q, refusal := validate(req.proposalsRequest, now)
+	q, refusal := validate(req.proposalsRequest, city, now)
 	if refusal != nil {
 		return q, "", refusal
 	}
@@ -172,20 +155,19 @@ func decodeBodyLimited(w http.ResponseWriter, r *http.Request, target any, limit
 	return nil
 }
 
-// validate turns a decoded request into a Question, or refuses it with the first rule broken.
-func validate(req proposalsRequest, now time.Time) (Question, *requestError) {
+// validate turns a decoded request about a city into a Question, or refuses it with the first rule broken.
+func validate(req proposalsRequest, city *CityInfo, now time.Time) (Question, *requestError) {
 	var q Question
 
 	if req.MeetingTime == nil {
 		return q, refuse("invalid_time")
 	}
-	meeting, err := time.ParseInLocation(timeLayout, *req.MeetingTime, toulouse)
+	meeting, err := time.ParseInLocation(timeLayout, *req.MeetingTime, city.location)
 	// Formatting back must give the same text: refuses a time that does not exist (the hour skipped in spring)
 	if err != nil || meeting.Format(timeLayout) != *req.MeetingTime || meeting.Minute()%15 != 0 {
 		return q, refuse("invalid_time")
 	}
-	// The end of the imported timetable is not known yet: until then, 30 days ahead
-	if meeting.Before(now.Add(-pastTolerance)) || meeting.After(now.Add(30*24*time.Hour)) {
+	if meeting.Before(now.Add(-pastTolerance)) || !city.covers(meeting) {
 		return q, refuse("time_out_of_range")
 	}
 	q.MeetingTime = meeting
@@ -202,7 +184,7 @@ func validate(req proposalsRequest, now time.Time) (Question, *requestError) {
 		if p.Lat == nil || p.Lon == nil || math.IsNaN(*p.Lat) || math.IsNaN(*p.Lon) {
 			return q, refuseParticipant("invalid_position", i)
 		}
-		if *p.Lat < minLat || *p.Lat > maxLat || *p.Lon < minLon || *p.Lon > maxLon {
+		if !city.StartArea.contains(*p.Lat, *p.Lon) {
 			return q, refuseParticipant("outside_area", i)
 		}
 		if len(p.Modes) == 0 || len(p.Modes) > len(validModes) {

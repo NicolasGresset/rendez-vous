@@ -21,7 +21,7 @@ func feedbackHandler(t *testing.T) (http.Handler, *service, *bytes.Buffer) {
 	t.Helper()
 	logs := &bytes.Buffer{}
 	logger := slog.New(slog.NewTextHandler(logs, nil))
-	svc := newService(nil, logger)
+	svc := newService(citiesOf(t, nil), logger)
 	store, err := newFeedbackStore(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -142,6 +142,28 @@ func TestFeedbackWithTheWholeStateIsStored(t *testing.T) {
 	}
 }
 
+// The city of the feedback: the one sent, else the first served (a page opened before the cities). A participant out of
+// its area is kept: the visitor may write about it.
+func TestFeedbackCity(t *testing.T) {
+	handler, svc, _ := feedbackHandler(t)
+	lyon := &City{ID: "lyon"} // its engine never answered: the feedback does not need it
+	svc.cities = append(svc.cities, lyon)
+	for sent, want := range map[string]string{"": "toulouse", `"city":"lyon",`: "lyon", `"city":"toulouse",`: "toulouse"} {
+		body := `{"rating":3,"phone":false,"state":{` + sent + `"participants":[{"lat":48.85,"lon":2.35,"modes":[],"people":1}]}}`
+		if res := postFeedback(handler, body, "203.0.113.7"); res.StatusCode != http.StatusOK {
+			t.Fatalf("%q: status %d", sent, res.StatusCode)
+		}
+		f := stored(t, svc)[0]
+		if f.State.City != want || f.State.Participants[0].Lat != 48.85 {
+			t.Errorf("%q: stored %+v", sent, f.State)
+		}
+		entries, _ := os.ReadDir(svc.feedback.dir)
+		for _, e := range entries {
+			os.Remove(filepath.Join(svc.feedback.dir, e.Name()))
+		}
+	}
+}
+
 func TestFeedbackWithoutStateNorRating(t *testing.T) {
 	handler, svc, _ := feedbackHandler(t)
 	if res := postFeedback(handler, `{"comment":"Les icônes sont trop petites","phone":false}`, "203.0.113.7"); res.StatusCode != http.StatusOK {
@@ -168,7 +190,8 @@ func TestFeedbackRefusals(t *testing.T) {
 		{"no phone", `{"rating":3}`, "invalid_json"},
 		{"unknown field", `{"rating":3,"phone":false,"email":"x@y.z"}`, "invalid_json"},
 		{"unknown field in the answer", `{"rating":3,"phone":false,"state":{"participants":[],"answer":{"html":"<b>"}}}`, "invalid_json"},
-		{"outside the area", `{"rating":3,"phone":false,"state":{"participants":[{"lat":48.85,"lon":2.35,"modes":[],"people":1}]}}`, "outside_area"},
+		{"out of the Earth", `{"rating":3,"phone":false,"state":{"participants":[{"lat":148.85,"lon":2.35,"modes":[],"people":1}]}}`, "invalid_position"},
+		{"a city not served", `{"rating":3,"phone":false,"state":{"city":"paris","participants":[]}}`, "unknown_city"},
 		{"unknown mode", `{"rating":3,"phone":false,"state":{"participants":[{"lat":43.6,"lon":1.44,"modes":["plane"],"people":1}]}}`, "invalid_modes"},
 		{"no people", `{"rating":3,"phone":false,"state":{"participants":[{"lat":43.6,"lon":1.44,"modes":[]}]}}`, "invalid_people"},
 		{"bad time", `{"rating":3,"phone":false,"state":{"meetingTime":"demain","participants":[]}}`, "invalid_time"},
