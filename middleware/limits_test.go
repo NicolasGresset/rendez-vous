@@ -53,18 +53,18 @@ func TestTheLimitOfTheMinute(t *testing.T) {
 	}
 }
 
-func TestHundredADay(t *testing.T) {
+func TestTheLimitOfTheDay(t *testing.T) {
 	l := newRateLimiter(perMinute, time.Minute, perDay)
 	start := time.Date(2026, 11, 8, 0, 0, 0, 0, time.UTC)
 	for k := 0; k < perDay; k++ {
-		if ok, _ := l.allow("a", start.Add(time.Duration(k)*10*time.Minute)); !ok {
+		if ok, _ := l.allow("a", start.Add(time.Duration(k)*time.Minute)); !ok {
 			t.Fatalf("computation %d refused", k+1)
 		}
 	}
-	last := start.Add(perDay * 10 * time.Minute)
+	last := start.Add(perDay * time.Minute)
 	ok, wait := l.allow("a", last)
-	if ok || wait != 24*time.Hour-perDay*10*time.Minute {
-		t.Errorf("101st in the day: %v, wait %v", ok, wait)
+	if ok || wait != 24*time.Hour-perDay*time.Minute {
+		t.Errorf("one too many in the day: %v, wait %v", ok, wait)
 	}
 	if ok, _ := l.allow("a", start.Add(24*time.Hour)); !ok {
 		t.Error("refused once the first is a day old")

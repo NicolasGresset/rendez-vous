@@ -345,7 +345,7 @@ limit decided 2026-11-03). The body is the question plus `"place": "<id>"`; the 
 looked up among the candidates loaded, and must be a place of a zone of the type asked, else `400 invalid_place`. The
 answer: `{"place": {id, name, category, lat, lon, reachable, score, trips}, "data"}`; unlike a proposal, someone may
 not reach the place: then `reachable` is false, `score` absent and that participant's trip `null`. Same validation,
-deadline, errors and computations at once as the proposals, but its own quotas per client: 30 a minute, 300 a day
+deadline, errors and computations at once as the proposals, but its own quotas per client: 300 a minute, 3,000 a day
 (a visitor may look at several places in a row). Measured from outside on the server (2026-11-08, 3 participants, restaurants): the proposals 2.67 s, 7.6 KB; one other place 0.22 s, 1.7 KB.
 
 
@@ -357,7 +357,7 @@ reach further.
 
 | Threat | Protection |
 |---|---|
-| Abuse by one client | **50 computations a minute and 100 a day** per client (a computation = one `POST /v1/proposals`, the whole chain), counted per IPv4 address and per **IPv6 /64** (one subscriber has a whole /64, so per address would be trivial to bypass); a `429` with the delay, shown as a clear message in French |
+| Abuse by one client | **50 computations a minute and 1,000 a day** per client (a computation = one `POST /v1/proposals`, the whole chain), counted per IPv4 address and per **IPv6 /64** (one subscriber has a whole /64, so per address would be trivial to bypass); a `429` with the delay, shown as a clear message in French |
 | Saturation, even by legitimate users | **At most 4 computations at once**; a request finding them busy waits up to ~5 s, then gets a `503` with a delay; timeouts on each computation and each MOTIS call. No daily ceiling for the whole service (the load test of 2026-11-12 led to keeping the limits as they are) |
 | Huge or slow requests | Body ≤ 16 KB (Caddy and Go; 512 KB for a feedback, which may carry an answer), header read timeouts |
 | Crafted input | The strict contract above; JSON decoding refusing unknown fields; errors expose nothing internal |
@@ -369,13 +369,14 @@ reach further.
 - Implemented 2026-11-08 (`middleware/limits.go`): the client is the last address of `X-Forwarded-For` (set by Caddy
   from the connection; only Caddy reaches the middleware), an IPv4 address or an IPv6 /64, an IPv4 address written as
   IPv6 counted as IPv4; requests without a readable address share one count. Rolling windows: at most 50 computations
-  in 60 s and 100 in 24 h, counted when a valid question starts computing (an invalid one costs nothing; one refused
+  in 60 s and 1,000 in 24 h, counted when a valid question starts computing (an invalid one costs nothing; one refused
   as busy is not counted). Refused: `429 {"error": "rate_limited", "retryAfter": s}` and a `Retry-After` header, the
   wait being until the oldest computation leaves the window. Busy: 4 computations at once (`MAX_COMPUTATIONS` to change it, for a load
   test; the calls to the engine at once follow); a request waits up to
   5 s for a place, then `503 {"error": "busy", "retryAfter": 10}`. Memory bounded: clients without a computation for
   a day are forgotten every 10 min, and at most 100,000 clients are remembered (beyond, new ones are refused as busy).
-- **50 a minute rather than 5** (decided by the user 2026-12-15, before sharing the tool widely): several people behind one
+- **Every limit per client times ten** (50 computations a minute and 1,000 a day rather than 5 and 100, 300 places a minute
+  and 3,000 a day rather than 30 and 300; decided by the user 2026-12-15, before sharing the tool widely): several people behind one
   address (an office, a campus, a mobile operator) share its count, and 5 blocked them together. The 5 dated from MOTIS,
   ~60 computations a minute in all; the engine does ~3,000 (§ Load test after the engine's audit), so one client at its limit takes
   under 2 %. The 4 computations at once still protect the service.

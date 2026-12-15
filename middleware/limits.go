@@ -1,9 +1,9 @@
 package main
 
-// The limits of POST /v1/proposals (docs/architecture.md § Security of the API): per client, 50 computations a
-// minute and 100 a day; for the whole service, 4 computations at once, a request finding them busy waiting a few seconds
-// for a place. 50 a minute rather than 5 since 2026-12-15: people behind one address
-// (an office, a mobile operator) share its count.
+// The limits of POST /v1/proposals (docs/architecture.md § Security of the API): per client, 50 computations a minute
+// and 1,000 a day; for the whole service, 4 computations at once, a request finding them busy waiting a few seconds
+// for a place. Ten times the first ones since 2026-12-15: people behind one address (an office, a mobile operator)
+// share its count.
 
 import (
 	"net"
@@ -16,9 +16,9 @@ import (
 
 const (
 	perMinute         = 50 // computations (POST /v1/proposals) per client
-	perDay            = 100
-	placesPerMinute   = 30 // single places (POST /v1/place): lighter, and a visitor may look at several in a row
-	placesPerDay      = 300
+	perDay            = 1000
+	placesPerMinute   = 300 // single places (POST /v1/place): lighter, and a visitor may look at several in a row
+	placesPerDay      = 3000
 	maxComputations   = 4               // at once, for the whole service
 	computationWait   = 5 * time.Second // a request finding them busy waits this long for a place
 	busyRetrySeconds  = 10              // then is told to come back after this

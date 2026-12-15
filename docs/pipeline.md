@@ -247,8 +247,8 @@ sequenceDiagram
 | Call | Per computation | Limit |
 |---|---|---|
 | `GET /v1/health` | once per page, at the first use of the form | not logged when it answers |
-| `POST /v1/proposals` | 1 | per client 50 a minute and 100 a day (IPv4 address or IPv6 /64); 4 computations at once for the service |
-| `POST /v1/place` | 1 per other place of a zone chosen | per client 30 a minute and 300 a day |
+| `POST /v1/proposals` | 1 | per client 50 a minute and 1,000 a day (IPv4 address or IPv6 /64); 4 computations at once for the service |
+| `POST /v1/place` | 1 per other place of a zone chosen | per client 300 a minute and 3,000 a day |
 | `POST /v1/feedback` | 1 per feedback sent | per client 10 an hour and 20 a day; body ≤ 512 KB; 2,000 files or 200 MB stored at most |
 | Engine (from the middleware only) | 1 `/v1/proposals` (or `/v1/place`) | 4 calls at once (one per computation), 10 s each, the computation 25 s; a refusal (400) not asked again |
 | Géoplateforme search | 1 per pause while typing (≥ 3 chars) | 50 a second per IP address (IGN, 2026) |
