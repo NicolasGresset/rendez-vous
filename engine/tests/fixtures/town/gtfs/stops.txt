@@ -1,0 +1,16 @@
+stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station
+SA,Capitole,43.6001,1.4405,1,
+SA1,Capitole quai 1,43.6001,1.4404,0,SA
+SA2,Capitole bus,43.6002,1.4406,0,SA
+SB,Place,43.6001,1.4450,1,
+SB1,Place,43.6001,1.4449,0,SB
+SC,Tram seul,43.6001,1.4470,1,
+SC1,Tram seul,43.6001,1.4470,0,SC
+SD,Sans passage,43.6001,1.4475,1,
+E1,Église,43.6000,1.4480,0,
+E2,Eglise,43.6004,1.4480,0,
+E3,Église,43.6000,1.4400,0,
+P1,PLACE,43.6002,1.4452,0,
+N1,Jamais,43.6001,1.4480,0,
+F1,Loin,43.6001,1.4600,0,
+E4,Église,43.6008,1.4480,0,

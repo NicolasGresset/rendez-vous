@@ -505,6 +505,25 @@ impl Feed {
     }
 }
 
+/// The stations of an unzipped feed (`location_type` 1), in the file's order: what groups the
+/// stops, which `Feed` alone does not need.
+pub fn stations(dir: &Path) -> Result<Vec<Stop>> {
+    let mut stations = Vec::new();
+    read_table(dir, "stops.txt", true, |row| {
+        if row.optional("location_type") == "1" {
+            stations.push(Stop {
+                id: row.get("stop_id")?.to_string(),
+                name: row.get("stop_name")?.to_string(),
+                lat: row.number("stop_lat")?,
+                lon: row.number("stop_lon")?,
+                station: String::new(),
+            });
+        }
+        Ok(())
+    })?;
+    Ok(stations)
+}
+
 /// The first and last of some days.
 fn span<'a>(days: impl Iterator<Item = &'a Date> + Clone) -> Option<(Date, Date)> {
     Some((*days.clone().min()?, *days.max()?))

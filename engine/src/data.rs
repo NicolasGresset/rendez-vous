@@ -18,6 +18,10 @@ use crate::city::City;
 use crate::engine::Engine;
 use crate::{Error, Result};
 
+/// The streets of a version, and its places.
+pub const OSM: &str = "osm.pbf";
+pub const PLACES: &str = "places.json";
+
 /// Loads the engine of a city on one version of its data.
 pub fn load(city: &Path, version: &Path) -> Result<Engine> {
     // First, being read at once: a mistake in it is said without waiting for the rest
@@ -28,12 +32,7 @@ pub fn load(city: &Path, version: &Path) -> Result<Engine> {
         .map(|feed| version.join("gtfs").join(&feed.id))
         .collect();
     let feeds: Vec<&Path> = feeds.iter().map(PathBuf::as_path).collect();
-    Engine::load(
-        city,
-        &version.join("osm.pbf"),
-        &feeds,
-        &version.join("places.json"),
-    )
+    Engine::load(city, &version.join(OSM), &feeds, &version.join(PLACES))
 }
 
 /// The link to the version served, and the version it gave last.

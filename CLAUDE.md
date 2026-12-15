@@ -32,19 +32,19 @@ This file is excluded from the deployment (`.vercelignore`) but versioned on Git
   <YYYYMMDD> [HH:MM HH:MM]`), builds the walking graph from OSM (reduced to its intersections since 2026-12-14, the same costs) and the walks between stops and from places to stops
   (`walks <osm.pbf> <gtfs-dir> <places.json> [<stop> <stop>]`, measures in `docs/engine.md`), and Connection Scan at a fixed
   departure (`route <osm.pbf> <gtfs-dir> <YYYYMMDD> <HH:MM> <lat,lon> <lat,lon>`) and the profile of one participant toward
-  every place (`profile <osm.pbf> <gtfs-dir> <places.json> <YYYYMMDD> <HH:MM> <lat,lon> [category or place id]`); `zone-walks <osm.pbf> <places.json> <seconds>` (of `engine`)
-  the walks between candidate places, which `scripts/build-zones.js <osm.pbf>` runs through cargo (2026-12-14: the zones no longer need
-  MOTIS; 5 min at the engine's 5 km/h, the zones grew a little; the article's zone figures still show MOTIS's); `oracle …`
+  every place (`profile <osm.pbf> <gtfs-dir> <places.json> <YYYYMMDD> <HH:MM> <lat,lon> [category or place id]`); `zone-walks <osm.pbf> <places.json> <seconds>`
+  the walks between candidate places, for the article's figures (`scripts/zones-steps.js`). The zones (5 min at the engine's 5 km/h since
+  2026-12-14, MOTIS's before, which the article still shows) are made by `engine update` since 2026-12-15 (`src/build/zones.rs`); `oracle …`
   compares with the MOTIS oracle of `scripts/eval/kesako.js`, `bench …` times a request of k people (one pass for the group,
   `csa::profiles_of_group`); results in `docs/engine.md`; split 2026-12-15 in two programs: `engine` (the service: `src/main.rs`, `src/server.rs`, `src/client.rs`) and `measure` (`src/bin/measure/`: `stats`, `walks`, `route`, `profile`, `oracle`, `bench`; not in the image); since 2026-12-14 a day's connections are listed once and kept (`csa::Day`, the last 3 days),
   and a request's bike and car searches run beside its walks and transit scan (`docs/engine.md` § The day's connections kept). `serve <city.toml> <data-folder> [address:port]` (2026-12-10; the city's configuration since 2026-12-15: `cities/*.toml`, every field in `cities/README.md`, `src/city.rs`, told to clients by `GET /v1/city`): the
   HTTP API for the middleware (`src/api.rs`, `src/engine.rs`: `GET /v1/health`, times in seconds
-  from the meeting time; port 8091; the data folder's `current` link looked at every minute, a new version taken without a restart, `src/data.rs`, `src/live.rs`, 2026-12-15 (`/v1/reload` before); `engine update <city.toml> <data-folder> [--force | --every 3d]` (2026-12-15, `src/update.rs`, `src/fetch.rs`) downloads and checks the timetables and makes that new version, the OSM extract and places laid by hand in `incoming/` until it prepares them too; **the server's compose file and `engine-update` still have the former layout: change them before deploying this engine**; `POST /v1/proposals` and `/v1/place`: the whole method, moved from the middleware 2026-12-14, `src/method.rs`, answers checked byte for byte against the former chain; deployed 2026-12-14; `/v1/times` and `/v1/paths` removed 2026-12-15, `POST /v1/trips` kept for the checks of the server's nightly `engine-update` only). Since 2026-12-13 the middleware
+  from the meeting time; port 8091; the data folder's `current` link looked at every minute, a new version taken without a restart, `src/data.rs`, `src/live.rs`, 2026-12-15 (`/v1/reload` before); `engine update <city.toml> <data-folder> [--force | --every 3d]` (2026-12-15, `src/update.rs`, `src/fetch.rs`) downloads and checks the timetables and makes that new version, its streets, places and zones too (`src/build/`, every 30 days or with `--places`, from Geofabrik's extract and the IGN's addresses; no more Node, osmium nor `regenerate-places.sh`; checked identical byte for byte, `docs/engine.md` § The streets and places); **the server's compose file and `engine-update` still have the former layout: change them before deploying this engine**; `POST /v1/proposals` and `/v1/place`: the whole method, moved from the middleware 2026-12-14, `src/method.rs`, answers checked byte for byte against the former chain; deployed 2026-12-14; `/v1/times` and `/v1/paths` removed 2026-12-15, `POST /v1/trips` kept for the checks of the server's nightly `engine-update` only). Since 2026-12-13 the middleware
   calls it for walk and transit, and bike and car since 2026-12-13 (`middleware/engine.go`, `ENGINE_URL`; and the street paths, the transit walks along the streets too: the service no longer calls MOTIS; car graph reduced to its largest strongly connected part; method (a): the zones kept,
   no fallback on MOTIS), checked locally by the integration tests (they need `ENGINE_URL`, default localhost:8091, and no MOTIS; the local MOTIS of
   `~/motis/kesako/data`, the oracle, listens on 8081 and has `onetomany_max_many: 4000`); image by `.github/workflows/engine.yml` (`engine/Dockerfile`, glibc on distroless `cc`: musl was 15-20 % slower), data in
   a folder of `vm` prepared by the nightly `engine-update` (MOTIS removed from the server 2026-12-13; `~/repos/home-server`, runbook « Moteur »); deployed 2026-12-13 (the nightly metro check moved from D+21 to D+10 that day: Tisséo's feed had the metro only until 31 December). Tisséo's `transfers.txt` is used over our walks (`csa::Changes`); `<gtfs-dir>` may list several feeds (`gtfs,sncf`, regional trains, 2026-12-14). Dependencies `csv`, `osmpbf`,
-  `serde`, `serde_json`, `tiny_http`, `sha2`, `toml`, `ureq`, `zip`. Rust from rustup here (1.100, `~/.cargo/bin` ahead of Debian's 1.75 in fish's PATH;
+  `serde`, `serde_json`, `tiny_http`, `sha2`, `toml`, `ureq`, `zip`, `flate2`, `unicode-normalization`. Rust from rustup here (1.100, `~/.cargo/bin` ahead of Debian's 1.75 in fish's PATH;
   a Bash tool may need `PATH=$HOME/.cargo/bin:$PATH`): `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `cargo test`;
   CI since 2026-12-13 (`.github/workflows/engine.yml`: fmt, clippy, tests, then the image on `main`). Excluded from Vercel. The user learns Rust with it: explain its idioms as they come.
 - `middleware/` (2026-11-07): the server side in Go, which the page calls (`docs/architecture.md`); since 2026-12-14 the front door only (validation, limits, CORS, deadline, feedback, Toulouse times), one engine call per computation, no places file (deploy the engine first); `gofmt`, `go vet`, `go test` and,
@@ -100,8 +100,8 @@ This file is excluded from the deployment (`.vercelignore`) but versioned on Git
   the whole file, on 10 fixed groups x 3 mode configurations, with exact times from a **local MOTIS** (`~/motis`, Tisséo GTFS + OSM extract, port
   8080, setup in the doc; no quota). Oracle files in `~/motis/eval`. Shared helpers: `common.js`. `baseline.js` asks a local middleware
   (`API_URL`, default port 8090) through the API, which refuses a past date: build the oracle for a date to come in a directory of its own (`EVAL_DATE`, `EVAL_DIR`).
-- `docs/`, `scripts/`, `data/README.md` (sources, ODbL licence of the places file) and
-  `data/tisseo-area.json` (input of the places build) are not deployed.
+- `docs/`, `scripts/`, `data/README.md` (sources, ODbL licence of the places file)
+  are not deployed.
 
 ## The tool (`index.html`, `js/`)
 
@@ -119,8 +119,8 @@ Proposes 3 meeting places for a meeting time with a fixed late tolerance (10 min
   Candidates: `amenity=bar`, `pub`, `biergarten`, `cafe`, `restaurant`, `metro`, `bus` (only they keep an `id`); the rest is
   for the address search. Address split into street / postcode / city (normalized at generation),
   `addrSrc` (index in the `addressSources` table), `near`; `aliases` and `oldNames` apart. Same name within 300 m = one place (bar > restaurant
-  > …). Rules and fields: `docs/pipeline.md` § 6. Rebuilt from scratch by
-  `scripts/regenerate-places.sh` (download + osmium + `scripts/build-places.js`; output reproducible). ~3.1 MB raw, ~325 KB at the highest brotli level but ~490 KB as Vercel serves it (measured 2026-10-30), loaded once the page is shown (window load).
+  > …). Rules and fields: `docs/pipeline.md` § 6. Made by `engine update`; this one is the page's copy of a `places.json`
+  (they may differ until the API serves the places). ~3.1 MB raw, ~325 KB at the highest brotli level but ~490 KB as Vercel serves it (measured 2026-10-30), loaded once the page is shown (window load).
 - Local search: scored over name, aliases, oldNames, category label + synonyms, city; weights and bonuses
   are constants in `search.js` (`SEARCH_WEIGHTS`…), doc § 2. Typos (2026-10-30): 1 from 4 letters,
   2 from 8 (Damerau, start of a word), quality 1 only where the place has no exact / prefix match,
@@ -170,7 +170,7 @@ Target architecture (stated by the user, 2026-11-03): Transitous and Tisséo go 
    middleware (validation, candidates, use of the precomputed zones, calls to MOTIS, score) answers the proposals. Written
    in **Go**, new to the user (who knows Python well, C and C++ fairly, Rust a little), so explain Go as it comes; not
    JavaScript (not mastered), the former page's engines were rewritten there, and `scripts/eval` goes
-   through the API. Zones stay built offline (`scripts/build-zones.js`), the middleware loads the data file. A home-made
+   through the API. Zones stay built offline (by `engine update`). A home-made
    engine, if any, is a separate service in its own language. Precomputation while positions are entered: later, needs a
    session id (and consent, `legal.html`).
    API contract (decided by the user 2026-11-07, documented in `docs/pipeline.md`): `POST /v1/proposals`
@@ -321,7 +321,7 @@ Tisséo network only (no TER / liO), departure time only.
   exact. Cafés and restaurants get zones the same way. The geometric median was measured worse on the
   équitable score, not adopted. The page proposes each zone's best place, its zone as context, no address (stated by
   the user), the zone's other places folded and selectable, also as small grey pins for the zone of the chosen place
-  only, whose proposal stays pressed. `zone` + `zones` table in the data file (`scripts/build-zones.js`), measured by
+  only, whose proposal stays pressed. `zone` + `zones` table in the data file (`engine/src/build/zones.rs`), measured by
   `scripts/eval/zones.js`; the method runs in the middleware.
 - Place types (decided 2026-11-02): 4 chips, stations, bars (`amenity=bar`, `pub`, `biergarten`: the Black
   Lion, a pub, was missing), cafés (`amenity=cafe`, apart after seeing Starbucks proposed at 19:00),

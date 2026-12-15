@@ -3,14 +3,12 @@
 //! - `engine serve <city.toml> <data-folder> [address:port]`: the HTTP API (`api.rs`) for the city
 //!   described (`city.rs`), on the data of its folder (`data.rs`), taking a new version when there
 //!   is one; on 127.0.0.1:8091 by default.
-//! - `engine update <city.toml> <data-folder> [--force]`: downloads the city's timetables, checks them
-//!   and makes a new version of them in the folder (`update.rs`); `--force` takes a timetable whose
-//!   comparison with the one served is refused. `NOTIFY_URL`, in the environment, is the address of a
-//!   monitoring service told how it went (`fetch::notify`).
+//! - `engine update <city.toml> <data-folder> [--places] [--force]`: downloads the city's timetables and,
+//!   when those served are a month old or with `--places`, OpenStreetMap's extract, for its streets
+//!   and places (`build`); checks them and makes a new version of them in the folder (`update.rs`).
+//!   `--force` takes what is refused when compared with the version served. `NOTIFY_URL`, in the
+//!   environment, is the address of a monitoring service told how it went (`fetch::notify`).
 //! - `engine update <city.toml> <data-folder> --every <12h|3d>`: the same again and again, without end.
-//! - `engine zone-walks <osm.pbf> <places.json> <seconds>`: the walks of at most that many seconds
-//!   between the candidate places, as JSON on the standard output (`places::walks_between_places`),
-//!   for the zones of `scripts/build-zones.js`; what it did on the error output.
 //! - `engine health [address:port]`: exits 0 when the service there answers `GET /v1/health` with 200
 //!   (127.0.0.1:8091 by default). Docker's health check: the image has no shell nor HTTP client.
 //!
@@ -21,16 +19,16 @@ use std::process::{Command, ExitCode};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use engine::build::{self, addresses::Ign};
 use engine::city::City;
 use engine::date::Date;
 use engine::update::{self, Update};
-use engine::walk::Graph;
-use engine::{client, data, fetch, osm, places, server, Error, Result};
+use engine::{client, data, fetch, server, Error, Result};
 
 const USAGE: &str = "usage:
   engine serve <city.toml> <data-folder> [address:port]
-  engine update <city.toml> <data-folder> [--force | --every <12h|3d>]
-  engine zone-walks <osm.pbf> <places.json> <seconds>
+  engine update <city.toml> <data-folder> [--places] [--force]
+  engine update <city.toml> <data-folder> --every <12h|3d>
   engine health [address:port]";
 
 /// Where the service listens, and is asked, when no address is given.
@@ -45,10 +43,12 @@ fn main() -> ExitCode {
     let outcome = match args.as_slice() {
         ["serve", city, folder] => serve(city, folder, ADDRESS),
         ["serve", city, folder, address] => serve(city, folder, address),
-        ["update", city, folder] => update_once(city, folder, false),
-        ["update", city, folder, "--force"] => update_once(city, folder, true),
         ["update", city, folder, "--every", period] => update_every(city, folder, period),
-        ["zone-walks", osm, places, seconds] => zone_walks(osm, places, seconds),
+        ["update", city, folder, options @ ..]
+            if options.iter().all(|o| ["--places", "--force"].contains(o)) =>
+        {
+            update_once(city, folder, options)
+        }
         ["health"] => client::health(ADDRESS),
         ["health", address] => client::health(address),
         _ => Err(Error::new(USAGE)),
@@ -72,16 +72,28 @@ fn serve(city: &str, folder: &str, address: &str) -> Result<()> {
     )
 }
 
-fn update_once(city: &str, folder: &str, force: bool) -> Result<()> {
+fn update_once(city: &str, folder: &str, options: &[&str]) -> Result<()> {
     let start = Instant::now();
     let city_file = Path::new(city);
     let outcome = City::load(city_file).and_then(|city| {
         Update {
             city: &city,
             folder: Path::new(folder),
-            force,
+            force: options.contains(&"--force"),
+            places: options.contains(&"--places"),
             today: Date::today(),
             download: &fetch::download,
+            build: &|region, version| {
+                build::build(
+                    &city,
+                    region,
+                    &version.join("gtfs").join(&city.gtfs[0].id),
+                    Date::today(),
+                    &Ign,
+                    &version.join(data::OSM),
+                    &version.join(data::PLACES),
+                )
+            },
             load: &|version| data::load(city_file, version).map(drop),
         }
         .run()
@@ -135,24 +147,4 @@ fn notify(problem: Option<&str>) {
     if let Some(url) = std::env::var("NOTIFY_URL").ok().filter(|u| !u.is_empty()) {
         fetch::notify(&url, problem);
     }
-}
-
-fn zone_walks(osm_path: &str, places_path: &str, seconds: &str) -> Result<()> {
-    let seconds: u32 = seconds
-        .parse()
-        .map_err(|_| Error::new(format!("not a number of seconds: {seconds}\n{USAGE}")))?;
-    let start = Instant::now();
-    let network = osm::read(Path::new(osm_path))?;
-    let graph = Graph::new(&network.points, &network.segments);
-    drop(network);
-    let targets = places::load_targets(Path::new(places_path))?;
-    let walks = places::walks_between_places(&graph, &targets, seconds);
-    eprintln!(
-        "walks of at most {seconds} s between {} places, {} of them reaching another, in {:.1} s",
-        targets.len(),
-        walks.as_object().map_or(0, |o| o.len()),
-        start.elapsed().as_secs_f64()
-    );
-    println!("{walks}");
-    Ok(())
 }

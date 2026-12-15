@@ -16,6 +16,9 @@
 //! - `measure bench <osm.pbf> <gtfs-dirs> <places.json> <groups.json> <YYYYMMDD> <HH:MM> <category> <k>`:
 //!   the work of a request for k participants on foot and transit (the people of the groups taken
 //!   k at a time), each participant scanned alone, then all in one pass.
+//! - `measure zone-walks <osm.pbf> <places.json> <seconds>`: the walks of at most that many seconds
+//!   between the candidate places, as JSON on the standard output, for the figures of
+//!   `scripts/zones-steps.js`; what it did on the error output.
 //!
 //! `<gtfs-dirs>`: one unzipped feed, or several separated by commas, the network's first
 //! (`gtfs/,sncf/`: Tisséo's, then the SNCF's cut to its area; `Feed::load_all`).
@@ -34,6 +37,7 @@ const USAGE: &str = "usage:
   measure profile <osm.pbf> <gtfs-dirs> <places.json> <YYYYMMDD> <HH:MM> <lat,lon> [category]
   measure oracle <osm.pbf> <gtfs-dirs> <places.json> <groups.json> <oracle-dir> <YYYYMMDD> <HH:MM>
   measure bench <osm.pbf> <gtfs-dirs> <places.json> <groups.json> <YYYYMMDD> <HH:MM> <category> <k>
+  measure zone-walks <osm.pbf> <places.json> <seconds>
 <gtfs-dirs>: unzipped feeds separated by commas, the network's first";
 
 fn main() -> ExitCode {
@@ -57,6 +61,7 @@ fn main() -> ExitCode {
         ["bench", osm, gtfs, places, groups, date, time, category, k] => {
             compare::bench(osm, gtfs, places, groups, date, time, category, k)
         }
+        ["zone-walks", osm, places, seconds] => network::zone_walks(osm, places, seconds),
         _ => Err(USAGE.to_string()),
     };
     match outcome {

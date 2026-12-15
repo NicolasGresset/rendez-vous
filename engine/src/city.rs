@@ -8,7 +8,7 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{Error, Result};
 
@@ -35,7 +35,7 @@ pub struct City {
 }
 
 /// A kind of stop proposed as a meeting place.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Station {
     Metro,
@@ -43,7 +43,7 @@ pub enum Station {
 }
 
 /// A box, in degrees.
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Area {
     pub min_lat: f64,
@@ -62,6 +62,10 @@ pub struct Gtfs {
 }
 
 impl Area {
+    pub fn contains(&self, lat: f64, lon: f64) -> bool {
+        (self.min_lat..=self.max_lat).contains(&lat) && (self.min_lon..=self.max_lon).contains(&lon)
+    }
+
     /// The area and `MARGIN` around it, to the millionth of a degree (43.42 − 0.1 is not exactly
     /// 43.32 in binary).
     pub fn with_margin(&self) -> Area {
@@ -185,13 +189,6 @@ mod tests {
         let around = city.area.with_margin();
         assert_eq!((around.min_lat, around.max_lat), (43.32, 43.85));
         assert_eq!((around.min_lon, around.max_lon), (1.10, 1.72));
-        // The area the places file is built on (scripts/build-places.js)
-        let text = std::fs::read_to_string(repository_file("data/tisseo-area.json")).unwrap();
-        let built: serde_json::Value = serde_json::from_str(&text).unwrap();
-        assert_eq!(built["minLat"], city.area.min_lat);
-        assert_eq!(built["maxLat"], city.area.max_lat);
-        assert_eq!(built["minLon"], city.area.min_lon);
-        assert_eq!(built["maxLon"], city.area.max_lon);
         assert_eq!(city.gtfs[0].id, "tisseo");
     }
 

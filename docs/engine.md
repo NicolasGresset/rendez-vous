@@ -83,9 +83,9 @@ Proposed order: (a) first, simplest, and the reference that validates the others
   `maxspeed` counts 80 km/h, even in town.
 ## The code (`engine/`)
 
-- Two programs on one library (split 2026-12-15): `engine` (`src/main.rs`: `serve`, `zone-walks`, `health`), the
+- Two programs on one library (split 2026-12-15): `engine` (`src/main.rs`: `serve`, `update`, `health`), the
   only one in the image, with its HTTP server in `src/server.rs` and what asks a running service in `src/client.rs`; and
-  `measure` (`src/bin/measure/`: `stats`, `walks`, `route`, `profile`, `oracle`, `bench`), the measures on real data, for
+  `measure` (`src/bin/measure/`: `stats`, `walks`, `route`, `profile`, `oracle`, `bench`, `zone-walks`), the measures on real data, for
   development (`cargo run --release --bin measure -- …`; `cargo run` alone runs `engine`).
 - `src/gtfs.rs`: loads unzipped feeds (stops where vehicles stop, trips, stop times, calendars with their exceptions;
   several feeds since 2026-12-14, § Regional trains);
@@ -103,8 +103,8 @@ Proposed order: (a) first, simplest, and the reference that validates the others
   segment** (within 500 m), the straight line to it walked too. A bounded Dijkstra from such a point (distances in whole
   millimetres) gives the walks within reach; only the points within reach as the crow flies are looked at.
   `src/places.rs`: the candidate places of `data/pois-toulouse.json` (those with an `id`), read with `serde_json`;
-  `engine zone-walks <osm> <places.json> <seconds>` gives the walks of at most that long between them, as JSON, for
-  `scripts/build-zones.js` (2026-12-14: 3.1 s for the 3,808 places at 300 s, OSM read included).
+  `measure zone-walks <osm> <places.json> <seconds>` gives the walks of at most that long between them, as JSON, for the
+  article's figures (`scripts/zones-steps.js`; 2026-12-14: 3.1 s for the 3,808 places at 300 s, OSM read included).
 - Measured 2026-12-09 on the PC (`measure walks ~/motis/toulouse.osm.pbf <gtfs> data/pois-toulouse.json`, 5.6 s in all,
   150 MB at most): OSM read in 3.0 s, 920,313 points and 1,001,887 segments, 907,139 nodes and 989,670 segments kept in the
   largest part (every OSM node of a way was then a node of the graph; reduced to its intersections on 2026-12-14,
@@ -183,11 +183,12 @@ Proposed order: (a) first, simplest, and the reference that validates the others
 - Dependencies: `csv` (GTFS fields may be quoted), `osmpbf`, `serde_json`, `tiny_http` (the HTTP server), `sha2` (the places
   file's version, as the middleware computes it); 47 crates in all with what they need (protobuf, rayon, flate2…). The
   feed is read unzipped: unzipping is the import's job (`engine update` since 2026-12-15, § The update of the timetables).
-- Added 2026-12-15: `toml` (the city's file), `ureq` (HTTPS) and `zip`, for `engine update`.
+- Added 2026-12-15: `toml` (the city's file); for `engine update`, `ureq` (HTTPS), `zip`, `flate2` (already there for
+  `osmpbf`) and `unicode-normalization` (accents).
 
-## The update of the timetables (2026-12-15)
+## The update of the data (2026-12-15)
 
-`engine update <city.toml> <data-folder> [--force | --every <12h|3d>]` (`src/update.rs`, its downloads and notifications in
+`engine update <city.toml> <data-folder> [--places] [--force]`, or `--every <12h|3d>` (`src/update.rs`, its downloads and notifications in
 `src/fetch.rs`; what was decided and why: `docs/architecture.md` § Other cities and self-hosting). In order:
 
 1. Each feed is downloaded (3 tries, 2 GB at most), and the 8 files the engine reads are extracted, their CRC checked. A
@@ -195,15 +196,48 @@ Proposed order: (a) first, simplest, and the reference that validates the others
 2. It is loaded and compared with the one served (`refusals`): at least 14 days ahead; on each of the next 10 days, every
    mode there was and at least 20 % of the trips. A feed after the first is compared once cut to the network's area.
 3. The first feed missing or refused: the update fails, nothing changes. Another: the one served is kept, with a warning.
-4. Nothing new: done, a success all the same. Otherwise the OSM extract and the places join (those laid in `incoming/`, or the
-   served version's), and the whole engine is loaded on the result.
+4. The streets and places are made again (below) if those served are 30 days old, if the city's area, extract or stations
+   changed, or if asked (`--places`); else the served ones join. Failing, or with less than 80 % of the places of a type or
+   of the streets: those served are kept, with a warning, and the next update tries again. Nothing new at all: done, a
+   success all the same. Otherwise the whole engine is loaded on the result.
 5. The folder becomes `versions/<UTC date and time>`, `current` points to it, and the versions before the one replaced go.
 
 Files that do not change are hard links from one version to the next: they take room once. `--every` runs each update in
 a process of its own, when the last success (`last-success`) is old enough; a failure is tried again after 6 h. The
 exit code is 1 on a failure, 0 with warnings (told to `NOTIFY_URL` as a failure would be).
 
-Measured on the PC (Tisséo and SNCF): 8.7 s with a new version, 435 MB at most; 5.0 s when nothing is new.
+Measured on the PC (Tisséo and SNCF): 8.7 s with a new version, 435 MB at most; 5.0 s when nothing is new; the download of
+the region's extract aside (10 min, Geofabrik giving ~600 KB/s), 24 s more to make the streets and places, plus the calls
+for the addresses; 490 MB at most.
+
+### The streets and places
+
+`src/build/`, from the region's OpenStreetMap extract and the network's new timetable (rules and fields: `docs/pipeline.md` § 6):
+
+- `extract.rs`: three passes over the region's file, which stays on the disk: the nodes of the area and the relations; the
+  ways with a node there; the positions of their nodes. The ways with a `highway` tag, whole and with all their tags, go to
+  the version's `osm.pbf`, written by `pbf.rs` (the crate `osmpbf` only reads): the rules of walking, cycling and driving
+  stay applied at the load, so another version of the engine reads the same file. Midi-Pyrénées in 18 to 20 s.
+- `mod.rs`: the named features with a category (`categories.rs`), duplicates merged; the stations (`stations.rs`); the
+  addresses (`addresses.rs`); the file. `text.rs`: names compared, French addresses tidied.
+- `zones.rs`: the same zones as before from a quicker method: the pairs of groups that may join are kept sorted and
+  updated at each merge (the longest walk of two groups joined, to a third, is the longer of the two), instead of all
+  looked at again.
+
+Checked against the former scripts (Node and osmium) on the same inputs (the extract of 2026-10-28, the timetable of 30 October,
+the IGN's answers recorded): `places.json` **identical byte for byte** (17,383 places, 780 zones), once these differences,
+wanted, made in the scripts too:
+
+- names sorted without accents nor capitals rather than in French alphabetical order, which needs a big library: 1,800
+  places change rank, no zone changes;
+- a building in several parts is at the mean of all of them, not of the first: 12 places move by a few metres;
+- `5 bis Rue X` no longer becomes `5 Bis Rue X`: 129 addresses, a defect of the script;
+- positions averaged on whole numbers: 2 places move by a metre.
+
+The service's answers are the same with the new `osm.pbf` and with osmium's extract: 120 questions drawn at random,
+identical byte for byte. It is lighter (10 MB, 77 before, which had the buildings too) and the engine starts in 2.5 s
+instead of 4.6. Lyon, with a file for it and nothing else changed: the 1,150 zones of the experiment of the same day, 2,766
+stations (its bus stops have no parent station: grouped by name within 300 m), 85 s with its extract downloaded already.
 
 ## Cycling (decided by the user 2026-12-13)
 
@@ -336,7 +370,7 @@ fastest way into Toulouse. The SNCF publishes one feed for all its trains (TGV, 
 [on transport.data.gouv.fr](https://transport.data.gouv.fr/datasets/horaires-sncf) (ODbL, updated daily; the former
 `export-ter-gtfs-last.zip` addresses still answer, with timetables of 2025). Measured on the feed of 2026-12-13 (until
 2027-05-31), Tuesday 2026-12-15: 4.8 MB zipped, 60 MB of `stop_times.txt` for the whole of France; inside the box of
-the area (`data/tisseo-area.json`), 26 stations and 296 trains a day stopping at least twice there (the engine cuts to the
+the area (`cities/toulouse.toml`), 26 stations and 296 trains a day stopping at least twice there (the engine cuts to the
 slightly larger box of Tisséo's stops: 30 stations, with Le Fauga, Villenouvelle, Baziège and Toulouse La Vache) (294 TER trains, 2 TER coaches; no TGV nor
 Intercités: they stop at Matabiau only). Its `transfers.txt` is empty.
 

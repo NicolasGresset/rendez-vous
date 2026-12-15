@@ -1,9 +1,9 @@
 // zones-steps.js - Draws, step by step on the Leaflet map, how 16 bars around Compans and
 // Arnaud-Bernard form their zones, for the page explaining the tool. Labels in French.
 // Each step shows the possible merges, then the merges made: two groups merge when each is the
-// other's closest. scripts/build-zones.js makes one merge at a time, over all the bars; this
-// presentation by steps gives the same zones (docs/evaluation.md, § Clusters), which the script
-// checks: it stops if the file, the replay of build-zones.js or these steps disagree.
+// other's closest. The engine (engine/src/build/zones.rs) makes one merge at a time, over all the bars,
+// replayed here by clusterPlaces; this presentation by steps gives the same zones (docs/evaluation.md,
+// § Clusters), which the script checks: it stops if the file, the replay or these steps disagree.
 // Writes the images docs/kesako.md shows (FIGURE_DIR/zones-etapes-*.webp): the start, the merges made at the first
 // three steps and the final zones.
 // Needs cargo for the engine's walking times and an OpenStreetMap extract of the area, the dev server (BASE_URL), Firefox and ImageMagick's `convert`.
@@ -12,11 +12,15 @@
 
 const fs = require('fs');
 const path = require('path');
-const { ZONE_KINDS, ZONE_WALK_S, engineWalks, walkingTimes, clusterPlaces } = require('./build-zones.js');
+const { execFileSync } = require('child_process');
 const { withFirefox } = require('./firefox-bidi.js');
 const { FIGURE_DIR, toWebp } = require('./webp.js');
 
 const ROOT = path.join(__dirname, '..');
+const PLACES_FILE = path.join(ROOT, 'data', 'pois-toulouse.json');
+const ENGINE_MANIFEST = path.join(ROOT, 'engine', 'Cargo.toml');
+const ZONE_WALK_S = 5 * 60; // no two places of a zone further apart than this on foot, either way
+const BARS = new Set(['amenity=bar', 'amenity=pub', 'amenity=biergarten']);
 const PREFIX = 'zones-etapes-';
 // The frames the article shows, among those of every step
 const SHOWN = ['00-depart', '01a-possibles', '01b-fusions', '02b-fusions', '03b-fusions', '06-zones'];
@@ -42,6 +46,59 @@ const IDLE = '#898781';
 
 const duration = s => (s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')}`);
 const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`;
+
+// The engine's walks of at most ZONE_WALK_S between the candidate places of the places file:
+// {id: {id reached: seconds}}. A walk beyond ZONE_WALK_S could never join two places of a zone
+function engineWalks(osmPath) {
+    const output = execFileSync('cargo', ['run', '--release', '--quiet', '--manifest-path', ENGINE_MANIFEST,
+        '--bin', 'measure', '--', 'zone-walks', osmPath, PLACES_FILE, String(ZONE_WALK_S)], { stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 1 << 28 });
+    return JSON.parse(output);
+}
+
+// Walking seconds from each place to the others it reaches (a Map per index in places), from the engine's walks
+function walkingTimes(places, walks) {
+    const index = new Map(places.map((p, i) => [p.id, i]));
+    return places.map(p => new Map(Object.entries(walks[p.id] || {})
+        .filter(([id]) => index.has(id))
+        .map(([id, seconds]) => [index.get(id), seconds])));
+}
+
+// Complete linkage: starting from one group per place, merges the two groups whose longest walk
+// once merged is the shortest, as long as it stays within limit. Unlike chaining places close to
+// each other, it cannot run away along a street of bars. Lone places stay groups of one.
+// Reproducible: ties go to the first groups, in the file's order. Returns groups of indices
+function clusterPlaces(count, times, limit) {
+    const walk = (a, b) => Math.max(times[a].get(b) ?? Infinity, times[b].get(a) ?? Infinity);
+    const groups = new Map(Array.from({ length: count }, (_, i) => [i, [i]])); // by the id of their first place
+    const groupOf = Array.from({ length: count }, (_, i) => i);
+    const longest = (a, b) => {
+        let worst = 0;
+        for (const x of a) {
+            for (const y of b) {
+                worst = Math.max(worst, walk(x, y));
+                if (worst > limit) return worst;
+            }
+        }
+        return worst;
+    };
+    for (;;) {
+        let best = null;
+        for (const [i, group] of groups) {
+            // Only groups holding a neighbour of its first place can merge with it
+            const others = [...new Set([...times[group[0]].keys()].map(k => groupOf[k]))]
+                .filter(j => j > i).sort((a, b) => a - b);
+            for (const j of others) {
+                const d = longest(group, groups.get(j));
+                if (d <= limit && (!best || d < best.d)) best = { i, j, d };
+            }
+        }
+        if (!best) return [...groups.values()];
+        const merged = groups.get(best.j);
+        merged.forEach(k => { groupOf[k] = best.i; });
+        groups.set(best.i, groups.get(best.i).concat(merged));
+        groups.delete(best.j);
+    }
+}
 
 // Runs in the page: a full-page Leaflet map, then window.drawFrame for each image
 const setupPage = bounds => `(async () => {
@@ -178,9 +235,9 @@ function buildFrames(bars, { steps, link }, finalZones) {
     return frames;
 }
 
-(async () => {
-    const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'pois-toulouse.json'), 'utf8'));
-    const members = data.places.filter(p => ZONE_KINDS.bar.has(p.category));
+const main = async () => {
+    const data = JSON.parse(fs.readFileSync(PLACES_FILE, 'utf8'));
+    const members = data.places.filter(p => BARS.has(p.category));
     const times = walkingTimes(members, engineWalks(process.argv[2]));
 
     const key = group => [...group].sort((a, b) => a - b).join();
@@ -188,7 +245,7 @@ function buildFrames(bars, { steps, link }, finalZones) {
     members.forEach((p, i) => inFile.set(p.zone, [...(inFile.get(p.zone) || []), i]));
     const replayed = new Set(clusterPlaces(members.length, times, ZONE_WALK_S).map(key));
     if ([...inFile.values()].some(g => !replayed.has(key(g))) || inFile.size !== replayed.size) {
-        throw new Error('the replay does not give the zones of the file: run scripts/build-zones.js again?');
+        throw new Error('the replay does not give the zones of the file: is it from this extract?');
     }
     const finalZones = ZONES.map(zone => {
         const index = data.zones.findIndex(z => z.kind === 'bar' && z.name === zone.name);
@@ -224,7 +281,13 @@ function buildFrames(bars, { steps, link }, finalZones) {
         if (errors.length) throw new Error(`page errors: ${errors.join('; ')}`);
     }, { width: WIDTH, height: HEIGHT });
     result.steps.forEach((s, k) => console.log(`step ${k + 1}: ${s.groups.length} groups, ${s.edges.length} edges, ${s.merges.length} merges`));
-})().catch(err => {
-    console.error(err);
-    process.exit(1);
-});
+};
+
+if (require.main === module) {
+    main().catch(err => {
+        console.error(err);
+        process.exit(1);
+    });
+}
+
+module.exports = { ZONE_WALK_S, walkingTimes, clusterPlaces };

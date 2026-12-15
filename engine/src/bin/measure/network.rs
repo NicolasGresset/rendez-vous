@@ -201,3 +201,23 @@ fn spread(walks: &[Vec<(u32, u32)>]) -> String {
         counts.iter().filter(|&&c| c == 0).count()
     )
 }
+
+pub fn zone_walks(osm_path: &str, places_path: &str, seconds: &str) -> Result<(), String> {
+    let seconds: u32 = seconds
+        .parse()
+        .map_err(|_| format!("not a number of seconds: {seconds}\n{USAGE}"))?;
+    let start = Instant::now();
+    let network = osm::read(Path::new(osm_path)).map_err(|e| e.to_string())?;
+    let graph = Graph::new(&network.points, &network.segments);
+    drop(network);
+    let targets = places::load_targets(Path::new(places_path)).map_err(|e| e.to_string())?;
+    let walks = places::walks_between_places(&graph, &targets, seconds);
+    eprintln!(
+        "walks of at most {seconds} s between {} places, {} of them reaching another, in {:.1} s",
+        targets.len(),
+        walks.as_object().map_or(0, |o| o.len()),
+        start.elapsed().as_secs_f64()
+    );
+    println!("{walks}");
+    Ok(())
+}

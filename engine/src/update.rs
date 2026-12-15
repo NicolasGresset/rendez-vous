@@ -1,20 +1,18 @@
-//! Preparing a new version of a city's data (`data.rs` has the folder's layout): today, its
-//! timetables; the OSM extract and the places file are those of the version served, or the ones
-//! laid by hand in `incoming/`.
+//! Preparing a new version of a city's data (`data.rs` has the folder's layout): its timetables each
+//! time, its streets and places (`build`) when those served are a month old.
 //!
 //! ```text
 //! <folder>/
-//!   incoming/       osm.pbf, places.json: taken by the next update, then removed
 //!   next/           the version being prepared, removed if it fails
 //!   versions/       the version served and the one before
 //!   update.lock     one update at a time
 //!   last-success    its date is the last update's that went well (`--every`)
 //! ```
 //!
-//! Each timetable is compared with the one served before taking its place (`refusals`). The first
-//! one, the network's, is needed: refused, nothing changes. Another refused, the one served is
-//! kept and the update goes on, with a warning. Last, the engine is really loaded on the new
-//! version; only then does `current` change.
+//! Whatever is new is compared with what is served before taking its place (`refusals`, `lost`).
+//! The first timetable, the network's, is needed: refused, nothing changes. Another one, or the
+//! streets and places, refused or failing: what is served is kept and the update goes on, with a
+//! warning. Last, the engine is really loaded on the new version; only then does `current` change.
 
 use std::collections::BTreeMap;
 use std::fs::{self, File, TryLockError};
@@ -28,10 +26,12 @@ use sha2::{Digest, Sha256};
 use zip::result::ZipError;
 use zip::ZipArchive;
 
-use crate::city::City;
+use crate::city::{Area, City, Station};
+use crate::data::{OSM, PLACES};
 use crate::date::Date;
-use crate::engine::mode;
+use crate::engine::{mode, PlaceType};
 use crate::gtfs::Feed;
+use crate::places;
 use crate::{Error, Result};
 
 /// A timetable must go at least this many days ahead.
@@ -40,6 +40,12 @@ const MIN_DAYS: i32 = 14;
 const DAYS_COMPARED: i32 = 10;
 /// A new timetable has at least this share of the trips there were on the same date, in percent.
 const MIN_TRIPS_PERCENT: usize = 20;
+
+/// The streets and places are made again when they are older than this many days.
+const MAX_AGE_DAYS: i32 = 30;
+/// New ones have at least this share of the places of each type, and of the streets, there were, in
+/// percent: OpenStreetMap changes little in a month, and has no public holidays.
+const MIN_PLACES_PERCENT: usize = 80;
 
 /// The files of a feed the engine reads (`gtfs.rs`), and whether it needs them.
 const FEED_FILES: [(&str, bool); 8] = [
@@ -55,8 +61,6 @@ const FEED_FILES: [(&str, bool); 8] = [
 /// What a feed may weigh once unzipped, in bytes (the Paris region's is about 1 GB).
 const MAX_FEED_BYTES: u64 = 8 * 1024 * 1024 * 1024;
 
-const OSM: &str = "osm.pbf";
-const PLACES: &str = "places.json";
 const MANIFEST: &str = "manifest.json";
 
 /// What an update did.
@@ -73,19 +77,46 @@ pub struct Outcome {
 struct Manifest {
     /// The SHA-256 of each feed's zip, by the feed's id.
     feeds: BTreeMap<String, String>,
+    /// Unknown for a version prepared by hand.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ground: Option<Ground>,
 }
 
-/// An update to run. The download and the engine's loading are given, so that the tests need
-/// neither the Internet nor a whole city.
+/// What the streets and places of a version were made from, and when.
+#[derive(Clone, Serialize, Deserialize)]
+struct Ground {
+    /// `YYYYMMDD`.
+    made: String,
+    /// The city's fields they depend on: another value, and they are made again.
+    osm: String,
+    area: Area,
+    stations: Vec<Station>,
+    /// How many streets and paths there are.
+    streets: usize,
+}
+
+impl Ground {
+    fn is_of(&self, city: &City) -> bool {
+        self.osm == city.osm && self.area == city.area && self.stations == city.stations
+    }
+}
+
+/// An update to run. The download, the making of the streets and places and the engine's loading are
+/// given, so that the tests need neither the Internet nor a whole city.
 pub struct Update<'a> {
     pub city: &'a City,
     /// The city's data folder.
     pub folder: &'a Path,
-    /// Takes timetables the comparison refuses: a real change of the network.
+    /// Takes what the comparison refuses: a real change of the network or of the places.
     pub force: bool,
+    /// Makes the streets and places again, whatever their age.
+    pub places: bool,
     pub today: Date,
     /// Writes what an address gives into a file.
     pub download: &'a dyn Fn(&str, &Path) -> Result<()>,
+    /// Makes the streets and places of a version (its folder, second, has the timetables already)
+    /// from the region's OpenStreetMap extract, first; gives the number of streets.
+    pub build: &'a dyn Fn(&Path, &Path) -> Result<usize>,
     /// Loads the engine on a version, to check it.
     pub load: &'a dyn Fn(&Path) -> Result<()>,
 }
@@ -123,9 +154,6 @@ impl Update<'_> {
         // The version's own folder, not the link
         let served = fs::canonicalize(self.folder.join("current")).ok();
         let served = served.as_deref();
-        // First, to be told before the downloads
-        let laid = self.laid(served)?;
-
         fs::create_dir_all(next.join("gtfs")).map_err(|e| failed(next, e))?;
         let before = served.map(manifest).unwrap_or_default();
         let mut after = Manifest::default();
@@ -156,7 +184,8 @@ impl Update<'_> {
                 }
             }
         }
-        if served.is_some() && laid.is_empty() && before.feeds == after.feeds {
+        let renewed = self.ground(next, served, &before, &mut after, &mut warnings)?;
+        if served.is_some() && !renewed && before.feeds == after.feeds {
             println!("nothing new");
             return Ok(Outcome {
                 version: None,
@@ -164,15 +193,6 @@ impl Update<'_> {
             });
         }
 
-        for name in [OSM, PLACES] {
-            let from = laid.iter().find(|path| path.ends_with(name));
-            let from = match (from, served) {
-                (Some(path), _) => path.clone(),
-                (None, Some(version)) => version.join(name),
-                (None, None) => unreachable!("checked by `laid`"),
-            };
-            link(&from, &next.join(name))?;
-        }
         let path = next.join(MANIFEST);
         let text = serde_json::to_string_pretty(&after).map_err(|e| Error(e.to_string()))?;
         fs::write(&path, text).map_err(|e| failed(&path, e))?;
@@ -181,32 +201,98 @@ impl Update<'_> {
         (self.load)(next)?;
 
         let name = self.switch(next, served)?;
-        for path in laid {
-            if let Err(e) = fs::remove_file(&path) {
-                warnings.push(format!("{} taken but not removed: {e}", path.display()));
-            }
-        }
         Ok(Outcome {
             version: Some(name),
             warnings,
         })
     }
 
-    /// The files laid in `incoming/`; an error when one is neither there nor in the version served.
-    fn laid(&self, served: Option<&Path>) -> Result<Vec<PathBuf>> {
-        let mut laid = Vec::new();
-        for name in [OSM, PLACES] {
-            let path = self.folder.join("incoming").join(name);
-            if path.is_file() {
-                laid.push(path);
-            } else if !served.is_some_and(|version| version.join(name).is_file()) {
-                return Err(Error(format!(
-                    "no {name} yet: lay one in {}",
-                    path.display()
-                )));
+    /// Puts the streets and places in `next`: new ones if they are due, else those served. Gives
+    /// whether they are new.
+    fn ground(
+        &self,
+        next: &Path,
+        served: Option<&Path>,
+        before: &Manifest,
+        after: &mut Manifest,
+        warnings: &mut Vec<String>,
+    ) -> Result<bool> {
+        let has = |version: &&Path| [OSM, PLACES].iter().all(|n| version.join(n).is_file());
+        let served = served.filter(has);
+        let old = before.ground.as_ref().filter(|_| served.is_some());
+        let reason = match old {
+            _ if self.places => Some("asked for"),
+            None => Some("none made by an update yet"),
+            Some(old) if !old.is_of(self.city) => Some("the city's file has changed"),
+            Some(old) => {
+                let made = Date::parse(&old.made);
+                let fresh = made.is_some_and(|made| self.today < made.plus(MAX_AGE_DAYS));
+                (!fresh).then_some("those served are a month old")
+            }
+        };
+        if let Some(reason) = reason {
+            println!("streets and places: {reason}");
+            match (self.new_ground(next, served, old), served) {
+                (Ok(ground), _) => {
+                    after.ground = Some(ground);
+                    return Ok(true);
+                }
+                (Err(e), None) => return Err(Error(format!("streets and places: {e}"))),
+                (Err(e), Some(_)) => {
+                    let warning = format!("streets and places: {e}; those served are kept");
+                    println!("WARNING {warning}");
+                    warnings.push(warning);
+                }
             }
         }
-        Ok(laid)
+        // Their date stays too: if they were due, the next update tries again
+        after.ground = before.ground.clone();
+        if let Some(served) = served {
+            for name in [OSM, PLACES] {
+                let to = next.join(name);
+                remove_file(&to)?; // begun, then refused
+                link(&served.join(name), &to)?;
+            }
+        }
+        Ok(false)
+    }
+
+    fn new_ground(
+        &self,
+        next: &Path,
+        served: Option<&Path>,
+        old: Option<&Ground>,
+    ) -> Result<Ground> {
+        let region = next.join("region.osm.pbf");
+        println!("streets and places: downloading the region");
+        let streets =
+            (self.download)(&self.city.osm, &region).and_then(|()| (self.build)(&region, next));
+        remove_file(&region)?;
+        let streets = streets?;
+        // Only what was made for the same area can be compared
+        let comparable = served.zip(old).filter(|(_, old)| old.is_of(self.city));
+        if let Some((served, old)) = comparable {
+            let lost = lost(
+                &served.join(PLACES),
+                &next.join(PLACES),
+                old.streets,
+                streets,
+            )?;
+            if !lost.is_empty() {
+                let lost = lost.join("; ");
+                if !self.force {
+                    return Err(Error(format!("refused: {lost}")));
+                }
+                println!("streets and places: taken all the same (--force): {lost}");
+            }
+        }
+        Ok(Ground {
+            made: self.today.to_string(),
+            osm: self.city.osm.clone(),
+            area: self.city.area,
+            stations: self.city.stations.clone(),
+            streets,
+        })
     }
 
     /// Downloads the city's feed `n` into `next` and checks it; gives its zip's SHA-256.
@@ -330,6 +416,22 @@ fn refusals(new: &Feed, old: Option<&Feed>, source: usize, today: Date) -> Vec<S
     reasons
 }
 
+/// Of which type there are far fewer places than in the file served, or fewer streets.
+fn lost(old: &Path, new: &Path, old_streets: usize, new_streets: usize) -> Result<Vec<String>> {
+    let (old, new) = (places::load_targets(old)?, places::load_targets(new)?);
+    let count = |targets: &[places::Target], kind| {
+        let kinds = targets.iter().map(|t| PlaceType::of_category(&t.category));
+        kinds.filter(|k| *k == Some(kind)).count()
+    };
+    let types = PlaceType::ALL.map(|kind| (kind.name(), count(&old, kind), count(&new, kind)));
+    Ok(types
+        .into_iter()
+        .chain([("street", old_streets, new_streets)])
+        .filter(|(_, old, new)| new * 100 < old * MIN_PLACES_PERCENT)
+        .map(|(kind, old, new)| format!("{new} of type {kind}, {old} before"))
+        .collect())
+}
+
 /// How many trips of one of the feeds run on a service day, by mode.
 fn trips_by_mode(feed: &Feed, source: usize, day: Date) -> BTreeMap<&'static str, usize> {
     let mut trips = BTreeMap::new();
@@ -412,6 +514,13 @@ fn link_dir(from: &Path, to: &Path) -> Result<()> {
     Ok(())
 }
 
+fn remove_file(path: &Path) -> Result<()> {
+    match fs::remove_file(path) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(failed(path, e)),
+        _ => Ok(()),
+    }
+}
+
 fn remove_dir(path: &Path) -> Result<()> {
     match fs::remove_dir_all(path) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => Err(failed(path, e)),
@@ -426,11 +535,10 @@ fn failed(path: &Path, e: io::Error) -> Error {
 /// A version's name: when it was made, in UTC, `20261215-050012`.
 fn stamp(now: SystemTime) -> String {
     let seconds = now.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
-    let day = Date::from_ymd(1970, 1, 1).map(|d| d.plus((seconds / 86_400) as i32));
     let time = seconds % 86_400;
     format!(
         "{}-{:02}{:02}{:02}",
-        day.expect("1970-01-01 exists"),
+        Date::of_timestamp(seconds as i64),
         time / 3600,
         time / 60 % 60,
         time % 60

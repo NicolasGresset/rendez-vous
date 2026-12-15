@@ -11,8 +11,8 @@ shops, companies… with their addresses, and the Tisséo metro stations and bus
 | Metro stations, bus stops | [Tisséo GTFS](https://data.toulouse-metropole.fr/explore/dataset/tisseo-gtfs/), Toulouse Métropole open data | ODbL 1.0, © Tisséo |
 | Addresses missing from OpenStreetMap | Base Adresse Nationale, through the [IGN Géoplateforme](https://geoservices.ign.fr/) | [Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/) |
 
-The dates of each source are in the file's `sources` field. It is regenerated from scratch by
-`scripts/regenerate-places.sh` (see `docs/pipeline.md` § 6).
+The dates of each source are in the file's `sources` field. It is a copy, for the
+page, of a `places.json` made by `engine update` (see `docs/pipeline.md` § 6); the engine serves its own, made again every month.
 
 **Licence**: as a database derived from ODbL data, `pois-toulouse.json` is made available under the
 [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/), unlike the rest of
@@ -27,11 +27,6 @@ trains', cut to the box of the network's stops (`engine/src/gtfs.rs`, `Feed::loa
 |---|---|---|
 | Tisséo's timetables (metro, tram, bus) | [Tisséo GTFS](https://data.toulouse-metropole.fr/explore/dataset/tisseo-gtfs/), Toulouse Métropole open data | ODbL 1.0, © Tisséo |
 | Regional trains (TER) | [Réseau SNCF TGV, Intercités et TER](https://transport.data.gouv.fr/datasets/horaires-sncf), transport.data.gouv.fr | ODbL 1.0, © SNCF |
-
-## `tisseo-area.json`
-
-The bounding box of the OpenStreetMap export (the Tisséo network's area), read by
-`scripts/build-places.js` only.
 
 ## Thanks
 

@@ -19,7 +19,8 @@ const BETWEEN_TRIES: Duration = Duration::from_secs(10);
 
 /// Writes what an address gives into a file, replaced if there is one.
 pub fn download(url: &str, to: &Path) -> Result<()> {
-    let agent = agent(Duration::from_secs(20 * 60));
+    // Geofabrik gives about 600 KB a second: 15 min for a region of 500 MB
+    let agent = agent(Duration::from_secs(2 * 3600));
     retry(|| {
         let mut response = agent.get(url).call().map_err(|e| e.to_string())?;
         let mut body = response.body_mut().with_config().limit(MAX_BYTES).reader();
@@ -50,6 +51,31 @@ pub fn notify(url: &str, problem: Option<&str>) {
     }
 }
 
+/// The text an address gives, with these parameters.
+pub fn get(url: &str, query: &[(&str, &str)]) -> Result<String> {
+    let agent = agent(Duration::from_secs(60));
+    ask(|| agent.get(url).query_pairs(query.iter().copied()).call())
+}
+
+/// The text an address answers to this one.
+pub fn post(url: &str, content_type: &str, body: &str) -> Result<String> {
+    let agent = agent(Duration::from_secs(5 * 60));
+    ask(|| agent.post(url).content_type(content_type).send(body))
+}
+
+fn ask(
+    request: impl Fn() -> std::result::Result<ureq::http::Response<ureq::Body>, ureq::Error>,
+) -> Result<String> {
+    retry(|| {
+        let mut response = request().map_err(|e| e.to_string())?;
+        response
+            .body_mut()
+            .read_to_string()
+            .map_err(|e| e.to_string())
+    })
+    .map_err(Error)
+}
+
 fn agent(timeout: Duration) -> Agent {
     Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(20)))
@@ -58,9 +84,9 @@ fn agent(timeout: Duration) -> Agent {
         .into()
 }
 
-fn retry(
-    mut attempt: impl FnMut() -> std::result::Result<(), String>,
-) -> std::result::Result<(), String> {
+fn retry<T>(
+    mut attempt: impl FnMut() -> std::result::Result<T, String>,
+) -> std::result::Result<T, String> {
     let mut tried = 1;
     loop {
         match attempt() {

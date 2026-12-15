@@ -17,5 +17,5 @@ the wrong type stops the engine at its start, with the line.
 | `gtfs.credit` | whom to credit: most open licences ask for it |
 | `gtfs.url` | address of the zip, lasting from one timetable to the next (on [transport.data.gouv.fr](https://transport.data.gouv.fr), the resource's stable link) |
 
-`engine update` downloads the timetables from `gtfs.url`. `osm` and `stations` are checked but not used yet: it does not
-prepare the streets and the places for now (`docs/architecture.md` § Other cities and self-hosting).
+`engine update` makes the city's data from it (`README.md`). Addresses come from the IGN's service, which knows France only:
+elsewhere, places would keep the addresses OpenStreetMap has.

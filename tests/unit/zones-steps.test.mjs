@@ -1,7 +1,7 @@
-// The zones' walking times, from the engine's walks between places (scripts/build-zones.js).
+// The zones' walking times, from the engine's walks between places (scripts/zones-steps.js).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import zones from '../../scripts/build-zones.js';
+import zones from '../../scripts/zones-steps.js';
 
 const { walkingTimes, clusterPlaces, ZONE_WALK_S } = zones;
 

@@ -1,6 +1,6 @@
 //! The candidate places (targets) from the places file `data/pois-toulouse.json`: the places
 //! with an `id` (bars, pubs, beer gardens, cafés, restaurants, metro and bus stations); the
-//! others only serve the address search of the page. Also the zones (`scripts/build-zones.js`:
+//! others only serve the address search of the page. Also the zones (`build::zones`:
 //! places within a short walk of each other) and the dates of the file's sources.
 
 use std::collections::HashSet;
@@ -63,9 +63,7 @@ pub fn load_targets(path: &Path) -> Result<Vec<Target>> {
     parse_targets(&text).map_err(|e| Error(format!("{}: {e}", path.display())))
 }
 
-/// The candidate places of a places file's text, in the file's order, their zones not checked:
-/// `scripts/build-zones.js` asks for the walks between the places of a file that has no zones
-/// yet, to make them.
+/// The candidate places of a places file's text, in the file's order, their zones not checked.
 pub fn parse_targets(text: &str) -> Result<Vec<Target>> {
     targets_of(&read(text)?)
 }
@@ -185,15 +183,22 @@ fn within_bounds(lat: f64, lon: f64) -> bool {
     lat.abs() <= 90.0 && lon.abs() <= 180.0
 }
 
-/// The walks of at most `max_seconds` between the candidate places, for the zones of
-/// `scripts/build-zones.js`: `{id: {id reached: seconds}}`, each place with the others it reaches
+/// For each position, the others it reaches on foot in at most `max_seconds`, as indices, and in
+/// how long.
+pub fn walks(graph: &Graph, positions: &[(f64, f64)], max_seconds: u32) -> Vec<Vec<(u32, u32)>> {
+    let placed: Vec<walk::Placed> = positions
+        .iter()
+        .map(|&(lat, lon)| (lat, lon, graph.snap(lat, lon)))
+        .collect();
+    walk::walks_between(graph, &placed, &placed, max_seconds, true)
+}
+
+/// The walks of at most `max_seconds` between the candidate places, for the figures
+/// of `scripts/zones-steps.js`: `{id: {id reached: seconds}}`, each place with the others it reaches
 /// on foot (itself left out). A place reaching none, or too far from any street, is left out.
 pub fn walks_between_places(graph: &Graph, targets: &[Target], max_seconds: u32) -> Value {
-    let placed: Vec<walk::Placed> = targets
-        .iter()
-        .map(|t| (t.lat, t.lon, graph.snap(t.lat, t.lon)))
-        .collect();
-    let walks = walk::walks_between(graph, &placed, &placed, max_seconds, true);
+    let positions: Vec<(f64, f64)> = targets.iter().map(|t| (t.lat, t.lon)).collect();
+    let walks = walks(graph, &positions, max_seconds);
     let mut all = Map::new();
     for (target, reached) in targets.iter().zip(walks) {
         if reached.is_empty() {
@@ -291,10 +296,9 @@ mod tests {
         assert_eq!(parse(&good).unwrap().zones[0].members, [0]);
     }
 
-    /// As `scripts/build-places.js` writes it, before `scripts/build-zones.js` adds the zones:
-    /// enough for the walks between places, not to serve proposals.
+    /// Enough to count places or walk between them, not to serve proposals.
     #[test]
-    fn a_file_without_zones_yet_gives_its_places() {
+    fn a_file_without_zones_gives_its_places() {
         let text = r#"{"places": [
             {"id": "node/1", "category": "amenity=bar", "name": "B", "lat": 43.6, "lon": 1.44},
             {"category": "shop=books", "name": "S", "lat": 43.6, "lon": 1.44},

@@ -48,7 +48,12 @@ impl Date {
         let since = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default();
-        Date((since.as_secs() / 86_400) as i32)
+        Date::of_timestamp(since.as_secs() as i64)
+    }
+
+    /// The day of a time in seconds since 1970, in UTC.
+    pub fn of_timestamp(seconds: i64) -> Date {
+        Date(seconds.div_euclid(86_400) as i32)
     }
 
     pub fn next(self) -> Date {

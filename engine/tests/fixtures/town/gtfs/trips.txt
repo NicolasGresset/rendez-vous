@@ -1,0 +1,5 @@
+route_id,service_id,trip_id
+M,S,m
+B,S,b
+X,S,x
+T,S,t

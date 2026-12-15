@@ -70,16 +70,16 @@ flowchart TB
     classDef algo fill:#FFEDD5,stroke:#EA580C,color:#0C1A2E
     classDef user fill:#F1F5F9,stroke:#7A90AA,color:#0C1A2E
 
-    subgraph OFFLINE["Offline, run by hand (not deployed)"]
+    subgraph OFFLINE["engine update, every month (engine/src/build/)"]
         direction TB
         GEOFABRIK[("Geofabrik<br/>OSM extract Midi-Pyrénées")]:::api
-        OSMIUM["osmium: Tisséo area bbox,<br/>amenity / office / shop / craft features"]:::algo
-        OSMPLACES["scripts/build-places.js:<br/>named features with a kept category (§ 6);<br/>same category + name within 300 m merged;<br/>short / former names as aliases"]:::algo
+        OSMIUM["extract.rs: the city's area,<br/>amenity / office / shop / craft features<br/>(and its streets, for the engine)"]:::algo
+        OSMPLACES["mod.rs:<br/>named features with a kept category (§ 6);<br/>same name within 300 m merged;<br/>short / former names as aliases"]:::algo
         GTFS[("Tisséo GTFS<br/>data.toulouse-metropole.fr")]:::api
-        STOPS["scripts/build-places.js:<br/>stop areas, metro if a metro line stops,<br/>else bus; tram / cable car only dropped"]:::algo
+        STOPS["stations.rs:<br/>stop areas, metro if a metro line stops,<br/>else bus; tram / cable car only dropped"]:::algo
         REVCSV[("IGN Géoplateforme<br/>reverse/csv, bulk")]:::api
         ADDR["address of every place: OSM address<br/>when it has a street, else nearest BAN address,<br/>'près de' beyond 30 m"]:::algo
-        ZONES["scripts/build-zones.js (the engine's walks):<br/>bars, cafés, restaurants grouped into zones<br/>within 5 min on foot"]:::algo
+        ZONES["zones.rs (the engine's walks):<br/>bars, cafés, restaurants grouped into zones<br/>within 5 min on foot"]:::algo
         GEOFABRIK --> OSMIUM --> OSMPLACES
         GTFS --> STOPS
         OSMPLACES --> MERGE["one list"]
@@ -87,7 +87,7 @@ flowchart TB
         MERGE --> REVCSV --> ADDR --> ZONES
     end
 
-    ZONES --> DATA[("data/pois-toulouse.json<br/>~17,400 places, one category each;<br/>candidates and their zones")]:::local
+    ZONES --> DATA[("places.json, copied as<br/>data/pois-toulouse.json for the page<br/>~17,400 places, one category each;<br/>candidates and their zones")]:::local
 
     subgraph BROWSER["In the browser (js/)"]
         direction TB
@@ -278,13 +278,12 @@ The places file's dates are in its `sources` field (and in every answer of the A
 
 ## 6. Place categories
 
-To rebuild the file from scratch (OSM download, osmium, Tisséo GTFS, addresses, every
-post-processing step below): `scripts/regenerate-places.sh` (needs curl, osmium-tool, node,
-unzip; `--pbf` reuses an extract already downloaded). About 30 s plus the ~360 MB download.
+`engine update` makes the file (`engine/src/build/`, `docs/engine.md` § The streets and places) from the city's configuration
+(`cities/`), every month, as `places.json` in the city's data folder; `data/pois-toulouse.json` is the page's copy of one.
 
 Every place of `data/pois-toulouse.json` has exactly one `category` code; the French label of
 each code is in the file's `categories` table. The code depends on where the place comes from
-(`scripts/build-places.js`, "CATEGORY RULES"):
+(`engine/src/build/categories.rs`):
 
 | Source | How the code is set | Examples |
 |---|---|---|
@@ -331,9 +330,9 @@ Fields (generation normalizes them, the browser only reads them):
 | `oldNames` | ~140 | OSM `old_name`, kept apart: it sometimes names the previous business at the address |
 | `zone` | bars, cafés, restaurants | index in the top-level `zones` table |
 
-Zones (`scripts/build-zones.js <extract.osm.pbf>`, last step of the regeneration; alone: ~7 s), one
+Zones (`engine/src/build/zones.rs`, the last step), one
 kind at a time (bars, cafés, restaurants): complete linkage, so that no two places of a zone are more than 5 min apart on foot, either
-way, with the engine's walking times (`engine zone-walks`, run by cargo, which reads a file without zones yet; the engine that serves refuses one: the walks of at most 5 min between the candidate places,
+way, with the engine's walking times (the walks of at most 5 min between the candidate places,
 the times the service shows; MOTIS's until 2026-12-14) (no chaining: it runs away, `docs/evaluation.md` § Clusters); lone
 places are zones of one. Top-level `zones`: `[{ kind, name, lat, lon }]`, the position of the representative,
 the place closest to the zone's centroid. Names, automatic: a lone place's own name; otherwise the metro station or bus stop closest

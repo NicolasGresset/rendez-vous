@@ -10,6 +10,7 @@ use std::fmt;
 
 pub mod api;
 pub mod bike;
+pub mod build;
 pub mod car;
 pub mod city;
 pub mod client;

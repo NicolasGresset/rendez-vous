@@ -1,9 +1,9 @@
-# The engine's image: the Rust binary and the places file, on a minimal base (no shell, no package manager, non-root
+# The engine's image: the Rust binary and the cities' configurations, on a minimal base (no shell, no package manager, non-root
 # user), with the C library (glibc): a static musl build was measured 15-20 % slower per request and 1.4 s slower to
 # start, musl's memory allocator being slower (2026-12-13). Built from the repository's root
-# (`docker build -f engine/Dockerfile .`), since the places file lives in data/ and the cities' configurations in cities/; .dockerignore keeps the context to what
-# is needed. The timetable and the OSM extract are not in the image: they come from the data folder, mounted on /data
-# (engine/src/data.rs, docs/architecture.md § Other cities and self-hosting).
+# (`docker build -f engine/Dockerfile .`), since the cities' configurations live in cities/; .dockerignore keeps the context to
+# what is needed. A city's data is not in the image: `engine update` makes it in the data folder, mounted on /data
+# (engine/src/update.rs, docs/architecture.md § Other cities and self-hosting).
 # Bases pinned by digest: a rebuild gives the same image until they are updated on purpose.
 
 # Debian 13 (trixie) on both sides: the binary is linked against the glibc of the final base
@@ -17,8 +17,6 @@ RUN cargo build --release --locked --bin engine && strip target/release/engine
 FROM gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd
 LABEL org.opencontainers.image.source=https://github.com/NicolasGresset/rendez-vous
 COPY --from=build /src/target/release/engine /engine
-# For the data folder: the engine reads the places of the version served, not this one
-COPY data/pois-toulouse.json /places.json
 COPY cities/*.toml /cities/
 USER nonroot:nonroot
 EXPOSE 8091

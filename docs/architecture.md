@@ -219,12 +219,16 @@ pages back afterwards: 350–390 MB over 20 reloads.
 
 ### Zones stay precomputed offline
 
+(Since 2026-12-15 by `engine update`, with the places, every month.)
+
 `scripts/build-zones.js` builds them once (walking times from the engine since 2026-12-14, below; from MOTIS before) into the
 places file. The middleware
 loads that file at start-up and only *uses* the zones at each request (estimate every zone, exact times
 for the best, 3 distinct zones, then their places: `docs/evaluation.md` § Zones).
 
 ### Zones from the engine's walks (2026-12-14)
+
+(Since 2026-12-15 the engine makes the zones itself, `engine/src/build/zones.rs`: § Other cities and self-hosting.)
 
 The last use of MOTIS: `scripts/build-zones.js` asked a local MOTIS for the walks between neighbouring places. Options:
 the engine's HTTP API (`/v1/times`, each place as a participant on foot: no new code, but an engine to start and stop),
@@ -904,8 +908,8 @@ Goal: announce the tool to the French-speaking community and let anyone host it 
   rather than JSON (no comments), YAML (guesses types) or a schema language (one more tool). It describes the territory
   and its data, nothing about the form: the engine tells any client what it needs (name, area, days, credits).
   Written 2026-12-15: `cities/toulouse.toml`, every field in `cities/README.md`, read by `engine serve` and at each reload.
-  The middleware's bounds (`middleware/validate.go`) and the places' scripts (`data/tisseo-area.json`) still hold
-  Toulouse's, until the two next points; a test of the engine checks they agree.
+  The middleware's bounds (`middleware/validate.go`) still hold Toulouse's, until the next point; a test of the engine
+  checks they agree.
 - **One middleware for all the cities**, sending each question to its city's engine: one domain, one certificate, one set
   of limits; the isolation that matters is the engines'. The page is one site with a choice of city.
 - **The data's update becomes a command of the engine** (`engine update`), instead of the server's private script and the Node
@@ -924,13 +928,26 @@ Goal: announce the tool to the French-speaking community and let anyone host it 
   after a date, seen 2026-12-13), and **at least 20 % of the trips there were** (the user's figure; 50 % proposed).
   The network's feed refused: nothing changes, an alert; another's: the one served is kept, an alert. An option
   forces a real change through. Timetables at each update, the OSM extract and the places once a month.
-  Done 2026-12-15 for the timetables (`engine/src/update.rs`, steps in `docs/engine.md` § The update of the timetables);
-  the OSM extract and the places are laid by hand until the command prepares them too (decided by the user). Alerts
+  Done 2026-12-15 (`engine/src/update.rs`, steps in `docs/engine.md` § The update of the data). Alerts
   go to an optional address, `NOTIFY_URL`, called on success or failure as the server's script did (decided by the user).
   HTTPS by `ureq` with `rustls` and the certificate authorities inside the binary: the image has neither curl nor
   certificates to rely on; it costs about 46 crates with `zip`'s and takes the binary from 2.8 to 8.1 MB (6.6 stripped, as in the image). `rustls`'s default
   cryptography (`aws-lc`, in C) was kept rather than set up another by hand. The same program serves and updates, but the one
   serving never calls this code.
+- **The streets, places and zones made by the engine too**, instead of `scripts/regenerate-places.sh`, `build-places.js` and
+  `build-zones.js` (Node, osmium, unzip), removed once the result was the same (`docs/engine.md` § The streets and
+  places). Decided by the user 2026-12-15:
+  - the streets kept as a small `.osm.pbf` the engine writes: a standard format, the rules still applied at the load;
+    rather than a format of our own, as MOTIS has (a little quicker to load, but to be made again whenever the engine
+    changes it; possible later as a cache beside), or the region's whole extract (15 s more at each start);
+  - addresses still from the IGN's service (nothing to configure); rather than the BAN's files by département. It
+    fails: the places served are kept;
+  - made again after 30 days, or when the city's file changes what they depend on; refused with less than 80 % of the
+    places of a type, or of the streets (stricter than the timetables': a month changes little, and there are no
+    public holidays);
+  - stops without a station grouped by name within 300 m: Lyon's buses have none.
+  The page keeps its own copy, `data/pois-toulouse.json`, until the API serves the places: it may differ a little from
+  the engine's, without any effect on a computation.
 - **The places file served by the API** first; a search on the server to consider with Paris, whose file is too big.
 - **One engine per city**, rather than one engine holding several: simpler, and a city that fails, restarts or reloads
   does not touch the others; each one takes its own memory (measured on the PC the same day, unchanged engine, at most: Toulouse

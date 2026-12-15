@@ -15,8 +15,9 @@ use engine::{Error, Result};
 use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
 
-/// 7 December 2026, a Monday.
-const TODAY: &str = "20261207";
+fn date(text: &str) -> Date {
+    Date::parse(text).unwrap()
+}
 
 /// A city of two feeds, its data folder, and what their addresses give.
 struct Test {
@@ -24,31 +25,59 @@ struct Test {
     city: City,
     answers: HashMap<String, Vec<u8>>,
     force: bool,
+    places: bool,
+    today: Date,
     loads: Cell<bool>,
+    /// What the next streets and places made are: the bars, the cafés and the streets.
+    makes: (usize, usize, usize),
 }
 
 impl Test {
-    /// Nothing served yet, the OSM extract and the places laid by hand.
+    /// Nothing served yet, the region's extract published.
     fn new(name: &str) -> Test {
         let folder =
             std::env::temp_dir().join(format!("engine-update-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&folder);
         let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../cities/toulouse.toml");
-        let test = Test {
+        let mut test = Test {
             folder,
             city: City::load(&file).unwrap(),
             answers: HashMap::new(),
             force: false,
+            places: false,
+            today: date("20261207"),
             loads: Cell::new(true),
+            makes: (10, 5, 100),
         };
-        test.lay("osm.pbf", "streets 1");
-        test.lay("places.json", "places 1");
+        test.publish_region("region 1");
         test
     }
 
-    fn lay(&self, name: &str, text: &str) {
-        fs::create_dir_all(self.folder.join("incoming")).unwrap();
-        fs::write(self.folder.join("incoming").join(name), text).unwrap();
+    /// What the address of the region's extract gives from now on.
+    fn publish_region(&mut self, text: &str) {
+        let text = text.as_bytes().to_vec();
+        self.answers.insert(self.city.osm.clone(), text);
+    }
+
+    /// Makes the streets and places: the region's own text, and as many places as asked.
+    fn build(&self, region: &Path, version: &Path) -> Result<usize> {
+        let network = version.join("gtfs/tisseo/stops.txt");
+        assert!(network.is_file(), "made with the new timetable");
+        fs::copy(region, version.join("osm.pbf")).unwrap();
+        let (bars, cafes, streets) = self.makes;
+        let place = |kind: &str, n: usize| {
+            format!(
+                r#"{{"id":"{kind}/{n}","category":"amenity={kind}","name":"","lat":43.6,"lon":1.4}}"#
+            )
+        };
+        let bars = (0..bars).map(|n| place("bar", n));
+        let all: Vec<String> = bars.chain((0..cafes).map(|n| place("cafe", n))).collect();
+        let text = format!(r#"{{"places":[{}]}}"#, all.join(","));
+        fs::write(version.join("places.json"), text).unwrap();
+        match streets {
+            0 => Err(Error::new("no address service")),
+            _ => Ok(streets),
+        }
     }
 
     /// What the address of the city's feed `n` gives from now on.
@@ -65,11 +94,13 @@ impl Test {
             city: &self.city,
             folder: &self.folder,
             force: self.force,
-            today: Date::parse(TODAY).unwrap(),
+            places: self.places,
+            today: self.today,
             download: &|url, to| match self.answers.get(url) {
                 Some(zip) => fs::write(to, zip).map_err(|e| Error::new(e.to_string())),
                 None => Err(Error::new("http status: 404")),
             },
+            build: &|region, version| self.build(region, version),
             load: &|_| match self.loads.get() {
                 true => Ok(()),
                 false => Err(Error::new("does not load")),
@@ -183,23 +214,26 @@ fn served(name: &str) -> Test {
 }
 
 #[test]
-fn a_first_version_is_made_of_the_feeds_and_the_files_laid() {
+fn a_first_version_has_everything() {
     let test = served("first");
     let name = &test.versions()[0];
     assert_eq!(test.served().unwrap(), Path::new("versions").join(name));
-    assert_eq!(test.read("osm.pbf"), "streets 1");
-    assert_eq!(test.read("places.json"), "places 1");
+    assert_eq!(test.read("osm.pbf"), "region 1");
+    assert!(test.read("places.json").contains("bar/9"));
     assert!(test.read("gtfs/tisseo/trips.txt").contains("T3-89"));
     assert!(test.read("gtfs/sncf/trips.txt").contains("T2-4"));
-    assert!(!test.folder.join("incoming/osm.pbf").exists(), "taken");
+    let left = |name: &str| test.folder.join("current").join(name).exists();
+    assert!(!left("region.osm.pbf") && !left("tisseo.zip"));
 }
 
 #[test]
-fn a_first_version_needs_the_files_laid() {
-    let mut test = Test::new("laid");
+fn a_first_version_needs_the_streets_and_places() {
+    let mut test = Test::new("needs");
     test.publish(0, feed(&[(BUS, 90)]));
-    fs::remove_file(test.folder.join("incoming/osm.pbf")).unwrap();
-    test.refused("no osm.pbf yet");
+    test.makes.2 = 0;
+    test.refused("streets and places: no address service");
+    test.answers.remove(&test.city.osm);
+    test.refused("streets and places: http status: 404");
 }
 
 #[test]
@@ -220,7 +254,7 @@ fn a_new_timetable_keeps_the_rest_and_the_version_before() {
     fs::create_dir(test.folder.join("versions/by-hand")).unwrap();
     test.publish(0, feed(&[(METRO, 10), (BUS, 91)]));
     let second = test.updated();
-    assert_eq!(test.read("osm.pbf"), "streets 1");
+    assert_eq!(test.read("osm.pbf"), "region 1");
     assert!(test.read("gtfs/sncf/trips.txt").contains("T2-4"));
     assert_eq!(test.versions(), [first, second.clone(), "by-hand".into()]);
 
@@ -230,12 +264,80 @@ fn a_new_timetable_keeps_the_rest_and_the_version_before() {
 }
 
 #[test]
-fn files_laid_again_make_a_version_by_themselves() {
-    let test = served("laid-again");
-    test.lay("places.json", "places 2");
+fn streets_and_places_are_made_again_after_a_month() {
+    let mut test = served("month");
+    test.publish_region("region 2");
+    // The fixtures' timetables end too soon to wait for real: longer ones first
+    test.publish(0, zip(&files(&[(METRO, 10), (BUS, 90)], "20270331")));
+    test.publish(1, zip(&files(&[(TRAIN, 5)], "20270331")));
+    test.today = date("20270105");
     test.updated();
-    assert_eq!(test.read("places.json"), "places 2");
-    assert_eq!(test.read("osm.pbf"), "streets 1");
+    assert_eq!(test.read("osm.pbf"), "region 1", "29 days old");
+    test.today = date("20270106");
+    test.updated();
+    assert_eq!(test.read("osm.pbf"), "region 2");
+    let outcome = test.run().unwrap();
+    assert_eq!(outcome.version, None, "new again: not before a month");
+}
+
+#[test]
+fn streets_and_places_are_made_again_when_asked_or_for_another_area() {
+    let mut test = served("asked");
+    test.publish_region("region 2");
+    test.places = true;
+    test.updated();
+    assert_eq!(test.read("osm.pbf"), "region 2");
+    test.places = false;
+
+    // A smaller area has fewer places: not compared
+    test.publish_region("region 3");
+    test.city.area.max_lat -= 0.1;
+    test.makes = (1, 1, 10);
+    test.updated();
+    assert_eq!(test.read("osm.pbf"), "region 3");
+}
+
+#[test]
+fn streets_and_places_far_fewer_are_not_taken_unless_forced() {
+    let mut test = served("far-fewer");
+    test.publish_region("region 2");
+    test.places = true;
+    for (makes, reason) in [
+        ((10, 3, 100), "refused: 3 of type cafe, 5 before"),
+        ((10, 5, 79), "refused: 79 of type street, 100 before"),
+        ((10, 5, 0), "no address service"),
+    ] {
+        test.makes = makes;
+        let outcome = test.run().unwrap();
+        assert_eq!(outcome.version, None);
+        let warning = format!("streets and places: {reason}; those served are kept");
+        assert_eq!(outcome.warnings, [warning]);
+    }
+    // The rest goes on
+    test.publish(0, feed(&[(METRO, 10), (BUS, 91)]));
+    assert!(test.run().unwrap().version.is_some());
+    assert_eq!(test.read("osm.pbf"), "region 1");
+    assert!(test.read("places.json").contains("cafe/4"));
+
+    test.makes = (8, 4, 80);
+    test.updated();
+    test.makes = (1, 1, 1);
+    test.force = true;
+    test.updated();
+    assert!(!test.read("places.json").contains("bar/1"));
+}
+
+#[test]
+fn streets_and_places_refused_are_tried_again() {
+    let mut test = served("again");
+    test.publish(0, zip(&files(&[(METRO, 10), (BUS, 90)], "20270331")));
+    test.publish(1, zip(&files(&[(TRAIN, 5)], "20270331")));
+    test.today = date("20270110");
+    test.makes.2 = 0;
+    assert_eq!(test.run().unwrap().warnings.len(), 1);
+    assert_eq!(test.run().unwrap().warnings.len(), 1, "still due");
+    test.makes.2 = 100;
+    test.updated();
 }
 
 #[test]
@@ -339,10 +441,8 @@ fn another_feed_never_had_is_done_without() {
 fn a_version_the_engine_does_not_load_is_not_served() {
     let mut test = served("load");
     test.publish(0, feed(&[(METRO, 10), (BUS, 91)]));
-    test.lay("places.json", "places 2");
     test.loads.set(false);
     test.refused("does not load");
-    assert!(test.folder.join("incoming/places.json").exists(), "kept");
     test.loads.set(true);
     test.updated();
 }
@@ -361,6 +461,7 @@ fn an_update_is_due_by_the_age_of_the_last_success() {
     let test = Test::new("due");
     let hour = Duration::from_secs(3600);
     assert!(due(&test.folder, hour), "never done");
+    fs::create_dir(&test.folder).unwrap();
     let file = File::create(test.folder.join("last-success")).unwrap();
     assert!(!due(&test.folder, hour));
     let before = std::time::SystemTime::now() - 2 * hour;

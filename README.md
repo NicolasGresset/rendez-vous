@@ -70,20 +70,21 @@ cargo run --release -- serve ../cities/toulouse.toml <data-folder>   # HTTP API 
 curl -s localhost:8091/v1/health
 ```
 
-The city's data folder is prepared by `engine update`, which downloads the timetables (`[[gtfs]]` of the city's file). The
-OpenStreetMap extract and the places file are still laid by hand, the first time or to replace them:
+The city's data folder is prepared by `engine update`: it downloads the timetables, and the region's OpenStreetMap extract
+(15 min for 360 MB at Geofabrik's speed) to make the streets and the places from:
 
 ```sh
-mkdir -p <data-folder>/incoming
-cp <extract.osm.pbf> <data-folder>/incoming/osm.pbf
-cp ../data/pois-toulouse.json <data-folder>/incoming/places.json
 cargo run --release -- update ../cities/toulouse.toml <data-folder>              # once; or
 cargo run --release -- update ../cities/toulouse.toml <data-folder> --every 3d   # again and again (12h, 3d…)
 ```
 
+The timetables are updated each time, the streets and places when those served are 30 days old, when the city's area, extract
+or stations change in its file, or with `--places`. They are refused, and those served kept, if there are less than 80 % of
+the bars, cafés, restaurants, stations or streets there were.
+
 A new timetable is refused, and the one served kept, if its files are broken, if it goes less than 14 days ahead or if,
-on one of the next 10 days, a mode is gone or fewer than 20 % of the trips are left; `--force` takes it when the network
-really changed. Each success makes `versions/<date>` and points `current` to it (the one before is kept); the running
+on one of the next 10 days, a mode is gone or fewer than 20 % of the trips are left; `--force` takes either when
+it really changed. Each success makes `versions/<date>` and points `current` to it (the one before is kept); the running
 engine looks at `current` every minute and takes the new version without a restart. With `NOTIFY_URL` in the environment, that
 address is called after each update, `<address>/fail` with the reason when something is wrong
 ([healthchecks.io](https://healthchecks.io)'s convention).
@@ -111,8 +112,8 @@ Development scripts (not deployed):
   Géoplateforme endpoints that can complete them (`/completion`, and `/search`, which the page uses since this comparison), and shows at which
   letters the expected suggestion appears; with texts, both endpoints' suggestions for them.
 - `scripts/search-queries.js [query…]`: rankings of the local address search for reference queries.
-- `scripts/regenerate-places.sh`: rebuilds `data/pois-toulouse.json` from scratch (downloads, osmium,
-  `scripts/build-places.js`, then `scripts/build-zones.js`, whose walking times come from the engine, run by cargo).
+- `data/pois-toulouse.json`, the page's own copy of the places, has no script: copy the `current/places.json` of a data
+  folder `engine update` has made.
 - `scripts/eval/`: the measures of `docs/evaluation.md`, on fixed test groups (needs MOTIS; `baseline.js` asks a local
   middleware).
 - `scripts/build-site-images.mjs`: the image shown by shared links and the icons, drawn from `favicon.svg` (Playwright's Chromium).
@@ -132,11 +133,11 @@ js/                      api.js, answer.js (the API: calls, question and answer)
                          one screen at a time), feedback.js (the feedback's dialog), cancel.js, labels.js
 css/                     base.css (shared), rendez-vous.css, article.css (legal notice, how it works), fonts.css
 cities/                  one configuration per city, read by the engine (README.md: every field)
-data/                    pois-toulouse.json (places), tisseo-area.json (build input), README.md (sources)
+data/                    pois-toulouse.json (places), README.md (sources)
 docs/                    kesako.md (how it works, the page's source), pipeline.md (a computation, end to end),
                          evaluation.md (measures),
                          architecture.md (the self-hosted target and its decisions)
-scripts/                 dev server, recorded computation, feedback replay, places build, eval/ (measures)
+scripts/                 dev server, recorded computation, feedback replay, eval/ (measures)
 tests/                   unit/ (Node's test runner), e2e/ (Playwright)
 ```
 
