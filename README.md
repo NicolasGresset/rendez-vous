@@ -81,7 +81,8 @@ npm test                                      # lint, unit tests (tests/unit), b
 
 They make no API call: the browser tests replay a recorded answer of the API. On GitHub
 (`.github/workflows/ci.yml`) every push runs them, on a phone-sized Safari too; Vercel's Deployment Checks hold
-production until they pass (jobs `lint-and-unit` and `browser-tests`).
+production until they pass (jobs `lint-and-unit` and `browser-tests`). The browsers run in parallel, and only if something other than the
+engine, the middleware or the docs changed since the last green commit of `main` (`scripts/page-changed.sh`).
 
 Development scripts (not deployed):
 

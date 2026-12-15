@@ -73,7 +73,8 @@ This file is excluded from the deployment (`.vercelignore`) but versioned on Git
   phone-sized Chrome here; a phone-sized Safari on GitHub only, WebKit needing system libraries, and no sudo here). No API call, map
   tiles included; any page error or CSP violation fails a test. `.github/workflows/ci.yml` runs them on every push (actions pinned by
   commit). Vercel's Deployment Checks (set by the user, tried 2026-11-03: a failing test kept production as it was, then a passing commit reached it about 2 min after the push) require the jobs
-  `lint-and-unit` and `browser-tests`: renaming a job means updating them in Vercel's settings. A push on `main` is thus live only once they pass; Force Promote on the deployment's page bypasses them. `package.json` is for development tools only (`dependencies` stays empty, a test checks it), kept out of the deployment
+  `lint-and-unit` and `browser-tests` (since 2026-12-15 the latter only gathers the three `browsers` jobs, skipped when only `engine/`, `middleware/` or the docs
+  changed since the last green commit of `main`, `scripts/page-changed.sh`; `docs/architecture.md` § Faster checks): renaming a job means updating them in Vercel's settings. A push on `main` is thus live only once they pass; Force Promote on the deployment's page bypasses them. `package.json` is for development tools only (`dependencies` stays empty, a test checks it), kept out of the deployment
   (`.vercelignore`). **A bug fixed or a behaviour added comes with a test; check a new test can fail by breaking the code once.** MOTIS features and
   `scripts/eval` are not in CI (they need local data). `npm audit` (2026-12-09): 3 moderate and 1 critical, all inside ESLint (`minimatch`; `cross-spawn`, Windows only), a tool, not deployed.
 - Ad hoc browser scenarios and screenshots: headless Firefox (`/snap/bin/firefox`) against the dev server, driven through
@@ -201,10 +202,11 @@ Tisséo network only (no TER / liO), departure time only.
 
 ## Open topics (update when they move)
 
-- Switch to `onsevoitou.fr` (decided by the user 2026-12-15, `docs/architecture.md` § A domain of its own; **in progress**): API at
+- Switch to `onsevoitou.fr` (decided by the user 2026-12-15, `docs/architecture.md` § A domain of its own; live since that day, **the old names still to remove**): API at
   `api.onsevoitou.fr` (a DynHost of its own, no CNAME to the personal domain); the author's name in the legal notice only, with
-  `contact@onsevoitou.fr`: do not put it back elsewhere on the pages. Order: API on both names and both origins, then the domain on Vercel,
-  then the push, then the old address redirects (308); last, the portfolio's links and redirects, and the old API name and origin removed.
+  `contact@onsevoitou.fr`: do not put it back elsewhere on the pages. The old page address redirects on Vercel (307 on 2026-12-15, to make 308). To remove from
+  2026-12-17 on, once no page opened before the switch is left: the old API name (`Caddyfile`), the old origin (`compose.yaml` of the middleware), the
+  CNAME `api.rendez-vous` at OVH. Kept: the redirect, and `home.gresset-bourgeois.fr` (WireGuard).
 
 - Regional trains (decided by the user 2026-12-14, `docs/engine.md` § Regional trains): the SNCF's GTFS (transport.data.gouv.fr,
   ODbL) beside Tisséo's, `<gtfs-dirs>` = `gtfs,sncf`; the later feeds cut to the box of the first one's stops, ids prefixed
