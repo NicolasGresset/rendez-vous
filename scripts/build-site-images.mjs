@@ -13,29 +13,28 @@ const read = path => fs.readFileSync(new URL(path, ROOT));
 const icon = read('favicon.svg').toString();
 const font = read('assets/fonts/atkinson-hyperlegible-next-latin.woff2').toString('base64');
 
-// Three people, in the colors of the page's participants, whose ways meet at the place
+// Three people, in the colors of the page's participants, whose ways meet at the place. Messaging apps may crop the image to
+// its central square (WhatsApp, seen 2026-12-15): all that matters is inside, x from 285 to 915
 const WAYS = [
-    { color: '#2563EB', start: [70, 120], path: 'M70 120 H190 Q220 120 220 150 V230 Q220 290 290 290' },
-    { color: '#9333EA', start: [500, 80], path: 'M500 80 V170 Q500 200 470 200 H340 Q300 200 300 240 V290' },
-    { color: '#0F766E', start: [430, 500], path: 'M430 500 H340 Q300 500 300 460 V300' },
+    { color: '#2563EB', start: [370, 270], path: 'M370 270 H450 Q480 270 480 300 V390 Q480 450 540 450 H600' },
+    { color: '#9333EA', start: [830, 250], path: 'M830 250 V330 Q830 360 800 360 H640 Q600 360 600 400 V450' },
+    { color: '#0F766E', start: [800, 545], path: 'M800 545 H640 Q600 545 600 505 V460' },
 ];
-const PLACE = [300, 290];
-const person = ({ color, start: [x, y] }, k) => `<circle cx="${x}" cy="${y}" r="32" fill="${color}" stroke="#fff" stroke-width="6"/>
-    <text x="${x}" y="${y + 11}" text-anchor="middle" font-size="32" font-weight="700" fill="#fff">${k + 1}</text>`;
-const drawing = `<svg viewBox="0 0 570 570" width="570" height="570">
-    ${[90, 200, 310, 400, 480].map(v => `<path d="M0 ${v} H700 M${v} -100 V700" stroke="#DCE6F7" stroke-width="10"/>`).join('')}
-    ${WAYS.map(w => `<path d="${w.path}" fill="none" stroke="${w.color}" stroke-width="13" stroke-linecap="round"/>`).join('')}
-    ${WAYS.map(person).join('')}
-    <svg x="${PLACE[0] - 70}" y="${PLACE[1] - 134}" width="140" height="140" viewBox="0 0 64 64">${icon}</svg>
-</svg>`;
+const PLACE = [600, 450];
+const person = ({ color, start: [x, y] }, k) => `<circle cx="${x}" cy="${y}" r="34" fill="${color}" stroke="#fff" stroke-width="6"/>
+    <text x="${x}" y="${y + 12}" text-anchor="middle" font-size="34" font-weight="700" fill="#fff">${k + 1}</text>`;
+const lines = (from, step, end, d) => Array.from({ length: Math.ceil((end - from) / step) }, (_, k) => d(from + k * step)).join(' ');
 const share = `<style>
     @font-face { font-family: Atkinson; src: url(data:font/woff2;base64,${font}); font-weight: 200 800; }
-    body { margin: 0; width: 1200px; height: 630px; display: flex; align-items: center; background: #F5F8FF; color: #0C1A2E;
-        font-family: Atkinson; overflow: hidden; }
-    div { flex: 1; padding-left: 72px; } h1 { font-size: 82px; line-height: 1.05; margin: 0 0 28px; }
-    p { font-size: 36px; line-height: 1.35; margin: 0; color: #3A5070; } b { display: block; margin-top: 44px; font-size: 32px; color: #1D4ED8; }
-    body > svg { margin: 0 30px; overflow: visible; } </style>
-    <div><h1>On se voit<br>où&nbsp;?</h1><p>Le lieu le plus rapide<br>à rejoindre pour tout<br>le groupe.</p><b>onsevoitou.fr</b></div>${drawing}`;
+    body { margin: 0; background: #F5F8FF; font-family: Atkinson; } svg { display: block; }</style>
+<svg width="1200" height="630" viewBox="0 0 1200 630">
+    <path d="${lines(250, 100, 630, y => `M0 ${y} H1200`)} ${lines(50, 110, 1200, x => `M${x} 190 V630`)}" stroke="#DCE6F7" stroke-width="10"/>
+    <rect width="1200" height="185" fill="#F5F8FF"/>
+    <text x="600" y="128" text-anchor="middle" font-size="84" font-weight="700" fill="#0C1A2E">On se voit où\u00A0?</text>
+    ${WAYS.map(w => `<path d="${w.path}" fill="none" stroke="${w.color}" stroke-width="14" stroke-linecap="round"/>`).join('')}
+    ${WAYS.map(person).join('')}
+    <svg x="${PLACE[0] - 80}" y="${PLACE[1] - 152}" width="160" height="160" viewBox="0 0 64 64">${icon}</svg>
+</svg>`;
 const square = (size, margin, background) => `<style>body { margin: 0; background: ${background}; }
     svg { display: block; width: ${size - 2 * margin}px; margin: ${margin}px; }</style>${icon}`;
 
