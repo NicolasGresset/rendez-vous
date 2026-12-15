@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-const siteOrigin = "https://rendez-vous.gresset-bourgeois.fr"
+const siteOrigin = "https://onsevoitou.fr"
 
 // serve sends one request through the whole handler chain and returns the answer.
 func serve(t *testing.T, method, path string, headers map[string]string) *http.Response {

@@ -5,7 +5,7 @@
 //
 // Configuration, by environment variables:
 //
-//	ALLOWED_ORIGINS  comma-separated origins allowed by CORS, e.g. "https://rendez-vous.gresset-bourgeois.fr"
+//	ALLOWED_ORIGINS  comma-separated origins allowed by CORS, e.g. "https://onsevoitou.fr"
 //	ENGINE_URL       the home-made engine (default http://engine:8091, its name on the Docker network backend)
 //	LISTEN_ADDR      where to listen (default :8080)
 //	FEEDBACK_DIR     where the visitors' feedback is written (POST /v1/feedback); unset or not writable, the feedback is

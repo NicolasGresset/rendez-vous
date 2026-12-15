@@ -10,7 +10,7 @@ needs from it.
 
 | Part | State |
 |---|---|
-| Server reachable in HTTPS at `api.rendez-vous.gresset-bourgeois.fr` | Done: Caddy forwards `/v1/*` to the middleware (HSTS, 413 beyond 16 KB, 404 elsewhere); from 5G: ~50 ms to connect, ~200 ms for a first request |
+| Server reachable in HTTPS at `api.onsevoitou.fr` | Done: Caddy forwards `/v1/*` to the middleware (HSTS, 413 beyond 16 KB, 404 elsewhere); from 5G: ~50 ms to connect, ~200 ms for a first request |
 | MOTIS (routing engine) on the server, not exposed | Done: tested from inside |
 | Middleware (Go), `middleware/` | Skeleton deployed and tested from outside (2026-11-07): `GET /v1/health`, CORS, request log, image (4 MB to download) built by CI; `POST /v1/proposals` validates the question; places file, MOTIS client, score and method by zones checked against the page, the answer with street paths, errors 503 / 504, the limits per client and for the service (2026-11-08), `POST /v1/place`; **deployed** (2026-11-08, image `a92fbe0`): first real question from outside (3 participants, bars, Sunday 19:00) answered in 1.64 s with the network, 5 KB transferred (zstd) |
 | The page calling the middleware | Done and live (2026-11-08): one call, the former engines removed from the page |
@@ -361,7 +361,7 @@ reach further.
 | Saturation, even by legitimate users | **At most 4 computations at once**; a request finding them busy waits up to ~5 s, then gets a `503` with a delay; timeouts on each computation and each MOTIS call. No daily ceiling for the whole service (the load test of 2026-11-12 led to keeping the limits as they are) |
 | Huge or slow requests | Body ≤ 16 KB (Caddy and Go; 512 KB for a feedback, which may carry an answer), header read timeouts |
 | Crafted input | The strict contract above; JSON decoding refusing unknown fields; errors expose nothing internal |
-| Another site using visitors' browsers | CORS allowing only `https://rendez-vous.gresset-bourgeois.fr` (CORS protects visitors, not the server: `curl` ignores it) |
+| Another site using visitors' browsers | CORS allowing only `https://onsevoitou.fr` (CORS protects visitors, not the server: `curl` ignores it) |
 | Interception | HTTPS (TLS encrypts the path, query, headers and body; an observer sees only the IP addresses, the host name, timing and sizes), HSTS; positions sent by `POST`, so they never sit in URLs or access logs |
 | Reaching MOTIS from the front | Two Docker networks: `edge` (Caddy–middleware) and `backend` (middleware–MOTIS); Caddy cannot reach MOTIS |
 | A compromised container | Minimal image (the Go binary alone, no shell), non-root user, read-only file system, no Linux capability, memory limit |
@@ -743,6 +743,22 @@ scripts write WebP straight where the page serves them, and the article points t
 (2), one copy and a build that only writes HTML; the originals are not kept, a figure is redrawn by its script. Each
 image is the smaller of lossy (quality 82) and lossless WebP (`scripts/webp.js`, `webp.py`): neither always wins. A
 test fails on an image of the folder the article does not use.
+
+### A domain of its own: onsevoitou.fr (decided by the user 2026-12-15)
+
+The tool leaves the author's personal domain (`rendez-vous.gresset-bourgeois.fr`, API `api.rendez-vous.…`) before being
+shared widely.
+
+| Choice | Options | Taken, and why |
+|---|---|---|
+| Address of the page | `onsevoitou.fr`, or `www.` | **`onsevoitou.fr`**: shorter to say and type; `www` redirects to it. It is the only new origin CORS allows |
+| DNS of the API | A dynamic record of its own; a CNAME to the author's existing one | **Its own**, kept current from the server: a CNAME would tie the new domain to the author's in public DNS. Cost: one more DNS credential |
+| Name of the tool | "Rendez-vous", or the domain's | **"On se voit où ?"** on the pages: one thing to remember. The repository, the images and the code keep `rendez-vous` |
+| The author's name on the pages | Everywhere, footer only, legal notice only | **Legal notice only**, with `contact@onsevoitou.fr`. The link to GitHub stays, so this is discretion, not anonymity |
+| The old addresses | Cut, or kept for a while | The page redirects permanently (308) to the new one; the old API name and origin are **kept during the switch**, for the pages already open, then removed |
+
+Order, so that nothing is ever down: the API answers on both names and accepts both origins; the new domain serves the
+page; the page calling the new API goes live; only then does the old address redirect.
 
 ### Feedback (decided by the user 2026-12-09)
 

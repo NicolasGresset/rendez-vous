@@ -136,7 +136,7 @@ button, input, select, textarea { font: inherit; }
     white-space: nowrap;
 }
 .nav-links a:hover { color: var(--color-accent-light); }
-/* Narrow phones: the author's site by its logo rather than its domain */
+/* Narrow phones: a shorter name for a link */
 .nav-short { display: none; }
 @media (max-width: 480px) {
     .nav-long { display: none; }

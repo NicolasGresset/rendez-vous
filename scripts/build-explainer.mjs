@@ -80,9 +80,9 @@ export function renderPage(markdown, sizeOf) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description"
-        content="Comment Rendez-vous choisit un lieu de rendez-vous équitable pour un groupe : temps de trajet, transports en commun, zones de bars.">
+        content="Comment On se voit où ? choisit un lieu de rendez-vous équitable pour un groupe : temps de trajet, transports en commun, zones de bars.">
     <!-- Generated from docs/kesako.md by scripts/build-explainer.mjs: edit the article, then run the script -->
-    <title>${title.replace(/<[^>]+>/g, '')} — Rendez-vous</title>
+    <title>${title.replace(/<[^>]+>/g, '')} — On se voit où ?</title>
     <link rel="stylesheet" href="css/fonts.css">
     <link rel="stylesheet" href="css/base.css">
     <link rel="stylesheet" href="css/article.css">
@@ -93,11 +93,10 @@ export function renderPage(markdown, sizeOf) {
     <!-- ======= NAVIGATION ======= -->
     <nav class="nav" aria-label="Navigation principale">
         <div class="nav-inner">
-            <a href="/" class="nav-logo">rendez-vous.</a>
+            <a href="/" class="nav-logo">on se voit où&nbsp;?</a>
             <ul class="nav-links" role="list">
                 <li class="nav-explainer"><a href="comment-ca-marche"><span class="nav-long">comment ça marche</span><span class="nav-short">infos</span></a></li>
                 <li><a href="https://github.com/NicolasGresset/rendez-vous" target="_blank" rel="noopener noreferrer">code ↗</a></li>
-                <li><a href="https://gresset-bourgeois.fr" target="_blank" rel="noopener noreferrer"><span class="nav-long">gresset-bourgeois.fr</span><span class="nav-short">ngb.</span> ↗</a></li>
             </ul>
         </div>
     </nav>
@@ -120,7 +119,7 @@ ${indented}
     <!-- ======= FOOTER ======= -->
     <footer class="footer">
         <div class="footer-inner">
-            <span class="footer-text">© 2026 <a href="https://gresset-bourgeois.fr">Nicolas Gresset-Bourgeois</a></span>
+            <span class="footer-text">© 2026 On se voit où&nbsp;?</span>
             <span class="footer-text">Toulouse, France &middot; <a href="comment-ca-marche">comment ça marche</a> &middot; <a href="legal">mentions légales et confidentialité</a> &middot; <a href="/#avis">donner un avis</a></span>
         </div>
     </footer>

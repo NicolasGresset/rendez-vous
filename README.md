@@ -1,12 +1,12 @@
-# Rendez-vous
+# On se voit où ?
 
-Where should a group meet? Rendez-vous takes each person's starting point and how they travel
+Where should a group meet? "On se voit où ?" ("where do we meet?") takes each person's starting point and how they travel
 (walking, cycling, driving, public transport), and proposes 3 stations, bars, cafés or restaurants of
 the Toulouse area that everyone can reach in a comparable time, for a chosen meeting time.
 
 It is a decision aid, not a decision maker: the group still weighs habits, prices and the rest.
 
-**Try it:** [rendez-vous.gresset-bourgeois.fr](https://rendez-vous.gresset-bourgeois.fr) (French
+**Try it:** [onsevoitou.fr](https://onsevoitou.fr) (French
 interface, Toulouse area only). A project by [Nicolas Gresset-Bourgeois](https://gresset-bourgeois.fr).
 
 ![The proposals for three participants going to a restaurant, each one's trip, and the paths on the map](docs/screenshot.jpg)

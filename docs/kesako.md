@@ -1,9 +1,9 @@
-# Comment fonctionne Rendez-vous ?
+# Comment ça marche ?
 
 Trois amis veulent se retrouver dans un bar ce soir. Francis part de Ramonville, Sébastien de Montaudran et Paulette
 de Balma, tous à vélo, ou tous en transports en commun. Où se retrouver sans que personne ne passe sa soirée dans les transports ?
 
-Rendez-vous cherche le bar qui convient le mieux au groupe, en tenant compte du mode de transport de chacun, et en
+L'outil cherche le bar qui convient le mieux au groupe, en tenant compte du mode de transport de chacun, et en
 propose trois. Découvrez dans cette page comment, et les étapes qu'il a fallu surmonter pour arriver là.
 
 # Étape 1 : où est chacun ?

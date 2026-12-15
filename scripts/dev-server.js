@@ -19,7 +19,7 @@ const ROOT = path.join(__dirname, '..');
 const PORT = process.env.PORT || 3001;
 const CSP_REPORT_PATH = '/__csp-report';
 const API_PREFIX = '/v1/';
-const API_URL = process.env.API_URL || 'https://api.rendez-vous.gresset-bourgeois.fr';
+const API_URL = process.env.API_URL || 'https://api.onsevoitou.fr';
 
 const VERCEL_CONFIG = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8'));
 

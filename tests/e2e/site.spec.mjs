@@ -33,7 +33,7 @@ test('how it works: reached from the navigation, served at its clean URL, every 
     // Only this page's errors: leaving the home page aborts its calls
     problems.length = 0;
     await page.reload();
-    await expect(page.locator('h1')).toHaveText('Comment fonctionne Rendez-vous ?');
+    await expect(page.locator('h1')).toHaveText('Comment ça marche ?');
     const sources = await page.locator('.article-content img').evaluateAll(images => images.map(i => i.getAttribute('src')));
     expect(sources.length).toBeGreaterThan(10);
     for (const src of sources) expect((await request.get(`/${src}`)).status(), src).toBe(200);

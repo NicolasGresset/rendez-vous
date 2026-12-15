@@ -1,7 +1,8 @@
 # Notes for Claude Code sessions
 
 Rendez-vous: meeting point finder for the Toulouse area. GitHub `NicolasGresset/rendez-vous` (public),
-deployed by Vercel from `main`. A project shown on the author's site gresset-bourgeois.fr (repository
+deployed by Vercel from `main`. Called "On se voit où ?" on its pages, at `onsevoitou.fr`, since the switch of 2026-12-15 (below, Open topics);
+the repository, the images and the code keep `rendez-vous`. A project shown on the author's site gresset-bourgeois.fr (repository
 `NicolasGresset/portfolio`, where it was born: history before 2026-10-30 says "location page", "site").
 This file is excluded from the deployment (`.vercelignore`) but versioned on GitHub.
 
@@ -199,6 +200,11 @@ removed with the switch to the middleware (2026-11-08). Measured then: 20 journe
 Tisséo network only (no TER / liO), departure time only.
 
 ## Open topics (update when they move)
+
+- Switch to `onsevoitou.fr` (decided by the user 2026-12-15, `docs/architecture.md` § A domain of its own; **in progress**): API at
+  `api.onsevoitou.fr` (a DynHost of its own, no CNAME to the personal domain); the author's name in the legal notice only, with
+  `contact@onsevoitou.fr`: do not put it back elsewhere on the pages. Order: API on both names and both origins, then the domain on Vercel,
+  then the push, then the old address redirects (308); last, the portfolio's links and redirects, and the old API name and origin removed.
 
 - Regional trains (decided by the user 2026-12-14, `docs/engine.md` § Regional trains): the SNCF's GTFS (transport.data.gouv.fr,
   ODbL) beside Tisséo's, `<gtfs-dirs>` = `gtfs,sncf`; the later feeds cut to the box of the first one's stops, ids prefixed

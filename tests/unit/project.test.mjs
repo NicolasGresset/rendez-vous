@@ -17,7 +17,7 @@ const called = [...new Set(sources.flatMap(text => text.split('\n')
     .filter(host => !LINKS.includes(host) && !host.includes('tile.'));
 
 test('the page calls the services expected', () => {
-    assert.deepEqual(called.sort(), ['api.rendez-vous.gresset-bourgeois.fr', 'data.geopf.fr']);
+    assert.deepEqual(called.sort(), ['api.onsevoitou.fr', 'data.geopf.fr']);
 });
 
 test('the page asks for no key', () => {

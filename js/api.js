@@ -2,7 +2,7 @@
 // through the dev server (scripts/dev-server.js relays /v1/), the API accepting only the site's origin.
 
 const LOCAL = ['localhost', '127.0.0.1'].includes(globalThis.location?.hostname);
-const API = LOCAL ? '' : 'https://api.rendez-vous.gresset-bourgeois.fr';
+const API = LOCAL ? '' : 'https://api.onsevoitou.fr';
 const HEALTH_TIMEOUT_MS = 5000;
 
 // A refusal or a failure of the API, its message ready to show. participant: the index of the one concerned
