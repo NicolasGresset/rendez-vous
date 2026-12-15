@@ -347,6 +347,20 @@ impl Engine {
         days.iter().map(|(date, _)| *date).collect()
     }
 
+    /// The middle of the candidates, latitude and longitude, where a map may open: their median
+    /// on each axis, in the dense part of the city whatever lies far around it (the middle of the
+    /// area is wherever the box was drawn). `None` without any.
+    pub fn center(&self) -> Option<(f64, f64)> {
+        let median = |mut values: Vec<f64>| {
+            values.sort_by(f64::total_cmp);
+            values.get(values.len() / 2).copied()
+        };
+        Some((
+            median(self.targets.iter().map(|t| t.lat).collect())?,
+            median(self.targets.iter().map(|t| t.lon).collect())?,
+        ))
+    }
+
     /// The first and last days of the timetable.
     pub fn days(&self) -> Option<(Date, Date)> {
         self.feed.service_days()

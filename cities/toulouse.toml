@@ -20,11 +20,11 @@ max_lon = 1.62
 # The network itself, always needed
 [[gtfs]]
 id = "tisseo"
-credit = "Tisséo"
+credit = "Tisséo (ODbL)"
 url = "https://www.data.gouv.fr/api/1/datasets/r/64318177-f5b5-4144-a6be-2d0f22d26c77"
 
 # Regional trains (TER), cut to the area of the network's stops
 [[gtfs]]
 id = "sncf"
-credit = "SNCF"
+credit = "SNCF (ODbL)"
 url = "https://www.data.gouv.fr/api/1/datasets/r/9ae758ec-cd7a-40cd-a890-bb3963224942"

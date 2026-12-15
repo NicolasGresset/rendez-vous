@@ -2,7 +2,8 @@
 //!
 //! - `GET /v1/health`: the data versions and the timetable's days.
 //! - `GET /v1/city`: what a client needs to know of the city served (`city.rs`): its id, name and
-//!   timezone, the area of the places, the larger one where people may start, the timetable's
+//!   timezone, the area of the places, the larger one where people may start, the middle of its
+//!   candidate places, the timetable's
 //!   days, whom to credit for the timetables, the version of its places.
 //! - `GET /v1/places`: the places file itself, for the search of an address by name in a client.
 //!   Always compressed (gzip), its version as `ETag`.
@@ -111,6 +112,7 @@ fn city(engine: &Engine) -> Value {
         "timezone": city.timezone,
         "area": corners(city.area),
         "startArea": corners(city.area.with_margin()),
+        "center": engine.center().map(|(lat, lon)| json!({ "lat": lat, "lon": lon })),
         "days": days(engine),
         "credits": credits,
         "places": engine.places_version,

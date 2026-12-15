@@ -207,7 +207,11 @@ mod tests {
             ("\"metro\", \"bus\"", "", "stations is empty"),
             ("id = \"toulouse\"", "id = \"../toulouse\"", "id \"../"),
             ("id = \"sncf\"", "id = \"tisseo\"", "twice"),
-            ("credit = \"SNCF\"", "credit = \" \"", "credit is empty"),
+            (
+                "credit = \"SNCF (ODbL)\"",
+                "credit = \" \"",
+                "credit is empty",
+            ),
             ("osm = \"https://", "osm = \"file://", "osm"),
             ("[area]", "[area", "expected"),
         ];

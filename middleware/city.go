@@ -35,6 +35,12 @@ func (a Area) contains(lat, lon float64) bool {
 	return lat >= a.MinLat && lat <= a.MaxLat && lon >= a.MinLon && lon <= a.MaxLon
 }
 
+// Position is a point, in degrees.
+type Position struct {
+	Lat float64 `json:"lat"`
+	Lon float64 `json:"lon"`
+}
+
 // CityInfo is what an engine says of its city (GET /v1/city), given to the page by GET /v1/cities.
 type CityInfo struct {
 	ID        string   `json:"id"`
@@ -42,6 +48,7 @@ type CityInfo struct {
 	Timezone  string   `json:"timezone"`
 	Area      Area     `json:"area"`      // where places are looked for
 	StartArea Area     `json:"startArea"` // where people may start
+	Center    Position `json:"center"`    // the middle of its places, where the map opens
 	Days      []string `json:"days"`      // the timetable's first and last days; null without any
 	Credits   []string `json:"credits"`   // the timetables' publishers
 	Places    string   `json:"places"`    // the version of its places file
@@ -53,6 +60,9 @@ type CityInfo struct {
 func (info *CityInfo) check() error {
 	if info.ID == "" || info.Name == "" || info.Places == "" {
 		return errors.New("a city without id, name or places")
+	}
+	if !info.StartArea.contains(info.Center.Lat, info.Center.Lon) {
+		return errors.New("a city whose center is out of its area")
 	}
 	if len(info.Days) != 0 && len(info.Days) != 2 {
 		return errors.New("a timetable without its first and last days")

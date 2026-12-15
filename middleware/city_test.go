@@ -27,7 +27,7 @@ var toulouse = func() *time.Location {
 // cityAnswer is what the engine of a city says of it (GET /v1/city), with a timetable of these days.
 func cityAnswer(id, name, timezone, first, last, places string) string {
 	return fmt.Sprintf(`{"id":%q,"name":%q,"timezone":%q,"area":{"minLat":43.42,"maxLat":43.75,"minLon":1.2,"maxLon":1.62},
-		"startArea":{"minLat":43.32,"maxLat":43.85,"minLon":1.1,"maxLon":1.72},"days":[%q,%q],
+		"startArea":{"minLat":43.32,"maxLat":43.85,"minLon":1.1,"maxLon":1.72},"center":{"lat":43.6,"lon":1.44},"days":[%q,%q],
 		"credits":["The Network"],"places":%q}`, id, name, timezone, first, last, places)
 }
 
@@ -135,6 +135,7 @@ func TestAnswersOfAnEngineRefused(t *testing.T) {
 		"a wrong day":     cityAnswer("lyon", "Lyon", "Europe/Paris", "2026-12-15", "20270110", "v1"),
 		"no name":         cityAnswer("lyon", "", "Europe/Paris", "20261215", "20270110", "v1"),
 		"no places":       cityAnswer("lyon", "Lyon", "Europe/Paris", "20261215", "20270110", ""),
+		"no center":       strings.Replace(cityAnswer("lyon", "Lyon", "Europe/Paris", "20261215", "20270110", "v1"), `"center"`, `"middle"`, 1),
 		"something else":  `[]`,
 		"an older engine": `{"status":"ok"}`,
 	} {
@@ -249,7 +250,7 @@ func TestTheCitiesRoute(t *testing.T) {
 	}
 	want := `{"cities":[{"id":"lyon","name":"Lyon","timezone":"Europe/Paris",` +
 		`"area":{"minLat":43.42,"maxLat":43.75,"minLon":1.2,"maxLon":1.62},` +
-		`"startArea":{"minLat":43.32,"maxLat":43.85,"minLon":1.1,"maxLon":1.72},` +
+		`"startArea":{"minLat":43.32,"maxLat":43.85,"minLon":1.1,"maxLon":1.72},"center":{"lat":43.6,"lon":1.44},` +
 		`"days":["20261215","20270110"],"credits":["The Network"],"places":"v1","available":true}]}`
 	if got := body(t, get("/v1/cities", nil)); got != want {
 		t.Errorf("cities %s", got)

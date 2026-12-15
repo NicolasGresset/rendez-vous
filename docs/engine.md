@@ -437,7 +437,8 @@ listens (127.0.0.1:8091 by default). Contract validated by the user on 2026-12-0
   first feed's).
 - `GET /v1/city` (2026-12-15): what any client needs to know of the city served, from its configuration (`cities/`,
   `src/city.rs`): `id`, `name`, `timezone`, `area` (where places are looked for) and `startArea` (0.1 degree around it, where
-  people may start), both {`minLat`, `maxLat`, `minLon`, `maxLon`}, `days` (as `/v1/health`), `credits` (the timetables'
+  people may start), both {`minLat`, `maxLat`, `minLon`, `maxLon`}, `center` (the median position of its candidate places: Toulouse's is 250 m from the Capitole, Lyon's by the Rhône, in the middle of the city,
+  without anything to configure), `days` (as `/v1/health`), `credits` (the timetables'
   publishers, the network's first; OpenStreetMap is always to credit besides), `places` (their version). The middleware
   reads it every minute (`docs/architecture.md` § The middleware serves several cities).
 - `GET /v1/places` (2026-12-15): the version's `places.json` as it is, for the search of an address by name in the page.
