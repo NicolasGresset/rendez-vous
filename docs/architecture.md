@@ -920,8 +920,8 @@ Goal: announce the tool to the French-speaking community and let anyone host it 
   no Internet access and a read-only folder. Ruled out: the route opened to other containers (a secret, each copy to
   call), a restart (the service cut 5 s on Toulouse, 26 s on Paris, measured on the PC), the update run by the serving
   engine (Internet and write access for it; possible later on top of this).
-  Done 2026-12-15 (`engine/src/data.rs`: the folder; `engine/src/server.rs`: the watch). **To deploy this engine, the
-  server must change first**: its folder and its `engine-update` have the former layout and commands.
+  Done 2026-12-15 (`engine/src/data.rs`: the folder; `engine/src/server.rs`: the watch). Deployed 2026-12-16 with a new
+  folder beside the former one; the server's nightly timer runs the image's `update` in a container removed afterwards.
 - **The checks of new timetables work for any city**, in place of a metro and a train trip named in the script: the
   files whole, 14 days ahead at least, the engine really loaded on them, then, for each of the next 10 days, the same
   date compared in the version served (so that a public holiday is not an alarm): no mode gone (the metro missing
@@ -953,7 +953,7 @@ Goal: announce the tool to the French-speaking community and let anyone host it 
 - **Two repositories**: the engine and the middleware in one, the page in the other. Split last, once Lyon
   works: until then each change of the interface would need two commits.
 
-### The middleware serves several cities (decided by the user 2026-12-15, done the same day; not deployed yet)
+### The middleware serves several cities (decided by the user 2026-12-15, done the same day; deployed 2026-12-16)
 
 `ENGINES=toulouse=http://engine:8091,lyon=http://engine-lyon:8091`: nothing else names a city in the middleware
 (`middleware/city.go`).
@@ -980,10 +980,10 @@ Goal: announce the tool to the French-speaking community and let anyone host it 
 Measured on the PC with both engines (2026-12-15): the middleware 14 MB, Toulouse's engine 455 MB and Lyon's 643 MB
 after their first questions; two participants, bars: 32 ms in Toulouse, 115 ms in Lyon (the first question of the day).
 
-**To deploy**: the engine first (the former one has neither `/v1/city` nor `/v1/places`), then the middleware with
+Deployed 2026-12-16 in this order: the engine first (the former one has neither `/v1/city` nor `/v1/places`), then the middleware with
 `ENGINES`, which is required: it stops at once without it.
 
-### The page shows several cities (decided by the user 2026-12-15, done the same day; not deployed yet)
+### The page shows several cities (decided by the user 2026-12-15, done the same day; deployed 2026-12-16)
 
 - **One address per city**, `/lyon`, rather than `?ville=lyon`: easier to share, better for search engines. One rule of
   `vercel.json` sends any address of one word to the page when no file has it, so a new city needs nothing here; an
@@ -999,7 +999,7 @@ after their first questions; two participants, bars: 32 ms in Toulouse, 115 ms i
 - **Cost**: two requests as the page opens (the cities, ~1 KB; the places, 0.5 to 0.9 MB once per version), on the home
   server, the places coming from Vercel before. The service down, the page opens without its city, says so at the first use and asks again.
 
-**To deploy**: the server's side first. The page needs the middleware's new routes, and a push on `main` puts it online:
+Deployed 2026-12-16, the server's side first. The page needs the middleware's new routes, and a push on `main` puts it online:
 push up to the commit before the page's, deploy the engine and the middleware, then push the rest.
 
 ### What the service depends on
