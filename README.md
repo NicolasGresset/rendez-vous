@@ -36,8 +36,8 @@ And if the bar proposed is full or closed, the others of its zone are listed and
 - **`engine update`** prepares a city's data. New data is refused if it looks broken, and the running engine switches to it
   without a restart.
 
-More detail: [a computation step by step](docs/pipeline.md), [the engine](docs/engine.md), [the decisions and their
-reasons](docs/architecture.md), [how the proposals were measured](docs/evaluation.md).
+To understand the problem and how it can be solved, read [Comment ça marche](https://onsevoitou.fr/comment-ca-marche) (in French). It
+describes the first version, built on [MOTIS](https://github.com/motis-project/motis); the engine above has replaced it since.
 
 ## Run it
 
