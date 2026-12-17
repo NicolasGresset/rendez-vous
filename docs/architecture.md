@@ -9,7 +9,7 @@ The page asks one question, with the participants, and gets one complete answer.
 browser only calls the IGN Géoplateforme for addresses and OpenStreetMap for the map's images.
 
 ```mermaid
-%%{init: {"look": "classic", "theme": "base", "themeVariables": {"lineColor": "#4F7F68", "edgeLabelBackground": "#EAF1ED"}}}%%
+%%{init: {"look": "classic", "theme": "base", "themeVariables": {"lineColor": "#4F7F68", "edgeLabelBackground": "#FFFFFF"}}}%%
 flowchart TD
     page["<b>Page</b><br/>form, map, results, search of places"]
     proxy["<b>Web server</b><br/>HTTPS"]
@@ -20,9 +20,9 @@ flowchart TD
     proxy --> mw
     mw --> e1
     mw --> e2
-    classDef service fill:#2F5D4A,stroke:#1E3F32,color:#FFFFFF
+    classDef service fill:#FFFFFF,stroke:#2F5D4A,stroke-width:2px,color:#1F2933
     class page,proxy,mw,e1,e2 service
-    linkStyle default stroke:#4F7F68,color:#1E3F32
+    linkStyle default stroke:#4F7F68,color:#1F2933
 ```
 
 - **Page**: static files, no framework, no build step. The form, the map, the results, the instant search of places. No
