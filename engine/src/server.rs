@@ -12,7 +12,7 @@ use crate::engine::Engine;
 use crate::live::Live;
 use crate::{api, stages, Error, Result};
 
-/// How often the data folder is looked at (decided by the user 2026-12-15).
+/// How often the data folder is looked at.
 const WATCH_EVERY: Duration = Duration::from_secs(60);
 
 /// Loads the data, then answers requests on as many threads as the machine has cores: the engine

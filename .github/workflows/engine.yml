@@ -1,5 +1,5 @@
 # Engine (Rust, engine/): format, lint and tests on every push or pull request touching it, a city's configuration or the places file (its tests read it); on main, the
-# image is then built and pushed to GHCR, tagged with the commit (docs/architecture.md § Deployment of the engine).
+# image is then built and pushed to GHCR, tagged with the commit (docs/architecture.md § Deployment).
 # The server pulls a given tag: deploying is changing the tag there. Not a Vercel Deployment Check.
 name: Engine
 

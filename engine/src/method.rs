@@ -1,12 +1,12 @@
-//! The method (moved from the middleware on 2026-12-14, `docs/architecture.md` § The method moves
+//! The method (moved from the middleware on 2026-12-14, `docs/architecture.md` § Two programs, the method
 //! into the engine): every candidate of the type scored with exact times, then the best places in
 //! distinct zones far enough apart proposed, each with its zone's best places and their trips.
 //!
 //! The zones no longer serve to estimate (until 2026-12-13 only their representatives were
 //! scored first): they keep the proposals diverse and present each one with its neighbours.
-//! Stations have no zones: each station is a zone of its own (decided by the user 2026-11-08).
+//! Stations have no zones: each station is a zone of its own.
 //!
-//! The score (`docs/evaluation.md` § Scores), one only (decided by the user 2026-11-08): the
+//! The score (`docs/evaluation.md` § Scores), one only: the
 //! mean time per person plus half of what the longest trip has more. Lower is better.
 
 use std::collections::HashSet;
@@ -25,7 +25,7 @@ pub const PROPOSALS: usize = 3;
 /// Added to every car trip (the engine drives door to door).
 pub const CAR_PARKING: f64 = 5.0 * 60.0;
 /// A participant with transit but without walking may still walk this long: a short walk is a
-/// valid way to go (decided by the user 2026-11-08); longer, the place is out of reach for their
+/// valid way to go; longer, the place is out of reach for their
 /// modes.
 pub const SHORT_WALK: f64 = 15.0 * 60.0;
 

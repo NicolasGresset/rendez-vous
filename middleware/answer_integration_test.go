@@ -3,7 +3,7 @@
 package main
 
 // Against the real engine (not in CI): what an answer weighs, raw and compressed, and how long the engine takes
-// (docs/architecture.md § The answer). go test -tags integration -run IntegrationAnswer -v ./...
+// (docs/architecture.md § API contract). go test -tags integration -run IntegrationAnswer -v ./...
 
 import (
 	"bytes"

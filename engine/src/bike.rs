@@ -1,4 +1,4 @@
-//! Cycling (decided by the user 2026-12-13): the graph of cyclable ways, its costs in
+//! Cycling: the graph of cyclable ways, its costs in
 //! milliseconds. 15 km/h, as MOTIS; 11 km/h among pedestrians (footways, pedestrian streets,
 //! paths) unless bikes are allowed there; one-way streets kept but for contraflow lanes; no
 //! stairs (`osm::cyclable`). No slope: Toulouse is rather flat, and MOTIS has none either.

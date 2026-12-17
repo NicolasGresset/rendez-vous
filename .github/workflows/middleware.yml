@@ -1,5 +1,5 @@
 # Middleware (Go, middleware/): format, vet and tests on every push or pull request touching it or the places file; on main, the image is
-# then built and pushed to GHCR, tagged with the commit (docs/architecture.md § Deployment of the middleware).
+# then built and pushed to GHCR, tagged with the commit (docs/architecture.md § Deployment).
 # The server pulls a given tag: deploying is changing the tag there. Not a Vercel Deployment Check.
 name: Middleware
 

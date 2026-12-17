@@ -27,6 +27,7 @@ And if the bar proposed is full or closed, the others of its zone are listed and
 ## Architecture
 
 ```mermaid
+%%{init: {"look": "classic", "theme": "base", "themeVariables": {"lineColor": "#4F7F68", "edgeLabelBackground": "#EAF1ED"}}}%%
 flowchart TD
     form["<b>Page</b><br/>form, map, results<br/><i>HTML, CSS, JavaScript</i>"]
     mw["<b>Middleware</b><br/>checks, limits, which city<br/><i>Go</i>"]
@@ -42,6 +43,11 @@ flowchart TD
     e2 -- reads --> d2
     src -- prepares --> d1
     src -- prepares --> d2
+    classDef service fill:#2F5D4A,stroke:#1E3F32,color:#FFFFFF
+    classDef data fill:#DCE8E1,stroke:#2F5D4A,color:#1E3F32
+    class form,mw,e1,e2,src service
+    class d1,d2 data
+    linkStyle default stroke:#4F7F68,color:#1E3F32
 ```
 
 - The **page** is static, with no framework and no build step. It asks one question and shows the answer.

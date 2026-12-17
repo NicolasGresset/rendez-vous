@@ -1,7 +1,7 @@
 package main
 
 // The client of the home-made engine (engine/, docs/engine.md § The HTTP API), which runs the whole method since
-// 2026-12-14 (docs/architecture.md § The method moves into the engine): the proposals of a question, and the trips to
+// 2026-12-14 (docs/architecture.md § Two programs, the method in the engine): the proposals of a question, and the trips to
 // one other place of a proposed zone; and what it serves (city.go). The engine counts in seconds from the meeting time: the
 // time zone stays here.
 

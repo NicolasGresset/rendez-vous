@@ -24,16 +24,15 @@ use crate::stages;
 use crate::walk::{self, Graph, Search, Snap};
 use crate::{bike, car, osm, Error, Result};
 
-/// Walks between stops, and between a place or a participant and a stop (stated by the user
-/// 2026-12-09).
+/// Walks between stops, and between a place or a participant and a stop.
 pub const MAX_TRANSFER: u32 = 10 * 60;
 pub const MAX_ACCESS: u32 = 15 * 60;
-/// The meeting's late tolerance, and the longest trip looked at (stated by the user 2026-12-09):
+/// The meeting's late tolerance, and the longest trip looked at:
 /// the window of connections is [meeting − 90 min, meeting + 10 min], and a walk all the way is
 /// 90 min at most.
 pub const TOLERANCE: Time = 10 * 60;
 pub const LONGEST: Time = 90 * 60;
-/// The longest drive (decided by the user 2026-12-13: nobody drives longer to have a drink).
+/// The longest drive (nobody drives longer to have a drink).
 pub const LONGEST_DRIVE: Time = 60 * 60;
 
 /// The days of the timetable kept (the last asked): today and tomorrow are most of the requests.
@@ -115,7 +114,7 @@ pub struct Participant {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Times {
     /// On foot all the way: 90 min at most with the walk mode; 15 min at most for someone with
-    /// transit only (a place next door is reached on foot, decided by the user 2026-11-08).
+    /// transit only (a place next door is reached on foot).
     pub walk: Option<Vec<Option<u32>>>,
     /// By transit, at least one vehicle: from leaving to the meeting time or the arrival,
     /// whichever is later (the wait counts), arriving 10 min late at most.

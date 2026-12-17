@@ -1,8 +1,8 @@
 # Rendez-vous — processing pipeline
 
 How the meeting point finder turns participants into proposed places. The page (`index.html`, `js/`, static, on Vercel)
-collects the participants and asks **one question** to the service's API; the server (`middleware/`, Go, on the author's
-home server, behind Caddy) computes with the home-made engine (`engine/`, Rust: walk, transit, bike and car times, trips and
+collects the participants and asks **one question** to the service's API; the server (`middleware/`, Go,
+behind a web server) computes with the home-made engine (`engine/`, Rust: walk, transit, bike and car times, trips and
 street paths) and answers. Architecture, API contract and the reasons of
 each choice: `docs/architecture.md`. No key, no settings and nothing stored in the browser.
 How it works, for visitors: the page `comment-ca-marche.html` (static, no call).
@@ -97,15 +97,15 @@ flowchart TB
         INPUT --> SEARCH
     end
 
-    subgraph SERVER["Home server (Docker), behind Caddy"]
+    subgraph SERVER["Server"]
         direction TB
-        MW["middleware (Go): validation, limits,<br/>3. method by zones, score, answer"]:::algo
-        ENGINE[("engine (Rust)<br/>walk, transit, bike, car, paths,<br/>Tisséo and SNCF GTFS + OSM extract")]:::api
+        MW["middleware (Go): validation, limits,<br/>the city's engine, local times"]:::algo
+        ENGINE[("engine (Rust): 3. the method<br/>times, scores, proposals, paths,<br/>Tisséo and SNCF GTFS + OSM extract")]:::api
         MW --> ENGINE
     end
 
     DATA --> SEARCH
-    DATA -->|"built into the image"| MW
+    DATA --> ENGINE
     INPUT -->|"POST /v1/{city}/proposals"| MW
     MW -->|"answer"| RESULT
 ```
@@ -227,8 +227,8 @@ flowchart TB
 Times of the whole computation, measured on a 16-core PC with the engine and MOTIS local (3 or 4 participants, walk +
 transit, 2026-12-13, every place scored): 60 to 75 ms whatever the place type; with bike and car participants 86 to
 99 ms (0.18 to 0.28 s while MOTIS gave the car's times).
-Before the engine (MOTIS alone): bars ~1 s, restaurants ~2 s, stations ~3.3 s, the estimate being most of it
-(`docs/architecture.md` § The method by zones); from outside on the server: 1.6 to 3.5 s with the network.
+Before the engine (MOTIS alone): bars ~1 s, restaurants ~2 s, stations ~3.3 s, the estimate being most of it;
+from outside on the server: 1.6 to 3.5 s with the network.
 
 ## 4. Calls of one computation
 
@@ -239,7 +239,7 @@ sequenceDiagram
     autonumber
     participant U as User
     participant B as Browser
-    participant C as Caddy + middleware
+    participant C as middleware
     participant E as engine
 
     U->>B: first use of the form
@@ -263,10 +263,10 @@ sequenceDiagram
 | Call | Per computation | Limit |
 |---|---|---|
 | `GET /v1/health` | once per page, at the first use of the form | not logged when it answers |
-| `POST /v1/{city}/proposals` (`/v1/proposals`, the first city's, for the pages opened before) | 1 | per client 50 a minute and 1,000 a day (IPv4 address or IPv6 /64); 4 computations at once for the service |
-| `POST /v1/{city}/place` (`/v1/place`, the same) | 1 per other place of a zone chosen | per client 300 a minute and 3,000 a day |
-| `GET /v1/cities`, `GET /v1/{city}/places` | 1 of each as the page opens | places file: per client 60 a minute and 2,000 a day |
-| `POST /v1/feedback` | 1 per feedback sent | per client 10 an hour and 20 a day; body ≤ 512 KB; 2,000 files or 200 MB stored at most |
+| `POST /v1/{city}/proposals` (`/v1/proposals`, the first city's, for the pages opened before) | 1 | per client, and a bound on the computations at once (`middleware/limits.go`) |
+| `POST /v1/{city}/place` (`/v1/place`, the same) | 1 per other place of a zone chosen | per client |
+| `GET /v1/cities`, `GET /v1/{city}/places` | 1 of each as the page opens | places file: per client |
+| `POST /v1/feedback` | 1 per feedback sent | per client, in size and in number kept (`middleware/feedback.go`) |
 | Engine of the city (from the middleware only) | 1 `/v1/proposals` (or `/v1/place`); besides, `/v1/city` every minute | 4 calls at once (one per computation), 10 s each, the computation 25 s; a refusal (400) not asked again |
 | Géoplateforme search | 1 per pause while typing (≥ 3 chars) | 50 a second per IP address (IGN, 2026) |
 | Géoplateforme reverse | 1 per "ma position actuelle", map click or drag of a point | 50 a second per IP address, with search (IGN, 2026) |

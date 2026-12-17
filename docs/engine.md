@@ -1,8 +1,7 @@
 # The home-made engine: the problem it solves
 
-Working notes for the engine decided on 2026-12-09 (`docs/architecture.md` § A home-made engine, in Rust). The algorithm
-is not chosen yet: this file states the problem, its sizes and the bounds, so that each method read about can be judged
-on the same grid. First scope: walking and transit; then the bike and the car (2026-12-13, § Cycling, § Driving) and the street paths
+Working notes of the engine (why one: `docs/architecture.md` § A home-made engine, in Rust). The first sections state the problem,
+its sizes and its bounds, as they were before any algorithm was chosen; the next ones what was built and measured. First scope: walking and transit; then the bike and the car (2026-12-13, § Cycling, § Driving) and the street paths
 (§ Street paths): since 2026-12-13 the service no longer calls MOTIS, kept as an oracle for the measures.
 
 ## What is computed
@@ -30,7 +29,7 @@ The middleware keeps the rest (équitable score, 3 proposals 500 m apart, zones)
 | Targets | bars 316, cafés 257, restaurants 1,456, stations 1,779 (3,808) |
 | Walking graph | ~199,000 nodes, ~268,000 edges (every OSM highway of the Tisséo box, measured 2026-10-28) |
 
-## Bounds (stated by the user 2026-12-09; starting values, to measure)
+## Bounds (starting values, to measure)
 
 | | Engine | MOTIS today |
 |---|---|---|
@@ -41,14 +40,14 @@ The middleware keeps the rest (équitable score, 3 proposals 500 m apart, zones)
 | Memory held while serving | ~1 GB to start with, more if a precomputation earns it | MOTIS ~350 MB |
 | One request, server side | 100 ms | 1.2 s (bars) to 4.5 s (stations), median |
 
-The user walks fast: 15 min reach almost anywhere from the network. The walks between stops are shorter than MOTIS's
+For someone walking fast, 15 min reach almost anywhere from the network. The walks between stops are shorter than MOTIS's
 (10 min against 15): to measure on the evaluation groups before keeping them. Memory: what is precomputed is shared by every
 request, only each request's working memory (a few MB) grows with the requests at once.
 
 ## Agreement with MOTIS
 
 Transit answers depend on the algorithm and its parameters (walking speed, minimum change time, which walks between stops
-exist), so a different trip is not a worse one: it is partly a matter of quality of experience (the user's example: Empalot
+exist), so a different trip is not a worse one: it is partly a matter of quality of experience (for example, Empalot
 to Saint-Cyprien, metro B to Carmes, a walk to Esquirol, metro A, rather than changing at Jean Jaurès). Criterion: the same
 proposals as the service on the 10 evaluation groups × 3 configurations and the 30 groups of `kesako`, and times within
 1 min of the oracle for most pairs; each larger gap explained (a feasible trip found faster under our walking speed is
@@ -77,7 +76,7 @@ Proposed order: (a) first, simplest, and the reference that validates the others
 ## Open
 
 - Walking speed (and minimum change time), a quality-of-experience choice to state.
-- Realism of driving (stated by the user 2026-12-14, a subject of its own, to take up according to the feedback): speed limits
+- Realism of driving (a subject of its own, to take up according to the feedback): speed limits
   without traffic lights, turns nor traffic make car times optimistic, which moves the proposals away from drivers (the score
   weighs the longest trip); with a model of real-time traffic. Seen while measuring the snapping: a `primary` without
   `maxspeed` counts 80 km/h, even in town.
@@ -94,7 +93,7 @@ Proposed order: (a) first, simplest, and the reference that validates the others
   (a trip on one service day) and whether boarding and getting off are allowed. `src/date.rs`: dates without a dependency.
 - Measured 2026-12-09 on the PC (feed of 2026-12-08, Tuesday 2026-12-15): loaded in 0.5 s; the day's 270,422 connections
   listed in 27 ms, the 47,180 of 17:00–19:10 in 7 ms (the counts checked against a separate Python count).
-- `src/osm.rs`, `src/walk.rs` (decided by the user 2026-12-09): the walking graph read from the OSM extract with the crate
+- `src/osm.rs`, `src/walk.rs`: the walking graph read from the OSM extract with the crate
   `osmpbf` (two passes: the walkable ways, then the coordinates of their nodes). Walkable: any `highway` but motorways,
   trunk roads (and their links), roads under construction or proposed, abandoned, raceways, bus-only ways and escape
   lanes, unless `foot=yes` / `designated` / `permissive`; never with `foot=no` / `private` / `use_sidepath`, nor
@@ -111,20 +110,20 @@ Proposed order: (a) first, simplest, and the reference that validates the others
   § The graph reduced to intersections); all 3,890 stops placed (to the street: median 3 m, max 34 m) and all 3,808 places (median 4 m, max 120 m);
   **walks between stops within 10 min: 59,834 pairs** (median 14 per stop, 8 stops with none) in 0.5 s; **places to stops
   within 15 min: 163,512 pairs** (median 37 per place) in 1.4 s; places without any stop within 15 min: 3 bars of 241, 2
-  beer gardens of 11, 3 cafés of 257, 38 restaurants of 1,456. Metro B at Carmes to metro A at Esquirol (the user's
+  beer gardens of 11, 3 cafés of 257, 38 restaurants of 1,456. Metro B at Carmes to metro A at Esquirol (an
   example): 388 to 414 m, 4 min 40 s to 5 min, between the stops' positions in the GTFS (at street level: going down to
   the platforms is not counted).
-- `src/csa.rs` (CSA chosen by the user 2026-12-09, step 1 of 3: fixed departure, then the profile for one participant,
+- `src/csa.rs` (Connection Scan, step 1 of 3: fixed departure, then the profile for one participant,
   then one scan shared by the k participants; rRAPTOR kept in reserve, should the number of changes become a criterion or
   MOTIS's choices need matching): earliest arrival at every stop leaving at a given time, one pass over the connections
   sorted by departure, the steps rebuilt from pointers. **2 min to change at the same stop** (as MOTIS's
-  `default_transfer_time`, decided by the user 2026-12-09); one walk between two vehicles, **counted at least 2 min**
-  (decided by the user 2026-12-09: metro B to A at Jean Jaurès is 1 min 11 s on foot between the stops' surface positions). The sort of the
+  `default_transfer_time`); one walk between two vehicles, **counted at least 2 min**
+  (metro B to A at Jean Jaurès is 1 min 11 s on foot between the stops' surface positions). The sort of the
   connections is stable: 76,490 hops of Tisséo's feed (two stops within the same minute) share their trip's key and must
   keep its order. `measure route <osm> <gtfs> <date> <HH:MM> <lat,lon> <lat,lon>` prints the trip.
 - Measured 2026-12-09, Empalot to Saint-Cyprien – République, Tuesday 2026-12-15: a scan of ~55,000 connections (4 h)
   takes **0.35 ms** (listing them 7 ms, the walks from and to the two points 2.5 ms). Leaving 18:00: B to Palais de Justice,
-  bus 66, 18:13; 18:03: **B to Carmes, a walk to Esquirol, A** (the user's route), 18:17; 18:07: B, change at Jean
+  bus 66, 18:13; 18:03: **B to Carmes, a walk to Esquirol, A**, 18:17; 18:07: B, change at Jean
   Jaurès, A, 18:21. Not compared with MOTIS yet.
 - Step 2 (2026-12-09), `csa::profiles`: for one participant, every (departure from the origin, arrival at a stop) worth
   keeping, by one pass over the window's connections sorted by arrival (the mirror of the article's profile scan, which goes
@@ -156,7 +155,7 @@ Proposed order: (a) first, simplest, and the reference that validates the others
     that walk is not in `transfers.txt`). Ours slower: metro A arriving at Arènes 18:42, tram T1 leaving 18:46; our walk
     between the two stops is 3 min 20 s, Tisséo's `transfers.txt` says 3 min, which MOTIS uses.
   - Tisséo's `transfers.txt` (9,855 rows): a minimum time for a change (median 3 min, up to 25 min), 3,839 of them at the
-    same stop (often 3 min, not our 2), 75 changes forbidden. **Used since** (decided by the user 2026-12-09: the
+    same stop (often 3 min, not our 2), 75 changes forbidden. **Used since** (the
     operator's data, supposed more precise, first; our walks, at least 2 min, where it says nothing): `csa::Changes`
     (a time per stop, or none when forbidden; changes on foot with a direction, since a row goes one way).
   - With `transfers.txt` (5 km/h): within 2 min of MOTIS 41 % (32 % before), within 5 min 90 % (84 %), within 10 min
@@ -239,16 +238,16 @@ identical byte for byte. It is lighter (10 MB, 77 before, which had the building
 instead of 4.6. Lyon, with a file for it and nothing else changed: the 1,150 zones of the experiment of the same day, 2,766
 stations (its bus stops have no parent station: grouped by name within 300 m), 85 s with its extract downloaded already.
 
-## Cycling (decided by the user 2026-12-13)
+## Cycling
 
 MOTIS spent most of its CPU on bike and car times once the engine took walk and transit (`docs/architecture.md` § Load
-test with the engine): the bike first, the closest to walking.
+test): the bike first, the closest to walking.
 
 - **Ways** (`osm::cyclable`): any `highway` but motorways, trunk roads, **stairs** (even with `bicycle=yes`), and the
   unbuilt or special ones; not where `bicycle=no` (or `private`, `use_sidepath`), nor where `access=no` or `motorroad=yes`
   unless `bicycle` allows it.
 - **Speed**: 15 km/h, as MOTIS; **11 km/h among pedestrians** (footway, pedestrian street, path, bridleway, platform) unless
-  `bicycle=yes`, `designated` or `permissive`, and where `bicycle=dismount` (stated by the user: ridden a little more
+  `bicycle=yes`, `designated` or `permissive`, and where `bicycle=dismount` (ridden a little more
   slowly, not on foot); 11 km/h too off the graph (from a point to its street). No slope (MOTIS has none without
   elevation data; Toulouse is rather flat), no time to lock the bike.
 - **One-way streets kept**, but not for contraflow lanes: `oneway:bicycle=no`, `cycleway…=opposite…`,
@@ -268,7 +267,7 @@ test with the engine): the bike first, the closest to walking.
   0.1 / 1.5 min (median / mean / max), 24 groups of 30 the same bar, 70 ms a computation (120 ms with MOTIS's bike).
 - MOTIS still draws the bike's street path (as the walk's): it may differ from the route timed.
 
-## Driving (decided by the user 2026-12-13)
+## Driving
 
 The car was MOTIS's last time computed for the service; with it in the engine, MOTIS only draws the street paths.
 
@@ -283,10 +282,10 @@ The car was MOTIS's last time computed for the service; with it in the engine, M
   flow, as MOTIS's.
 - **One-way streets** with no exception; a roundabout and a motorway are one-way unless `oneway=no`. **Turn
   restrictions ignored** (914 in the extract, 652 `no_…`, 253 `only_…`, 14 through a way): the engine picks a bar, it is
-  not a GPS (decided by the user, not measured).
+  not a GPS (not measured).
 - **Door to door**: from a point to its closest drivable street and from the street to the place, the straight line
-  **at walking speed** (5 km/h, stated by the user), the 5 min of parking added by the middleware as before.
-- **60 min at most** (`LONGEST_DRIVE`; stated by the user: nobody drives 90 min for a drink).
+  **at walking speed** (5 km/h), the 5 min of parking added by the middleware as before.
+- **60 min at most** (`LONGEST_DRIVE`; nobody drives 90 min for a drink).
 - **The graph** (`car.rs`): the bike's general graph, costs in milliseconds, its own grid. **Largest strongly connected
   part** (every node reaches every other following the directions, Kosaraju, `walk::largest_component`): with the
   largest weakly connected part, 114 places of the hypercentre (Capitole, Carmes) were out of reach by car for everyone,
@@ -297,10 +296,10 @@ The car was MOTIS's last time computed for the service; with it in the engine, M
   1,081 only the engine): ratio engine / MOTIS median 0.94 (p5 0.79, p95 1.08); 53 % within 1 min, 85 % within 3 min.
   By MOTIS's time: under 5 min 1.08 (the walk to the street at 5 km/h), 5–10 min 1.02, 10–20 min 0.93, 20–30 min 0.87,
   30–60 min 0.83: the engine is faster on fast roads (`maxspeed`, default speeds), the extremes 10 min faster on 30–40
-  min trips. Neither models traffic; speeds kept as they are (decided by the user). A computation with a car participant: 86–99 ms (with MOTIS's car times
+  min trips. Neither models traffic; speeds kept as they are. A computation with a car participant: 86–99 ms (with MOTIS's car times
   0.16–0.26 s).
 
-## Street paths (decided by the user 2026-12-13)
+## Street paths
 
 The paths drawn on the map, MOTIS's last part in the service (one `/plan` per participant and place shown).
 
@@ -334,10 +333,10 @@ The paths drawn on the map, MOTIS's last part in the service (one `/plan` per pa
   (integration test, groups T1 and Q3): walk + transit 8 to 73 KB raw, 1 to 5 KB gzip (with MOTIS's straight walks 7 to
   67 KB, 1 to 4); mixed 5 to 86 KB, 2 to 7 KB gzip (with MOTIS's paths 7 to 117 KB, 2 to 11: precision 7 there).
   Computation then paths: 74 to 110 ms.
-- **The rides along their lines** (stated by the user 2026-12-13: the metro looked rigid, MOTIS drew it smoothly): the
+- **The rides along their lines** (the metro looked rigid, MOTIS drew it smoothly): the
   feed's `shapes.txt` is read (325 shapes, 190,000 points in Tisséo's; every trip has one), each ride cut between its two
   stops by `shape_dist_traveled` (given by `stop_times.txt` and `shapes.txt`): the first stop, the shape's points between,
-  the last stop (`Feed::shape_between`); every point kept (decided by the user; Douglas-Peucker at ~2 m if the answers grow
+  the last stop (`Feed::shape_between`); every point kept (Douglas-Peucker at ~2 m if the answers grow
   too much). A trip without a shape or the distances stays drawn through its stops. Measured: a metro A ride from Basso
   Cambo 1.2 KB encoded; an answer of three participants (two by metro, one by bike) 53 KB raw, 5.6 KB gzip; live memory
   unchanged (253 MB with large allocations returned at once; 389 MB resident at start on the PC's 16 threads, the
@@ -345,7 +344,7 @@ The paths drawn on the map, MOTIS's last part in the service (one `/plan` per pa
 
 ## The graph reduced to intersections (2026-12-14)
 
-Decided by the user after the load test (the searches toward every place being most of the engine's work), before
+Done after the load test (the searches toward every place being most of the engine's work), before
 contraction hierarchies (perhaps for Paris).
 
 - **Nodes**: the points of the largest connected part that join one, three or more OSM segments, or two whose way through
@@ -363,7 +362,7 @@ contraction hierarchies (perhaps for Paris).
   on foot 32 → 11, by car 47 → 9, summed over the participants), `/v1/paths` 16.6 → 6.4 ms, `/v1/trips` 20 → 18 ms; the
   engine's memory at most 864 → 532 MB (16 threads); loading unchanged (4.4 s).
 
-## Regional trains (decided by the user 2026-12-14)
+## Regional trains
 
 Tisséo's feed has the metro, the trams and the buses, not the TER: from Muret, Colomiers or Labège, the train is often the
 fastest way into Toulouse. The SNCF publishes one feed for all its trains (TGV, Intercités, TER, and some coaches),
@@ -374,7 +373,7 @@ the area (`cities/toulouse.toml`), 26 stations and 296 trains a day stopping at 
 slightly larger box of Tisséo's stops: 30 stations, with Le Fauga, Villenouvelle, Baziège and Toulouse La Vache) (294 TER trains, 2 TER coaches; no TGV nor
 Intercités: they stop at Matabiau only). Its `transfers.txt` is empty.
 
-Decided by the user:
+Choices:
 
 - **Several feeds given to the engine** (`<gtfs-dirs>`: `gtfs,sncf`), rather than a script merging them into one
   beforehand (one step less in the nightly update, the cut tested in Rust). The first feed is the network: its ids are
@@ -393,7 +392,7 @@ Decided by the user:
   was seen.
 - **Stations are not candidate places for now**: the trains serve the trips only, the places file and the zones are
   unchanged.
-- **No other mode within a trip** (declined by the user 2026-12-14): the stops are reached on foot only, as before; a bike
+- **No other mode within a trip**: the stops are reached on foot only, as before; a bike
   or a car to the station, then the train, would complicate the method too much. From Péchabou, 3 km from Escalquens, the
   trips are Tisséo's buses.
 
@@ -410,7 +409,7 @@ Measured (PC, the kesako groups' 90 people, Tuesday 2026-12-15, on foot and tran
   restaurants at 12:30, 2 groups (3.5 min), 3; stations at 19:00, 8 groups (9.5 min), 12. With 2 min toward a train
   rather than 5, bars at 19:00 changed for 7 groups, up to 8.6 min (K09, by the bus 316 and the train at Portet above).
 
-## The trip shown: the fewest rides, then the earliest (decided by the user 2026-12-14)
+## The trip shown: the fewest rides, then the earliest
 
 The score of a place counts the wait until the meeting time, so several trips often have the same score: leaving at the
 same time, any trip arriving by the meeting time is as good. The trip shown used to be the earliest arrival at the first
@@ -418,7 +417,7 @@ stop got off at found among the stops near the place, which could be absurd: Col
 2026-12-15, 14:45) rode the metro A past Jean Jaurès to Marengo-SNCF and back one station, Jean Jaurès having one stop per
 direction, both as good for the score.
 
-Decided by the user: of the trips as good as the best, **the one with the fewest rides, then the earliest** (fewer changes
+Chosen: of the trips as good as the best, **the one with the fewest rides, then the earliest** (fewer changes
 are worth more for comfort than an arrival earlier that changes nothing to the score; rather than the earliest, then the
 fewest rides). `csa::Rounds`: RAPTOR's rounds on Connection Scan, level k the earliest arrivals with at most k rides from
 the best departure, computed until one reaches the place by the best's deadline (`departure + time`). The scores are
@@ -428,7 +427,7 @@ middleware's integration tests).
 ## The HTTP API (2026-12-10)
 
 `src/engine.rs` answers, `src/api.rs` reads and writes JSON, `engine serve <city.toml> <data-folder> [address:port]`
-listens (127.0.0.1:8091 by default). Contract validated by the user on 2026-12-09, for the middleware only (network
+listens (127.0.0.1:8091 by default). For the middleware only (network
 `backend`):
 
 - `GET /v1/health`: `status`, the versions (`places`: the first 12 hexadecimal digits of the SHA-256 of the places file, as
@@ -448,8 +447,8 @@ listens (127.0.0.1:8091 by default). Contract validated by the user on 2026-12-0
   `src/server.rs`): `<data-folder>/current`, a link to `versions/<name>/` (`osm.pbf`, `places.json`, `gtfs/<id>/`), looked
   at every minute; another target is loaded beside the data served, then replaces it. A version that does not load is
   logged, the old one stays served, and it is not tried again until the link changes.
-- `POST /v1/proposals` (2026-12-14, the method moved from the middleware: `src/method.rs`, `docs/architecture.md` § The
-  method moves into the engine) {`meetingTime`, `placeType`, `participants` 1–10 of {`lat`, `lon`, `walk`, `transit`, `bike`,
+- `POST /v1/proposals` (2026-12-14, the method moved from the middleware: `src/method.rs`, `docs/architecture.md` § Two
+  programs, the method in the engine) {`meetingTime`, `placeType`, `participants` 1–10 of {`lat`, `lon`, `walk`, `transit`, `bike`,
   `car`, `people` 1–15}, all required} → the middleware's answer without `meetingTime`, times in seconds from the meeting
   time: {`proposals` [indices in `places`], `zones` [{`name`, `kind`, `places`, `others` [{`id`, `name`, `category`, `lat`,
   `lon`}]}], `places` [{`id`, `name`, `category`, `lat`, `lon`, `street`, `postcode`, `city` (when known), `zone` (not for a
@@ -459,8 +458,8 @@ listens (127.0.0.1:8091 by default). Contract validated by the user on 2026-12-0
   with null for whoever cannot reach it}, `data`}; 400 `invalid_place` unless a candidate of a zone of the type.
 - The times behind both (`Engine::times`, a route of its own, `/v1/times`, until 2026-12-15): per participant and mode, one
   column per candidate of the type, in the places file's order. On foot all the way, **90 min at most** with the walk mode
-  (decided by the user 2026-12-09, to improve later), 15 min at most for a participant with transit only (the short walk,
-  decided by the user 2026-11-08), nothing without either mode. Transit: the profile's best time as above, at least one
+  (to improve later), 15 min at most for a participant with transit only (the short walk),
+  nothing without either mode. Transit: the profile's best time as above, at least one
   vehicle; the two kept apart (2026-12-13; at first a transit-only participant's short walk was folded into transit). By
   car, door to door; the method adds the parking time. The street trips shown (`Engine::paths`, the route `/v1/paths` until
   2026-12-15): the trip as the times count it (90 min on foot or by bike, 60 by car), drawn from the origin to the place
@@ -470,12 +469,11 @@ listens (127.0.0.1:8091 by default). Contract validated by the user on 2026-12-0
   middleware's `Trip` shape (`seconds`, `wait`, `departure`, `arrival`, `legs` of `mode` in MOTIS's names, `from`, `to`,
   `departure`, `arrival`, `path` as an encoded polyline with its `precision`, `line`, `headsign`, `color`, `stops`), empty
   fields left out. **Times are seconds from the meeting time** (negative before it): the middleware has the time zone
-  (`time/tzdata`), the engine needs none. **The trace is simple** (decided by the user 2026-12-09, to improve later):
+  (`time/tzdata`), the engine needs none. **The trace is simple** (to improve later):
   straight lines for walks, the stops passed for rides (`shapes.txt` not read; both drawn better since, § Street
   paths). Stateless: the profiles are computed again
-  (one pass for the distinct origins), then one scan per origin and departure. **No longer the middleware's** since
-  2026-12-14: kept (2026-12-15) for the server's nightly `engine-update`, which checks with it that a new timetable gives
-  a metro and a train trip before serving it.
+  (one pass for the distinct origins), then one scan per origin and departure. No longer the middleware's since
+  2026-12-14: useful to check one exact trip.
 - Removed on 2026-12-15, once the middleware asking `/v1/proposals` was deployed: `/v1/times` and `/v1/paths`. The measures
   of this document that name them were taken before.
 - Refused as the middleware's API does: unknown fields, a body over 64 KB (413), errors as a fixed code (`bad_json`,
@@ -501,16 +499,15 @@ listens (127.0.0.1:8091 by default). Contract validated by the user on 2026-12-0
 
   The walk of 90 min (a Dijkstra over ~7.5 km around each participant, on every OSM node) costs ~6 ms a person and
   passed the 100 ms.
-- Walks on several threads (2026-12-13, decided by the user): `walk::in_parallel` shares a list between one thread per
+- Walks on several threads (2026-12-13): `walk::in_parallel` shares a list between one thread per
   core (`std::thread::scope`, no new dependency), each with its own Dijkstra memory, results in order. Used for the walks
   computed at start-up (places to stops, stops to stops) and for the participants' walks of a request; the profile pass
   stays on one thread. Measured as above: **ready in 4.0 s** (5.4; what remains is mostly reading OSM, ~3 s, on one
   thread), `/v1/times` with walk and transit **66 ms** for bars (110), 70 ms for restaurants (121) and stations (118);
   transit only unchanged, 48 ms. Under load the threads of a request compete with the other requests' (one thread per
-  core already): the gain is for a request alone. Next for the walk: a graph contracted to intersections (decided by the
-  user, to do). `/v1/trips`, 10 people × 15 bars (3 zones of 5): 57 ms, 148 trips of 150, 166 KB.
+  core already): the gain is for a request alone. Next for the walk: a graph contracted to intersections (to do). `/v1/trips`, 10 people × 15 bars (3 zones of 5): 57 ms, 148 trips of 150, 166 KB.
 
-## The day's connections kept, and two chains side by side (2026-12-14, decided by the user)
+## The day's connections kept, and two chains side by side
 
 From the audit of the engine (2026-12-14), two changes of the work per request, the answers unchanged (240 answers of
 `/v1/times` and `/v1/trips`, 120 questions, identical to the byte with the engine before):
@@ -555,7 +552,7 @@ From the audit of the engine (2026-12-14), two changes of the work per request, 
   at 10 min the walks between stops are few (a bounded Dijkstra per stop). It would matter if walks, or bike, between stops
   were unbounded (2026-12-09).
 - The code lives in `engine/` in this repository, to move if it grows (2026-12-09).
-- The number of changes does not weigh in a place's score (stated by the user 2026-12-14, to see later): the score stays
+- The number of changes does not weigh in a place's score (to see later): the score stays
   made of raw times (mean and longest door-to-door trip, all modes), easier to interpret than a metric derived from others;
   changes only choose the trip shown.
 - Each point placed on its closest street only (2026-12-14, measured): reaching a place from any street within 20 or 50 m more

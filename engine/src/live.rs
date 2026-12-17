@@ -1,4 +1,4 @@
-//! The data served, replaced without a restart (`docs/architecture.md` § The engine's data
+//! The data served, replaced without a restart (`docs/architecture.md` § A new version taken
 //! reloaded without a restart).
 //!
 //! Each request takes the current data (`Live::get`: an `Arc`, cloned under a short lock) and

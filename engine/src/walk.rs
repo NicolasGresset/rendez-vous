@@ -19,7 +19,7 @@ use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// Walking speed, 5 km/h (stated by the user 2026-12-09), in millimetres per second.
+/// Walking speed, 5 km/h, in millimetres per second.
 pub const WALK_SPEED: f64 = 5_000_000.0 / 3600.0;
 
 /// A point farther than this from any walkable segment is not placed.

@@ -1,4 +1,4 @@
-//! Driving (decided by the user 2026-12-13): the graph of drivable roads, its costs in
+//! Driving: the graph of drivable roads, its costs in
 //! milliseconds. At the speed limit (`maxspeed`, else a default per kind of road), as MOTIS: no
 //! traffic, no traffic lights; one-way streets kept; turn restrictions ignored (to measure). From
 //! a point to its road and back, on foot at the walking speed: one parks, then walks to the door.

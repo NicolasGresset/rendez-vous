@@ -19,18 +19,16 @@ use std::collections::BTreeMap;
 use crate::date::Date;
 use crate::gtfs::{Connection, Feed, Run, Time, Transfer, TransferKind};
 
-/// Time to change vehicles at the same stop: 2 min, as MOTIS's `default_transfer_time`
-/// (decided by the user 2026-12-09).
+/// Time to change vehicles at the same stop: 2 min, as MOTIS's `default_transfer_time`.
 pub const CHANGE: Time = 120;
 
-/// The least time of a change toward a stop where trains stop, from any vehicle (decided by the
-/// user 2026-12-14): the stop is the station's centre, not the platform, and a train leaves on
-/// time. Two trains of a station are two stops at the same place (one per kind of train).
+/// The least time of a change toward a stop where trains stop, from any vehicle: the stop is the
+/// station's centre, not the platform, and a train leaves on time. Two trains of a station are two stops at the same place (one per kind of train).
 pub const TRAIN_CHANGE: Time = 5 * 60;
 
 /// How long changing vehicles takes, between two stops or at the same one. Tisséo's
 /// `transfers.txt` first, where it gives a time or forbids a change (the operator's data, which
-/// knows how deep a metro station is; decided by the user 2026-12-09); otherwise `CHANGE` at the
+/// knows how deep a metro station is); otherwise `CHANGE` at the
 /// same stop, and the walks between stops, counted at least `CHANGE` (a walk of 1 min between the
 /// metro A and B at Jean Jaurès is not a change of 1 min); `TRAIN_CHANGE` toward a stop of trains.
 pub struct Changes {
@@ -257,7 +255,7 @@ struct Level {
 /// Earliest arrivals by number of rides, from one departure (RAPTOR's rounds, each a pass of
 /// Connection Scan): level k holds the earliest arrival at each stop with at most k rides. The
 /// trip shown is the one with the fewest rides among those as good as the best, then the
-/// earliest (decided by the user 2026-12-14: fewer changes are worth more than an earlier
+/// earliest (fewer changes are worth more than an earlier
 /// arrival that changes nothing to the score). Levels are computed when first needed.
 pub struct Rounds {
     levels: Vec<Level>,

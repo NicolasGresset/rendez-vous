@@ -1,5 +1,5 @@
 # The middleware's image: a static Go binary on a minimal base (no shell, no package manager, non-root user). The places
-# file is the engine's alone since 2026-12-14 (docs/architecture.md § The method moves into the engine). Built from the
+# file is the engine's alone since 2026-12-14 (docs/architecture.md § Two programs, the method in the engine). Built from the
 # repository's root (`docker build -f middleware/Dockerfile .`), as the engine's; .dockerignore keeps the context to
 # what is needed.
 # Bases pinned by digest: a rebuild gives the same image until they are updated on purpose.

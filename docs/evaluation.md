@@ -7,7 +7,7 @@ place, a second round…) propose better places, in particular in degenerate cas
 
 **The method measured here is the one before 2026-12-13** (an estimate for every zone, then exact times for the best
 ones), with a local MOTIS as the oracle. Since then the service scores every place exactly with its own engine
-(`docs/architecture.md` § Every place scored, the zones for diversity), so most of `scripts/eval/` (`estimates`, `zones-gain`, `zone-cap`,
+(`docs/architecture.md` § Every place scored), so most of `scripts/eval/` (`estimates`, `zones-gain`, `zone-cap`,
 `centers`, `clusters`, `diversity`, `sensitivity`, `journeys`, `baseline`, `oracle`, `motis`) only serves that method:
 kept for the record and to redo its measures, not used by the service.
 
@@ -227,7 +227,7 @@ against the best place of the file.
 | 1,200 m apart | 2.1 / 2.4 | 6.3 / 10.7 | 4 / 2 | 6.3 / 5.6 | 1,257 / 1,242 m |
 | farthest-point, 1.5 km disk | 2.2 / 3.1 | 14.4 / 10.7 | 4 / 8 | 4.2 / 5.9 | 716 / 940 m |
 
-- 700 m picked by the user, 800 m felt too much; the two measure alike. The results are not
+- 700 m picked, 800 m felt too much; the two measure alike. The results are not
   monotonic in the spacing (mean score, bars: 500 m 1.3, 700 m 0.7, 800 m 1.1): small differences
   between neighbouring spacings are noise on 10 groups and one meeting time.
 - `baseline.js` with the tool's own `evaluate()` confirms it. Gap median / mean / max: mean score 0.4 /
@@ -238,13 +238,13 @@ against the best place of the file.
   3 proposals in 7 to 28 rows of 30 and does not improve the first one.
 - Cost: 8 candidates in every row instead of 7.3 to 7.4 on average, so ~8 % more calls; the farthest
   one at 1.4 to 1.5 km from the barycenter instead of 0.6 to 0.8 km (median). Groups within about
-  1 km of each other were not measured (out of the tool's use, as the user said).
-- Whole file (the home server): the same rule on the ranking leaves the first place unchanged; 700 m
+  1 km of each other were not measured (out of the tool's use).
+- Whole file: the same rule on the ranking leaves the first place unchanged; 700 m
   costs 3.0 min on the third place (bars) and 1.5 min (all), mean + ½ (max − mean), instead of 1.3 and 0.4 min.
 
 ### Clusters of bars (`clusters.js`, 2026-11-02, not implemented)
 
-Idea of the user: propose areas where bars are within a short walk of each other (Carmes, allées
+The idea: propose areas where bars are within a short walk of each other (Carmes, allées
 Jean Jaurès) rather than single bars; score one point of each, then pick inside.
 
 - Grouping the 240 `amenity=bar` of the time (pubs and cafés came after, same day). Chaining bars within a distance runs away: 250 m gives 115 bars over 2.3 km.
@@ -312,7 +312,7 @@ the configurations (walk + bike needs none) / most.
 
 ### Around which center, how far apart? (`centers.js`, 2026-11-02)
 
-Decided by the user: every zone estimated, no center nor radius; 500 m between zones. These values were
+Chosen: every zone estimated, no center nor radius; 500 m between zones. These values were
 measured on Toulouse's bars: for another city, redo the reasoning and the measures, not the values.
 
 Bars, 30 rows, mean + ½ (max − mean), first proposal against the best bar of the file; 700 m between
@@ -393,7 +393,7 @@ What stays is the shape of the answer: areas with several places to choose from.
 The zone's other places stay listed and are scored when chosen; the proposals and their order do not change then. Measured in the page (T1,
 3 participants, restaurants, local MOTIS on this PC, no network): ~0.2 s from the click to the place shown, 2 stages of calls (street times, then transit journeys).
 
-Idea of the user: in the third phase, at most 4 places besides the representative, already exact. Picked farthest first (each time the
+The idea: in the third phase, at most 4 places besides the representative, already exact. Picked farthest first (each time the
 place farthest from those picked, as the crow flies, the distance to a set being the one to its closest member; Gonzalez's k-center
 heuristic), since the closest ones would mostly repeat the same destination. Replayed on the oracle, score "équitable", 30 rows, loss in
 minutes on the first proposal (mean / max) and per zone kept, against every place of the 3 zones:
@@ -461,7 +461,7 @@ middleware on it. Times on the 16-core PC, 6 MOTIS calls at once.
 - Metro only (`transitModes=SUBWAY`), Borderouge → Balma-Gramont: 26 min with a change at Jean Jaurès; with buses allowed,
   the 19 or the 33 to metro A: 23 min.
 - Figures: `scripts/eval/kesako-figures.js` (maps, group K19; the metro lines of Lyon and Prague from OpenStreetMap through
-  Overpass, one query per city kept in `~/motis/kesako/osm`, approved by the user 2026-12-08), `kesako-search-shots.js`,
+  Overpass, one query per city kept in `~/motis/kesako/osm`), `kesako-search-shots.js`,
   `scripts/plot_kesako.py` (charts), `scripts/plot_zones.py` and `scripts/zones-steps.js` (only the six steps the article
   shows); all write WebP straight to `assets/img/comment-ca-marche/` (`scripts/webp.js`, `webp.py`), where the page serves them.
 
@@ -496,10 +496,10 @@ Bike, still on MOTIS, unchanged (0.0 / 0.0 / 0.2). The gap split in two (scratch
   5 km/h in the engine (19:09:38, accepted), 8 min at 1.2 m/s in MOTIS (19:12, refused): Foyer is proposed, 17.8 min worse
   by MOTIS's times.
 
-### Every place scored (decided by the user 2026-12-13)
+### Every place scored
 
 The engine makes every place's walk and transit times exact and cheap: the zones' first round no longer estimates. The
-user's reading: the oracle serves to judge the method's heuristics (does it keep its precision, for what time gained);
+oracle serves to judge the method's heuristics (does it keep its precision, for what time gained);
 MOTIS is a reference, and both engines agree but for edge cases at the T + 10 min limit. Method (c) adopted
 (`docs/architecture.md` § Every place scored): every place scored, the zones kept for diversity and presentation. Same
 30 groups and oracle as above:

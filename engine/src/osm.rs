@@ -52,8 +52,8 @@ pub fn walkable<'a>(tags: impl IntoIterator<Item = (&'a str, &'a str)>) -> bool 
     !NOT_FOR_WALKING.contains(&highway) && !matches!(access, Some("no" | "private"))
 }
 
-/// `highway` values a cyclist may not use, even with no other tag saying so (stairs: decided by
-/// the user 2026-12-13).
+/// `highway` values a cyclist may not use, even with no other tag saying so, stairs
+/// included.
 const NOT_FOR_CYCLING: [&str; 14] = [
     "motorway",
     "motorway_link",
@@ -136,8 +136,8 @@ pub fn cyclable<'a>(tags: impl IntoIterator<Item = (&'a str, &'a str)>) -> Optio
     })
 }
 
-/// The roads a car may use, and their speed when OSM gives none, in km/h (decided by the user
-/// 2026-12-13: speed limits, as MOTIS; links below their road's speed).
+/// The roads a car may use, and their speed when OSM gives none, in km/h (speed limits, as MOTIS;
+/// links below their road's speed).
 const CAR_ROADS: [(&str, f64); 16] = [
     ("motorway", 130.0),
     ("motorway_link", 90.0),
@@ -169,7 +169,7 @@ pub struct CarWay {
 /// are allowed), unless `motorcar`, `motor_vehicle`, `vehicle` or `access` (the first given, in
 /// this order) says `no`, `private`, `agricultural` or `forestry`; at `maxspeed` when readable,
 /// else the road's default. One-way: `oneway`, a roundabout, a motorway (and its links) unless
-/// `oneway=no`. No turn restrictions (decided by the user 2026-12-13, to measure).
+/// `oneway=no`. No turn restrictions (to measure).
 pub fn drivable<'a>(tags: impl IntoIterator<Item = (&'a str, &'a str)>) -> Option<CarWay> {
     let (mut highway, mut maxspeed, mut oneway, mut roundabout) = (None, None, None, false);
     let (mut motorcar, mut motor_vehicle, mut vehicle, mut access) = (None, None, None, None);
