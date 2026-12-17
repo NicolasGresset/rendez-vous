@@ -1,157 +1,146 @@
 # On se voit où ?
 
-Where should a group meet? "On se voit où ?" ("where do we meet?") takes each person's starting point and how they travel
-(walking, cycling, driving, public transport), and proposes 3 stations, bars, cafés or restaurants of
-the Toulouse area that everyone can reach in a comparable time, for a chosen meeting time.
+"Where do we meet?" Give each person's starting point and how they travel, pick a kind of place and a time: the tool
+finds the bars, cafés, restaurants or stations that suit the whole group best, without making anyone travel much longer than the others.
 
-It is a decision aid, not a decision maker: the group still weighs habits, prices and the rest.
+**Try it: [onsevoitou.fr](https://onsevoitou.fr)** (in French, Toulouse area)
 
-**Try it:** [onsevoitou.fr](https://onsevoitou.fr) (French
-interface, Toulouse area only). A project by [Nicolas Gresset-Bourgeois](https://gresset-bourgeois.fr).
+![Three proposals for a group going to a restaurant, each person's trip, and the paths on the map](docs/screenshot.jpg)
 
-![The proposals for three participants going to a restaurant, each one's trip, and the paths on the map](docs/screenshot.jpg)
+- **Multimodal**: on foot, by bike, by car or by public transport, each person their own way.
+- **Real timetables**: trips are computed on the operators' GTFS feeds, for the time of the meeting, not on averages.
+- **Open data**: streets and places from OpenStreetMap, timetables from the transport operators, addresses from the French national address base.
+- **Open source**, the routing engine included: no paid API, no key, nothing to sign up for.
 
-## How it works
+Every place of the chosen kind is scored with the exact trips of everyone: the mean time per person, plus half of what the
+longest trip has above that mean. The longest trip counts, so that the group does not settle next to its majority.
 
-1. **Zones**: the places of a kind (bars, cafés, restaurants) are grouped beforehand into zones within a 5 min walk; a
-   station is a zone of its own. The places come from a local file of about 17,400 Toulouse places built from
-   OpenStreetMap and the Tisséo GTFS feed.
-2. **Every place scored**: every place of the kind gets exact times, then the 3 best in distinct zones at least 500 m
-   apart are proposed, each with the best places of its zone. Walking, cycling, driving and public transport times, and the paths drawn, come from a
-   home-made engine (`engine/`); [MOTIS](https://github.com/motis-project/motis) served until it was ready and remains the reference of the measures. A journey may arrive up to 10 min after the meeting
-   time; arriving before it counts as waiting.
-3. **Score**: the mean time per person plus half the excess of the longest trip over the mean, so that the one coming
-   from far is not penalized much. The 3 best places are shown with each person's journey, step by step.
+## Three zones, not three addresses
 
-Visitors can leave a feedback (a rating, a comment and, if they tick a box, the state of the page, replayed by the
-author as they saw it).
+The three best bars of a city are often on the same street: three times the same answer. Places are therefore grouped
+into zones, all within a 5-minute walk of each other, and the tool proposes the best place of three different zones, at
+least 500 m apart.
 
-The page is static (Vercel) and asks one question to the API (`middleware/`, in Go, on the author's home server), which
-does all the computing. Addresses are completed instantly from the local file, then by the French IGN Géoplateforme.
+The group gets a real choice between neighbourhoods, which is how people think about going out ("Carmes or Saint-Cyprien?").
+And if the bar proposed is full or closed, the others of its zone are listed and are about as easy to reach.
 
-How a computation goes is in [docs/pipeline.md](docs/pipeline.md); how the proposals were measured against the best
-places of the whole file is in [docs/evaluation.md](docs/evaluation.md); the self-hosted architecture and the reasons of
-each choice are in [docs/architecture.md](docs/architecture.md).
+## Architecture
 
-## Status
+```mermaid
+flowchart LR
+    form["<b>Page</b><br/>form, map, results<br/><i>HTML, CSS, JavaScript</i>"]
+    mw["<b>Middleware</b><br/>checks, limits,<br/>which city<br/><i>Go</i>"]
+    e1["<b>Engine: Toulouse</b><br/>trips, scores, zones<br/><i>Rust</i>"]
+    e2["<b>Engine: another city</b>"]
+    d1[("streets, places,<br/>timetables")]
+    d2[("streets, places,<br/>timetables")]
+    u["<b>engine update</b><br/>downloads, checks, prepares"]
+    src["OpenStreetMap<br/>GTFS feeds<br/>addresses (IGN)"]
+    form -- "one question,<br/>one answer" --> mw
+    mw --> e1
+    mw --> e2
+    d1 --> e1
+    d2 --> e2
+    src --> u
+    u --> d1
+    u --> d2
+```
 
-A working prototype, running on a home server (load-tested: about 60 computations a minute), with a feedback form.
-Next: replaying feedback against a new computation, deciding what can be cached, and in the longer run a home-made
-routing engine.
+- The **page** is static, with no framework and no build step. It asks one question and shows the answer.
+- The **middleware** is the only part open to the Internet. It validates every question, limits each visitor and passes the
+  question to the right city's engine.
+- An **engine** serves one city, entirely from memory: Dijkstra on the streets for walking, cycling and driving, the
+  Connection Scan Algorithm for public transport. A city that fails does not affect the others.
+- **`engine update`** prepares a city's data. New data is refused if it looks broken, and the running engine switches to it
+  without a restart.
 
-## Running it locally
+More detail: [a computation step by step](docs/pipeline.md), [the engine](docs/engine.md), [the decisions and their
+reasons](docs/architecture.md), [how the proposals were measured](docs/evaluation.md).
 
-No build step, no dependency: vanilla HTML, CSS and JavaScript modules, with
-[Leaflet](https://leafletjs.com) served from `assets/vendor/`.
+## Run it
+
+You need [Rust](https://rustup.rs) (1.100), [Go](https://go.dev) (1.22 or later) and [Node.js](https://nodejs.org) (only for the local web server).
+
+**1. Prepare the city's data.** The first time downloads the region's OpenStreetMap extract: about 360 MB for Toulouse, 10 to 15 minutes.
 
 ```sh
-node scripts/dev-server.js    # http://localhost:3001, http://localhost:3001/lyon
+cd engine
+cargo run --release -- update ../cities/toulouse.toml ../../rendez-vous-data/toulouse
 ```
 
-The dev server applies the clean URLs and the Content-Security-Policy of `vercel.json`, and relays `/v1/` to the API
-(`API_URL`, default the deployed one, which accepts only the site's origin).
-
-The server side (Go 1.22 or later):
+**2. Start the engine, the middleware and the page**, each in its own terminal, from the root of the repository:
 
 ```sh
-cd middleware && go test ./...
-ALLOWED_ORIGINS=http://localhost:3001 ENGINES=toulouse=http://localhost:8091 LISTEN_ADDR=:8090 FEEDBACK_DIR=/tmp/feedback go run .
+cd engine && cargo run --release -- serve ../cities/toulouse.toml ../../rendez-vous-data/toulouse
 ```
-
-The home-made routing engine (Rust, walk and transit for the middleware, deployed since 2026-12-13: `docs/engine.md`):
 
 ```sh
-cd engine && cargo test
-cargo run --release --bin measure -- stats <unzipped-gtfs-dir> 20261215 17:00 19:10
-cargo run --release --bin measure -- walks <extract.osm.pbf> <unzipped-gtfs-dir> ../data/pois-toulouse.json
-cargo run --release --bin measure -- route <extract.osm.pbf> <unzipped-gtfs-dir> 20261215 18:00 43.5799,1.4420 43.5979,1.4310
-cargo run --release --bin measure -- profile <extract.osm.pbf> <unzipped-gtfs-dir> ../data/pois-toulouse.json 20261215 19:00 43.5799,1.4420 amenity=bar
-cargo run --release -- serve ../cities/toulouse.toml <data-folder>   # HTTP API on 127.0.0.1:8091
-curl -s localhost:8091/v1/health
+cd middleware && env ENGINES=toulouse=http://localhost:8091 ALLOWED_ORIGINS=http://localhost:3001 LISTEN_ADDR=:8090 go run .
 ```
-
-The city's data folder is prepared by `engine update`: it downloads the timetables, and the region's OpenStreetMap extract
-(15 min for 360 MB at Geofabrik's speed) to make the streets and the places from:
 
 ```sh
-cargo run --release -- update ../cities/toulouse.toml <data-folder>              # once; or
-cargo run --release -- update ../cities/toulouse.toml <data-folder> --every 3d   # again and again (12h, 3d…)
+env API_URL=http://localhost:8090 node scripts/dev-server.js
 ```
 
-The timetables are updated each time, the streets and places when those served are 30 days old, when the city's area, extract
-or stations change in its file, or with `--places`. They are refused, and those served kept, if there are less than 80 % of
-the bars, cafés, restaurants, stations or streets there were.
+Then open <http://localhost:3001>.
 
-A new timetable is refused, and the one served kept, if its files are broken, if it goes less than 14 days ahead or if,
-on one of the next 10 days, a mode is gone or fewer than 20 % of the trips are left; `--force` takes either when
-it really changed. Each success makes `versions/<date>` and points `current` to it (the one before is kept); the running
-engine looks at `current` every minute and takes the new version without a restart. With `NOTIFY_URL` in the environment, that
-address is called after each update, `<address>/fail` with the reason when something is wrong
-([healthchecks.io](https://healthchecks.io)'s convention).
+### Your city, your timetables
 
-Tests (not deployed; the site itself still has no dependency and no build step):
+A city is one file: copy [`cities/toulouse.toml`](cities/toulouse.toml) and change its name, its area, the OpenStreetMap
+extract that covers it, and its GTFS feeds.
 
-```sh
-npm ci                                        # ESLint, Playwright and marked, development only
-npx playwright install firefox                # with: chromium --only-shell, for the phone tests
-npm test                                      # lint, unit tests (tests/unit), browser tests (tests/e2e)
+```toml
+[[gtfs]]
+id = "tisseo"
+credit = "Tisséo (ODbL)"
+url = "https://www.data.gouv.fr/api/1/datasets/r/64318177-f5b5-4144-a6be-2d0f22d26c77"
 ```
 
-They make no API call: the browser tests replay a recorded answer of the API. On GitHub
-(`.github/workflows/ci.yml`) every push runs them, on a phone-sized Safari too; Vercel's Deployment Checks hold
-production until they pass (jobs `lint-and-unit` and `browser-tests`). The browsers run in parallel, and only if something other than the
-engine, the middleware or the docs changed since the last green commit of `main` (`scripts/page-changed.sh`).
+Any GTFS zip with an `http` or `https` address works, your own included. Several feeds can be combined: the first is the
+city's network, the next ones add to it (Toulouse adds the regional trains). French feeds are on
+[transport.data.gouv.fr](https://transport.data.gouv.fr); every field is described in [`cities/README.md`](cities/README.md).
 
-Development scripts (not deployed):
+Start one engine per city, each on its own port, and list them all:
+`ENGINES=toulouse=http://localhost:8091,lyon=http://localhost:8092`. The page then offers the choice. Addresses are completed by
+a French service: outside France, only the places known to OpenStreetMap can be searched.
 
-- `scripts/location-fixture.js shot`: replays a recorded answer in headless Firefox, without any API call, and
-  screenshots the results (`scripts/firefox-bidi.js` drives Firefox).
-- `scripts/replay-feedback.js list [dir]`, `show <file>`: the visitors' feedback (files fetched from the server), listed,
-  and one replayed in the page as the visitor saw it: the dev server with `REPLAY=<file>` on port 3002, without any API call.
-- `scripts/geocode-compare.js ["text"…]`: types reference addresses and places letter by letter into the two IGN
-  Géoplateforme endpoints that can complete them (`/completion`, and `/search`, which the page uses since this comparison), and shows at which
-  letters the expected suggestion appears; with texts, both endpoints' suggestions for them.
-- `scripts/search-queries.js [query…]`: rankings of the local address search for reference queries.
-- `data/pois-toulouse.json`, a copy of Toulouse's places for the tests and the scripts, has no script: copy the `current/places.json` of a data
-  folder `engine update` has made.
-- `scripts/eval/`: the measures of `docs/evaluation.md`, on fixed test groups (needs MOTIS; `baseline.js` asks a local
-  middleware).
-- `scripts/build-site-images.mjs`: the image shown by shared links and the icons, drawn from `favicon.svg` (Playwright's Chromium).
-- `scripts/build-explainer.mjs`: after editing `docs/kesako.md` or its figures, rebuilds `comment-ca-marche.html` (marked);
-  a unit test fails while the page is not current. The figures' own scripts write WebP straight to
-  `assets/img/comment-ca-marche/` (ImageMagick, `scripts/webp.js`): `docs/evaluation.md`.
+### Host it
 
-## Layout
+- **Engine and middleware**: each has a Dockerfile, built from the root of the repository
+  (`docker build -f engine/Dockerfile .`, `docker build -f middleware/Dockerfile .`). Put the middleware behind a web server that
+  handles HTTPS, and keep the engines on a private network: they have no protection of their own.
+- **Data**: timetables expire, sometimes within weeks. Run `engine update` every night, or leave it running with
+  `--every 1d`. Streets and places are renewed once a month. Set `NOTIFY_URL` to be told when an update fails, by
+  [healthchecks.io](https://healthchecks.io) for example.
+- **Page**: any static host will do. Put your API's address in [`js/api.js`](js/api.js) and in the Content-Security-Policy of
+  [`vercel.json`](vercel.json), which also holds the rewrite rules, and the page's address in `ALLOWED_ORIGINS`. Replace the
+  legal notice with your own.
 
-```
-index.html, legal.html   the tool, and its legal notice and privacy page
-comment-ca-marche.html   how it works: generated from docs/kesako.md (images in assets/img/comment-ca-marche)
-middleware/              the server side (Go): validation, limits, feedback, one call to the city's engine, local times; not deployed by Vercel
-engine/                  the home-made routing engine (Rust): GTFS, street graphs (OSM), Connection Scan, the method, HTTP API; not deployed by Vercel
-js/                      api.js, answer.js (the API: calls, question and answer), city.js (which city), search.js, geocode.js, autocomplete.js
-                         (address search), main.js, participants.js, map.js, results.js, slots.js, steps.js (phones:
-                         one screen at a time), feedback.js (the feedback's dialog), cancel.js, labels.js
-css/                     base.css (shared), rendez-vous.css, article.css (legal notice, how it works), fonts.css
-cities/                  one configuration per city, read by the engine (README.md: every field)
-data/                    pois-toulouse.json (places, for the tests and scripts), README.md (sources); not deployed
-docs/                    kesako.md (how it works, the page's source), pipeline.md (a computation, end to end),
-                         evaluation.md (measures),
-                         architecture.md (the self-hosted target and its decisions)
-scripts/                 dev server, recorded computation, feedback replay, eval/ (measures)
-tests/                   unit/ (Node's test runner), e2e/ (Playwright)
-```
+## Performance
+
+onsevoitou.fr runs on a refurbished mini PC at home (Intel i5-8400T, 6 cores). Load test of 14 December 2026 on
+Toulouse's network, where a computation means every place of the chosen kind scored for the whole group, paths included:
+
+| Simultaneous computations | Median time | Computations per minute |
+|---:|---:|---:|
+| 1 | 55 ms | 1,083 |
+| 4 | 84 ms | 2,632 |
+| 8 | 159 ms | 2,928 |
+| 32 | 625 ms | 3,000 |
+
+The engine peaked at 634 MB of memory. The service runs at most 4 computations at once, to leave room for the rest of the machine.
 
 ## Privacy
 
-No account, no cookies, no analytics. The browser sends the participants' positions to the author's server only,
-which keeps neither them nor IP addresses in its logs, and what is typed in an address field to the IGN Géoplateforme.
-A feedback is kept 6 months, with the positions only if the visitor ticks the box; details in [legal.html](legal.html).
+No account, no cookies, no analytics. The participants' positions are sent only to the server that computes the trips,
+which neither logs nor keeps them. What is typed in an address field, and a point placed on the map, go to the IGN's address
+service. Feedback is kept for 6 months at most, with positions only if the visitor ticks the box. Details, in French:
+[legal notice](https://onsevoitou.fr/legal).
 
 ## Licences
 
 - Code: [MIT](LICENSE).
-- `data/pois-toulouse.json`: [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), derived from
-  © OpenStreetMap contributors and © Tisséo data, with addresses from the Base Adresse Nationale
-  (see [data/README.md](data/README.md)).
-- Font Atkinson Hyperlegible Next: SIL Open Font License (`assets/fonts/`); Leaflet: BSD 2-Clause
+- `data/pois-toulouse.json`: [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), derived from © OpenStreetMap
+  contributors and © Tisséo data, with addresses from the Base Adresse Nationale ([details](data/README.md)).
+- Atkinson Hyperlegible Next font: SIL Open Font License (`assets/fonts/`). Leaflet: BSD 2-Clause
   (`assets/vendor/leaflet/LICENSE`).

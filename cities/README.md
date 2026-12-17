@@ -17,5 +17,5 @@ the wrong type stops the engine at its start, with the line.
 | `gtfs.credit` | whom to credit, and the licence, as the page shows them: `Tisséo (ODbL)`; most open licences ask for it |
 | `gtfs.url` | address of the zip, lasting from one timetable to the next (on [transport.data.gouv.fr](https://transport.data.gouv.fr), the resource's stable link) |
 
-`engine update` makes the city's data from it (`README.md`). Addresses come from the IGN's service, which knows France only:
+`engine update` makes the city's data from it (`docs/engine.md` § The update of the data). Addresses come from the IGN's service, which knows France only:
 elsewhere, places would keep the addresses OpenStreetMap has.

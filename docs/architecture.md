@@ -827,7 +827,7 @@ page sent with it, so that the author can replay what they saw. The first piece 
   random suffix; written apart then renamed (never half-written). No SQLite: a Go dependency for a few files that `ls`,
   `jq` and `scp` read. Unset or not writable, the route answers `503 feedback_unavailable`, the rest works.
 - **No notification** (options: none and `scp`; an e-mail by SMTP; a push service). Chosen: none for now: the author
-  fetches the files over WireGuard (`scp`, home-server runbook).
+  fetches the files by `scp`.
 - **Bounds** (`middleware/feedback.go`): per client **10 an hour and 20 a day** (same counting as the computations;
   a refused feedback is not counted); at most **2,000 files or 200 MB** in the directory, beyond which every feedback
   is refused as unavailable and the log says the storage is full, so that nobody can fill the disk; strict validation

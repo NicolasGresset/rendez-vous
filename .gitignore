@@ -11,3 +11,6 @@ algorithm/
 # The binary left by `go build .` in middleware/
 middleware/middleware
 __pycache__/
+
+# Private notes of the Claude Code sessions
+CLAUDE.local.md
