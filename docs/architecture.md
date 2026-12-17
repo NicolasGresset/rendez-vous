@@ -740,7 +740,7 @@ with `scripts/eval`.
   while the server computes (about 1 to 3 s). The connection is warmed up (`GET /v1/health`) at the first use of the form.
   The page still loads the places file for the instant address search. On the developer's machine the dev server relays
   `/v1/` to the API (`API_URL`), which accepts only the site's origin. The answers carry each place's address, for the
-  links and the share button.
+  links.
 
 ### The page "Comment ça marche" (decided by the user 2026-12-09)
 

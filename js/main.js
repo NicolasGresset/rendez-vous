@@ -6,7 +6,7 @@ import { loadCity, showCity } from './city.js';
 import { placeOf, questionOf, resultOf } from './answer.js';
 import { slotPicker } from './slots.js';
 import { centerOn, createMap, drawCandidates, showTiles, drawRoute as drawPath } from './map.js';
-import { resultsHtml, choiceText, placeLinks, shareText, inSameZone } from './results.js';
+import { resultsHtml, choiceText, inSameZone } from './results.js';
 import { escapeHtml } from './labels.js';
 import { beginBatch, cancelBatch } from './cancel.js';
 import { createParticipants } from './participants.js';
@@ -222,7 +222,6 @@ import { createFeedback, feedbackState } from './feedback.js';
         results.querySelectorAll('.proposal, .zone-other').forEach(button =>
             button.addEventListener('click', () => selectPlace(Number(button.dataset.place))));
         if (othersOpen && results.querySelector('.zone-others')) results.querySelector('.zone-others').open = true;
-        results.querySelector('#place-share')?.addEventListener('click', sharePlace);
         results.querySelector('#result-feedback').addEventListener('click', feedback.open);
         // A click anywhere on a card folds or unfolds its details; the summary toggles natively,
         // the unfolded details and a text selection are left alone
@@ -234,24 +233,6 @@ import { createFeedback, feedbackState } from './feedback.js';
             details.open = !details.open;
         }));
         results.hidden = false;
-    }
-
-    // Phones: the system share sheet (messaging apps); otherwise the text and the OpenStreetMap
-    // link are copied, to paste in a message. Nothing goes through this site
-    async function sharePlace() {
-        const place = current.data.candidates[current.selected];
-        const text = shareText(place, current.data.slot);
-        const url = placeLinks(place).osm;
-        const shareStatus = results.querySelector('#place-share-status');
-        try {
-            if (navigator.share) return await navigator.share({ title: place.name, text, url });
-            await navigator.clipboard.writeText(`${text}\n${url}`);
-            shareStatus.textContent = 'Copié : à coller dans un message.';
-        } catch (err) {
-            if (err.name === 'AbortError') return; // share sheet closed
-            console.error(err);
-            shareStatus.textContent = 'Partage impossible : utilisez les liens ci-contre.';
-        }
     }
 
     document.getElementById('place-type').addEventListener('change', clearResults);

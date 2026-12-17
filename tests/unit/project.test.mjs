@@ -30,7 +30,7 @@ test('the browser keeps the city chosen and nothing else, as the legal page says
     const names = fs.readdirSync(new URL('../../js/', import.meta.url)).filter(name => /localStorage|sessionStorage|indexedDB/.test(read(`js/${name}`)));
     assert.deepEqual(names, ['city.js']);
     assert.deepEqual([...read('js/city.js').matchAll(/localStorage\.(\w+)\((\w+)/g)].map(m => `${m[1]} ${m[2]}`), ['getItem STORED', 'setItem STORED']);
-    assert.match(read('legal.html'), /local storage/);
+    assert.match(read('legal.html'), /stockage local/);
 });
 
 test('a city\'s address shows the tool, and only such an address', () => {

@@ -679,6 +679,8 @@
 .proposal {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
+    align-content: center;
+    align-items: center;
     gap: 0.15rem 0.6rem;
     width: 100%;
     height: 100%;
@@ -697,19 +699,14 @@
 .proposal[aria-pressed="true"] { border-color: #EA580C; box-shadow: inset 0 0 0 1px #EA580C; }
 .proposal-rank {
     --pin-size: 1.4rem;
-    grid-row: span 2;
     align-self: center;
     margin-inline: 0.1rem;
     font-size: var(--text-xs);
 }
 .proposal[aria-pressed="true"] .proposal-rank { background: #EA580C; color: #FFFFFF; }
 .proposal-name { font-weight: 500; overflow-wrap: anywhere; }
-.proposal:has(.proposal-zone) .proposal-rank { grid-row: span 3; }
+.proposal:has(.proposal-zone) .proposal-rank { grid-row: span 2; }
 .proposal-zone { font-size: var(--text-xs); color: var(--color-text-secondary); overflow-wrap: anywhere; }
-.proposal-times { font-variant-numeric: tabular-nums; font-size: var(--text-2xs); color: var(--color-text-secondary); }
-
-/* What the two times of every proposal are, said once */
-.proposals-legend { margin-bottom: 0.5rem; font-size: var(--text-2xs); color: var(--color-text-secondary); }
 
 /* The other places of the chosen one's zone, folded */
 .zone-others { margin-bottom: 1rem; font-size: var(--text-sm); }
@@ -734,8 +731,8 @@
 .zone-other:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 .zone-other-time { flex-shrink: 0; font-size: var(--text-2xs); color: var(--color-text-secondary); }
 
-/* Links to the chosen place and the share button */
-.location-share {
+/* Links to the chosen place */
+.place-links {
     display: flex;
     flex-wrap: wrap;
     align-items: center;

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { escapeHtml, formatDuration } from '../../js/labels.js';
-import { choiceText, placeLinks, resultsHtml, shareText } from '../../js/results.js';
+import { choiceText, placeLinks, resultsHtml } from '../../js/results.js';
 
 const EVIL = '<img src=x onerror=alert(1)>';
 
@@ -64,6 +64,12 @@ test('links: the OSM page of a place, a marker for a stop, encoded for Google', 
     assert.ok(decodeURIComponent(stop.google).includes('Station de métro Carmes'));
 });
 
-test('the shared text gives the place and the meeting time', () => {
-    assert.equal(shareText(place('Bar', { postcode: '31000' }), SLOT), 'Bar, Rue X, 31000 Toulouse — rendez-vous à 19:00');
+test('a proposal shows no time, each trip its own; the place is linked, not shared', () => {
+    const html = resultsHtml(result([place('Bar')]), 0, LABELS);
+    const proposals = html.slice(html.indexOf('<ol class="proposals">'), html.indexOf('</ol>'));
+    assert.match(proposals, /Bar/);
+    assert.ok(!/\d (?:min|h)/.test(proposals), proposals);
+    assert.match(html, /marche · 10 min/);
+    assert.match(html, /OpenStreetMap ↗/);
+    assert.ok(!/partager/i.test(html));
 });

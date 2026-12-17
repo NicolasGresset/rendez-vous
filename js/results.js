@@ -73,12 +73,6 @@ export function placeLinks(place) {
     return { osm, google: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}` };
 }
 
-// Text sent by the share button: the place, its address, the meeting time and its OpenStreetMap link
-export function shareText(place, slot) {
-    const address = placeAddress(place);
-    return `${place.name}${address ? `, ${address}` : ''} — rendez-vous à ${slot.from.slice(11)}`;
-}
-
 // A participant's trip: numbered disc (and ×3 for 3 people leaving from there), lines taken, mode and time, then the
 // steps, folded
 function tripCard(p, i, place) {
@@ -102,21 +96,16 @@ const ZONE_KINDS = { bar: ['bar', 'bars'], cafe: ['café', 'cafés'], restaurant
 export const inSameZone = (data, place) => data.candidates.map((_, j) => j).filter(j => data.candidates[j].zoneInfo?.index === place.zoneInfo.index);
 const placesOfKind = (kind, n) => `${n} ${ZONE_KINDS[kind][n > 1 ? 1 : 0]}`;
 
-// A proposal: its zone as context, the mean per person and the longest door-to-door trip, named
-// once above the proposals. Pressed when it or another place of its zone is the chosen one
+// A proposal: its zone as context. The times are on the trip of each participant, below. Pressed when it or another
+// place of its zone is the chosen one
 function proposalButton(data, j, rank, selected) {
-    const { participants } = data;
     const c = data.candidates[j];
     const zoneSize = c.zoneInfo ? inSameZone(data, c).length : 0;
-    const trips = c.choices.map(choice => choice.travel);
-    const people = participants.reduce((sum, p) => sum + p.people, 0);
-    const mean = trips.reduce((sum, t, i) => sum + participants[i].people * t, 0) / people;
     return `
         <li><button type="button" class="proposal" data-place="${j}" aria-pressed="${j === selected || (c.zoneInfo != null && c.zoneInfo.index === data.candidates[selected].zoneInfo?.index)}">
             <span class="rank-pin proposal-rank"><span>${rank + 1}</span></span>
             <span class="proposal-name">${escapeHtml(c.name)}</span>
             ${zoneSize > 1 ? `<span class="proposal-zone">${escapeHtml(c.zoneInfo.name)} · ${placesOfKind(c.zoneInfo.kind, zoneSize)}</span>` : ''}
-            <span class="proposal-times" aria-label="moyenne ${formatDuration(mean)}, le plus long ${formatDuration(Math.max(...trips))}">${formatDuration(mean)} · ${formatDuration(Math.max(...trips))}</span>
         </button></li>`;
 }
 
@@ -164,16 +153,13 @@ export function resultsHtml(data, selected, categoryLabels) {
 
     return `
         <div class="chart-header"><h2 class="chart-title">Propositions</h2></div>
-        <p class="proposals-legend">Trajet moyen · trajet le plus long</p>
         <ol class="proposals">${data.proposals.map((j, rank) => proposalButton(data, j, rank, selected)).join('')}</ol>
         ${!data.proposals.includes(selected) ? `<p class="location-best"><span class="rank-pin rank-pin--selected location-swatch--rank"></span>
             <strong>${escapeHtml(place.name)}</strong>
             <span>(${escapeHtml(categoryLabels[place.category] ?? '')})${placeAddress(place) ? ` · ${escapeHtml(placeAddress(place))}` : ''} — rendez-vous à ${data.slot.from.slice(11)}</span></p>` : ''}
-        <p class="location-share">
+        <p class="place-links">
             <a class="location-button" href="${links.osm}" ${external}>OpenStreetMap ↗</a>
             <a class="location-button" href="${links.google}" ${external}>Google Maps ↗</a>
-            <button type="button" class="location-button" id="place-share">Partager le lieu</button>
-            <span class="location-muted" id="place-share-status" role="status"></span>
         </p>
         ${zoneOthers(data, place, selected)}
         <div class="trip-cards">${data.participants.map((p, i) => tripCard(p, i, place)).join('')}</div>

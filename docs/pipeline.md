@@ -277,9 +277,8 @@ of walk, bike and car too.
 
 Links of the chosen place (no call until followed): its OpenStreetMap page (`openstreetmap.org/node/…`
 for an OSM feature, a marker at its position for a Tisséo stop) and a Google Maps search (name and
-address, so that Google shows the place's own page; position for a stop). "Partager le lieu" sends
-name, address, meeting time and the OpenStreetMap link to the system share sheet (`navigator.share`), or
-copies them to the clipboard where there is none (most computers).
+address, so that Google shows the place's own page; position for a stop). The button sharing
+the place was removed on 2026-12-17: these two links are enough.
 
 ## 5. Data sources and licences
 
