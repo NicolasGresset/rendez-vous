@@ -26,29 +26,7 @@ And if the bar proposed is full or closed, the others of its zone are listed and
 
 ## Architecture
 
-```mermaid
-%%{init: {"look": "classic", "theme": "base", "themeVariables": {"lineColor": "#4F7F68", "edgeLabelBackground": "#FFFFFF"}}}%%
-flowchart TD
-    form["<b>Page</b><br/>form, map, results<br/><i>HTML, CSS, JavaScript</i>"]
-    mw["<b>Middleware</b><br/>checks, limits, which city<br/><i>Go</i>"]
-    e1["<b>Engine, Toulouse</b><br/>trips, scores, zones<br/><i>Rust</i>"]
-    e2["<b>Engine, another city</b><br/>trips, scores, zones<br/><i>Rust</i>"]
-    d1[("Toulouse's data<br/>streets, places, timetables")]
-    d2[("The other city's data<br/>streets, places, timetables")]
-    src["<b>engine update</b>, for each city<br/>from OpenStreetMap, GTFS feeds, IGN addresses"]
-    form -- "one question, one answer" --> mw
-    mw --> e1
-    mw --> e2
-    e1 -- reads --> d1
-    e2 -- reads --> d2
-    src -- prepares --> d1
-    src -- prepares --> d2
-    classDef service fill:#FFFFFF,stroke:#2F5D4A,stroke-width:2px,color:#1F2933
-    classDef data fill:#FFFFFF,stroke:#2F5D4A,color:#1F2933
-    class form,mw,e1,e2,src service
-    class d1,d2 data
-    linkStyle default stroke:#4F7F68,color:#1F2933
-```
+![The page asks the middleware one question; it passes it to the city's engine, which reads the data prepared by engine update](docs/architecture.svg)
 
 - The **page** is static, with no framework and no build step. It asks one question and shows the answer.
 - The **middleware** is the only part open to the Internet. It validates every question, limits each visitor and passes the

@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 500" width="860" height="500" role="img" aria-labelledby="t">
+<title id="t">The page asks the middleware one question; it passes it to the city's engine, which reads the data prepared by engine update</title>
+<style>
+text { font: 14px system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1F2933; text-anchor: middle }
+.title { font-weight: 600; font-size: 15px } .lang { font-style: italic } .label { font-size: 13px; fill: #4A5A52 }
+.box { fill: #FFFFFF; stroke: #2F5D4A; stroke-width: 1.5 } .arrow { fill: none; stroke: #2F5D4A; stroke-width: 1.5; marker-end: url(#a) }
+</style>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#2F5D4A"/></marker></defs>
+<rect width="860" height="500" rx="8" fill="#FFFFFF"/>
+<rect x="300" y="16" width="260" height="74" rx="6" class="box"/>
+<text x="430.0" y="38.0" class="title">Page</text>
+<text x="430.0" y="58.0">form, map, results</text>
+<text x="430.0" y="78.0" class="lang">HTML, CSS, JavaScript</text>
+<path d="M430 90V138" class="arrow"/>
+<text x="442" y="119" class="label" style="text-anchor:start">one question, one answer</text>
+<rect x="300" y="140" width="260" height="74" rx="6" class="box"/>
+<text x="430.0" y="162.0" class="title">Middleware</text>
+<text x="430.0" y="182.0">checks, limits, which city</text>
+<text x="430.0" y="202.0" class="lang">Go</text>
+<path d="M380 214V240H140V266" class="arrow"/>
+<path d="M480 214V240H720V266" class="arrow"/>
+<rect x="20" y="268" width="240" height="74" rx="6" class="box"/>
+<text x="140.0" y="290.0" class="title">Engine, Toulouse</text>
+<text x="140.0" y="310.0">trips, scores, zones</text>
+<text x="140.0" y="330.0" class="lang">Rust</text>
+<rect x="600" y="268" width="240" height="74" rx="6" class="box"/>
+<text x="720.0" y="290.0" class="title">Engine, another city</text>
+<text x="720.0" y="310.0">trips, scores, zones</text>
+<text x="720.0" y="330.0" class="lang">Rust</text>
+<path d="M140 342V396" class="arrow"/>
+<text x="152" y="374" class="label" style="text-anchor:start">reads</text>
+<path d="M720 342V396" class="arrow"/>
+<text x="708" y="374" class="label" style="text-anchor:end">reads</text>
+<path d="M20 407v60a120.0 9 0 0 0 240 0v-60" class="box"/><ellipse cx="140.0" cy="407" rx="120.0" ry="9" class="box"/>
+<text x="140.0" y="440" class="title">Toulouse's data</text><text x="140.0" y="460">streets, places, timetables</text>
+<path d="M600 407v60a120.0 9 0 0 0 240 0v-60" class="box"/><ellipse cx="720.0" cy="407" rx="120.0" ry="9" class="box"/>
+<text x="720.0" y="440" class="title">The other city's data</text><text x="720.0" y="460">streets, places, timetables</text>
+<rect x="320" y="390" width="220" height="94" rx="6" class="box"/>
+<text x="430.0" y="412.0" class="title">engine update</text>
+<text x="430.0" y="432.0">for each city, from</text>
+<text x="430.0" y="452.0">OpenStreetMap, GTFS feeds</text>
+<text x="430.0" y="472.0">and IGN addresses</text>
+<path d="M320 437H262" class="arrow"/>
+<path d="M540 437H598" class="arrow"/>
+<text x="291" y="427" class="label" style="text-anchor:middle">prepares</text>
+<text x="569" y="427" class="label" style="text-anchor:middle">prepares</text>
+</svg>
