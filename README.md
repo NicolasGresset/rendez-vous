@@ -5,7 +5,7 @@ finds the bars, cafés, restaurants or stations that suit the whole group best, 
 
 **Try it: [onsevoitou.fr](https://onsevoitou.fr)** (in French, Toulouse area)
 
-![Three proposals for a group going to a restaurant, each person's trip, and the paths on the map](docs/screenshot.jpg)
+![Three proposals for a group going to a bar, each person's trip, and the paths on the map](docs/screenshot.jpg)
 
 - **Multimodal**: on foot, by bike, by car or by public transport, each person their own way.
 - **Real timetables**: trips are computed on the operators' GTFS feeds, for the time of the meeting, not on averages.
@@ -27,23 +27,21 @@ And if the bar proposed is full or closed, the others of its zone are listed and
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TD
     form["<b>Page</b><br/>form, map, results<br/><i>HTML, CSS, JavaScript</i>"]
-    mw["<b>Middleware</b><br/>checks, limits,<br/>which city<br/><i>Go</i>"]
-    e1["<b>Engine: Toulouse</b><br/>trips, scores, zones<br/><i>Rust</i>"]
-    e2["<b>Engine: another city</b>"]
-    d1[("streets, places,<br/>timetables")]
-    d2[("streets, places,<br/>timetables")]
-    u["<b>engine update</b><br/>downloads, checks, prepares"]
-    src["OpenStreetMap<br/>GTFS feeds<br/>addresses (IGN)"]
-    form -- "one question,<br/>one answer" --> mw
+    mw["<b>Middleware</b><br/>checks, limits, which city<br/><i>Go</i>"]
+    e1["<b>Engine, Toulouse</b><br/>trips, scores, zones<br/><i>Rust</i>"]
+    e2["<b>Engine, another city</b><br/>trips, scores, zones<br/><i>Rust</i>"]
+    d1[("Toulouse's data<br/>streets, places, timetables")]
+    d2[("The other city's data<br/>streets, places, timetables")]
+    src["<b>engine update</b>, for each city<br/>from OpenStreetMap, GTFS feeds, IGN addresses"]
+    form -- "one question, one answer" --> mw
     mw --> e1
     mw --> e2
-    d1 --> e1
-    d2 --> e2
-    src --> u
-    u --> d1
-    u --> d2
+    e1 -- reads --> d1
+    e2 -- reads --> d2
+    src -- prepares --> d1
+    src -- prepares --> d2
 ```
 
 - The **page** is static, with no framework and no build step. It asks one question and shows the answer.
@@ -61,17 +59,18 @@ reasons](docs/architecture.md), [how the proposals were measured](docs/evaluatio
 
 You need [Rust](https://rustup.rs) (1.100), [Go](https://go.dev) (1.22 or later) and [Node.js](https://nodejs.org) (only for the local web server).
 
-**1. Prepare the city's data.** The first time downloads the region's OpenStreetMap extract: about 360 MB for Toulouse, 10 to 15 minutes.
+**1. Prepare the city's data.** The second path is the folder where it goes: streets, places and timetables, ready for the engine.
+It is created if needed, and can be anywhere; here, in your home folder. The first time downloads the region's OpenStreetMap
+extract: about 360 MB for Toulouse, 10 to 15 minutes.
 
 ```sh
-cd engine
-cargo run --release -- update ../cities/toulouse.toml ../../rendez-vous-data/toulouse
+cd engine && cargo run --release -- update ../cities/toulouse.toml ~/rendez-vous-data/toulouse
 ```
 
 **2. Start the engine, the middleware and the page**, each in its own terminal, from the root of the repository:
 
 ```sh
-cd engine && cargo run --release -- serve ../cities/toulouse.toml ../../rendez-vous-data/toulouse
+cd engine && cargo run --release -- serve ../cities/toulouse.toml ~/rendez-vous-data/toulouse
 ```
 
 ```sh
@@ -118,7 +117,7 @@ a French service: outside France, only the places known to OpenStreetMap can be 
 
 ## Performance
 
-onsevoitou.fr runs on a refurbished mini PC at home (Intel i5-8400T, 6 cores). Load test of 14 December 2026 on
+onsevoitou.fr runs on a PC with 6 cores and 16 GB of RAM. Load test of 14 December 2026 on
 Toulouse's network, where a computation means every place of the chosen kind scored for the whole group, paths included:
 
 | Simultaneous computations | Median time | Computations per minute |
@@ -144,3 +143,10 @@ service. Feedback is kept for 6 months at most, with positions only if the visit
   contributors and © Tisséo data, with addresses from the Base Adresse Nationale ([details](data/README.md)).
 - Atkinson Hyperlegible Next font: SIL Open Font License (`assets/fonts/`). Leaflet: BSD 2-Clause
   (`assets/vendor/leaflet/LICENSE`).
+
+## AI disclaimer
+
+The code of the middleware, the engine and the page is massively AI-generated, with Claude Opus 5.5, and should be considered
+as such. The results, however, have been extensively tested by me, and the decisions on the architecture and the algorithms were driven by my
+own intuition and my understanding of software engineering and of the optimal meeting point problem. Particular attention was paid to
+the UI and UX, so that the site is easy and intuitive to use.

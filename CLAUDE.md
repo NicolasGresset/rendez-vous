@@ -47,6 +47,8 @@ about the server, the author's plans or private matters here, nor in `docs/`.
 
 - A new external service called by the page: the Content-Security-Policy of `vercel.json`, and `legal.html`.
 - A new page: `sitemap.xml`. `package.json` is for development tools only, `dependencies` stays empty.
-- After a visible change of the results, retake `docs/screenshot.jpg` (the fixture at 1200 x 908, navigation cropped).
+- After a visible change of the results, retake `docs/screenshot.jpg` (Firefox, 1200 x 908, navigation cropped): bars at 19:00 on
+  the local chain, from Ramonville (2 people) and Borderouge by transit, from Arènes by bike, so that no marker hides another. Wait 2 s between filling the form
+  and computing, or the map keeps its former zoom.
 - A click anywhere on a card folds or unfolds it.
 - The zones' 5 minutes and the 500 m between proposals were measured on Toulouse: measure again for another city.
