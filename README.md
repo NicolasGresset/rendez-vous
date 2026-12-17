@@ -130,7 +130,7 @@ service. Feedback is kept for 6 months at most, with positions only if the visit
 
 ## AI disclaimer
 
-The code of the middleware, the engine and the page is massively AI-generated, with Claude Opus 5.5, and should be considered
-as such. The results, however, have been extensively tested by me, and the decisions on the architecture and the algorithms were driven by my
+The code of the middleware, the engine and the page, as well as the documentation, is massively AI-generated, with Claude
+Opus 5.5, and should be considered as such. The results, however, have been extensively tested by me, and the decisions on the architecture and the algorithms were driven by my
 own intuition and my understanding of software engineering and of the optimal meeting point problem. Particular attention was paid to
 the UI and UX, so that the site is easy and intuitive to use.
