@@ -255,7 +255,7 @@ sequenceDiagram
         C-->>B: its trips
     end
     opt the user sends a feedback
-        B->>C: POST /v1/feedback (rating, comment; the state if the box is ticked)
+        B->>C: POST /v1/feedback (rating, comment, the state if the box is ticked)
         C-->>B: ok (one file written on the server)
     end
 ```
