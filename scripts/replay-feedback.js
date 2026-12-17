@@ -1,5 +1,5 @@
-// replay-feedback.js - The visitors' feedback (POST /v1/feedback; the files are fetched from the server, see the
-// hand), listed, and replayed in the page as the visitor saw it. Not deployed.
+// replay-feedback.js - The visitors' feedback (POST /v1/feedback; the files are fetched from the server by hand), listed,
+// and replayed in the page as the visitor saw it. Not deployed.
 //
 //   node scripts/replay-feedback.js list [dir]    every feedback of dir (default FEEDBACK_DIR or ~/rendez-vous-feedback)
 //   node scripts/replay-feedback.js show <file>   one feedback in full, then the dev server replaying it: open
